@@ -32,6 +32,15 @@ module.exports = {
     "@typescript-eslint/no-explicit-any": "off",
     "vue/multi-word-component-names": "off",
     "vue/no-use-v-if-with-v-for": "off",
+    // 模板里用了组件却忘了 import：Vue 只会渲染一个高度为 0 的未知标签，页面静默少一块。
+    // 全局组件（router-link / i18n-t / 内置过渡）用 ignorePatterns 排除，其余一律拦下。
+    "vue/no-undef-components": ["error", {
+      ignorePatterns: [
+        "^router-link$", "^RouterLink$", "^router-view$", "^RouterView$",
+        "^i18n-t$", "^I18nT$",
+        "^Transition$", "^TransitionGroup$", "^KeepAlive$", "^Teleport$", "^Suspense$",
+      ],
+    }],
   },
   // scripts/ 下的 TS 是从 JS 迁来的，比 src/ 严一档：禁止 any 糊类型，
   // 类型导入统一 import type（Bun 运行时擦得更干净，也避免循环引用副作用）。
