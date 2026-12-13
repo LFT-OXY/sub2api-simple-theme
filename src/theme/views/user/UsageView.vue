@@ -1530,10 +1530,11 @@ onUnmounted(() => {
 /* 分布行两张卡必须等高：模型/分组表的行数、以及是否出横向滚动条都不一样，
    沿用 align-items: start 时两张卡各按内容高，宽屏下会一高一矮（3 行 vs 2 行）。 */
 .charts__distribution { align-items: stretch; }
-/* 趋势行：两张卡片等高，趋势图随高度伸缩 */
+/* 趋势行：两张卡片等高；趋势卡不设固定高度，两列时由右边的分布卡决定行高 */
 .charts__trend { align-items: stretch; }
 .chart { min-width: 0; padding: clamp(12px, 1.2vw, 16px); }
 .chart :deep(.chart-box) { gap: 8px; }
+/* 单列（窄屏）时趋势图定高 236px，四张卡各按内容高 */
 .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { height: 236px; min-height: 0; }
 /* 分布面板与仪表盘保持同一套布局：环形图在上、表格在下，行数按屏宽自适应 */
 @container usage-charts (min-width: 680px) {
@@ -1541,8 +1542,12 @@ onUnmounted(() => {
      这样四张卡的左右边缘逐列对齐，不再出现「趋势一行宽、分布一行窄」。 */
   .charts__trend,
   .charts__distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 两列时趋势卡不再定高：行高交给同一行的分布卡（环图 176 + 标题 + 内边距 ≈ 252px），
+     趋势图吃掉剩余空间。四张卡因此逐行等高：上排不再比下排高 56px，
+     模型分布卡底部也不会再空出一截。趋势图下限 160px，避免内容少时被压扁。 */
   .chart--trend { display: flex; flex-direction: column; }
-  .chart--trend :deep(.chart-box) { flex: 1 1 auto; min-height: 0; }
+  .chart--trend > :deep(*) { flex: 1 1 auto; min-height: 0; }
+  .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { height: auto; flex: 1 1 auto; min-height: 160px; }
 }
 /* 翻页/改筛选时的加载态：旧表格保留，盖一层半透明遮罩 + 转圈。
    首次加载走骨架屏（showLogsSkeleton），这里只处理「已有数据」的情况，
