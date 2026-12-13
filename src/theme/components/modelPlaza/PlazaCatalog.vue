@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { useSkeleton } from '@/composables/useSkeleton'
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel } from '@/api/modelPlaza'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { useClipboard } from '@/composables/useClipboard'
+import { useAppStore } from '@/stores/app'
+import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import {
   BILLING_MODE_IMAGE,
   BILLING_MODE_PER_REQUEST,
@@ -14,18 +17,24 @@ import {
   type BillingMode,
 } from '@/constants/channel'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
+import ModelIcon from '@/theme/components/common/ModelIcon.vue'
+import { resolveModelIcon } from '@/theme/components/common/modelIcon'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ProviderIcon from '@/theme/components/icons/ProviderIcon.vue'
-import { platformLabel } from '@/utils/platformColors'
+import { platformAccentColor, platformLabel } from '@/utils/platformColors'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { useProgressiveList } from '@/theme/composables/useProgressiveList'
-import PlazaGroupSection from './PlazaGroupSection.vue'
+import { AccordionContent, AccordionHeader, AccordionItem, AccordionRoot, AccordionTrigger } from 'reka-ui'
 
 type Offer = { group: ModelPlazaGroup; model: PlazaModel; mode: BillingMode | null }
 type CatalogModel = { key: string; vendor: string; name: string; offers: Offer[] }
 type PriceKind = 'input' | 'output' | 'request'
-type PriceSummary = { kind: PriceKind; amount: number; from: boolean }
-type PriceRow = Record<PriceKind, number | null> & { rate: number }
+type PriceSummary = { kind: PriceKind; amount: number; officialAmount: number | null; from: boolean }
+type PriceRow = Record<PriceKind, number | null> & {
+  rate: number
+  officialInput: number | null
+  officialOutput: number | null
+}
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -36,13 +45,17 @@ const emit = defineEmits<{ retry: [] }>()
 
 const { c } = useMiscCopy()
 const { t, locale } = useI18n()
+const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 const modes = [BILLING_MODE_TOKEN, BILLING_MODE_IMAGE, BILLING_MODE_PER_REQUEST, BILLING_MODE_VIDEO]
 const categories = ['all', ...modes] as const
 const selectedCategory = shallowRef<(typeof categories)[number]>('all')
 const selectedVendor = shallowRef<string | null>(null)
 const activeModelKey = shallowRef<string | null>(null)
-const selectedGroupId = shallowRef<number | null>(null)
+const copiedKey = shallowRef<string | null>(null)
+let copyResetTimer: ReturnType<typeof setTimeout> | undefined
+
+const isZh = computed(() => locale.value.toLowerCase().startsWith('zh'))
 
 const zh = {
   allVendors: '全部厂商',
@@ -53,14 +66,33 @@ const zh = {
   per_request: '按次',
   video: '按视频',
   mixed: '计费方式随分组而异',
-  standard: '卡片显示标准时段价格，Token 价格按基础档计算。完整价格见分组详情。',
+  colType: '类型',
+  priceBasis: '原价',
+  originalPrice: '原价',
+  currentPrice: '当前价',
+  unitToken: '/1M',
+  exclusive: '专属',
+  subscription: '订阅',
+  peak: (multiplier: string) => '峰值 ×' + multiplier,
+  dialogNote: '原价为渠道标价，实付价 = 原价 × 分组倍率。Token 展示基础档、标准时段价格；高峰与长上下文阶梯以分组提示为准。',
   pricingNotes: '价格说明',
   noModels: '暂时没有可用模型。',
-  viewGroups: '查看分组定价',
-  formatPrice: (value: string, from: boolean) => from ? value + ' 起' : value,
-  modelCount: (count: number) => count + ' 个模型',
-  groupCount: (count: number) => count + ' 个分组',
-  openModel: (model: string) => '查看 ' + model + ' 的分组定价',
+  dialogTitle: '模型详情',
+  viewGroups: '查看定价',
+  fromPrefix: '',
+  fromSuffix: '起',
+  officialShort: '官方',
+  cacheSupported: '支持缓存',
+  standardBilling: '标准计费',
+  perUnitBilling: '按次 / 媒体结算',
+  copyId: '复制 ID',
+  copied: '已复制',
+  best: '最低',
+  rateFrom: (rate: number) => `${rate}x 起`,
+  rateExact: (rate: number) => `${rate}x`,
+  modelCount: (count: number) => `${count} 个模型`,
+  groupCount: (count: number) => `${count} 个可用分组`,
+  openModel: (model: string) => `查看 ${model} 的分组定价`,
 }
 const en: typeof zh = {
   allVendors: 'All vendors',
@@ -71,16 +103,35 @@ const en: typeof zh = {
   per_request: 'Per request',
   video: 'Video',
   mixed: 'Billing varies by group',
-  standard: 'Cards show standard rates and use the base tier for token pricing. See group pricing for full details.',
+  colType: 'Type',
+  priceBasis: 'List price',
+  originalPrice: 'List price',
+  currentPrice: 'Your price',
+  unitToken: '/1M',
+  exclusive: 'Exclusive',
+  subscription: 'Subscription',
+  peak: (multiplier: string) => 'Peak ×' + multiplier,
+  dialogNote: 'List price is the channel price; your price = list × group multiplier. Token prices use the base tier and standard hours; peak hours and long-context tiers follow the group notes.',
   pricingNotes: 'Pricing notes',
   noModels: 'No models are available yet.',
-  viewGroups: 'View group pricing',
-  formatPrice: (value, from) => from ? 'From ' + value : value,
-  modelCount: (count) => count + (count === 1 ? ' model' : ' models'),
-  groupCount: (count) => count + (count === 1 ? ' group' : ' groups'),
-  openModel: (model) => 'View group pricing for ' + model,
+  dialogTitle: 'Model details',
+  viewGroups: 'View pricing',
+  fromPrefix: 'From',
+  fromSuffix: '',
+  officialShort: 'Official',
+  cacheSupported: 'Cache supported',
+  standardBilling: 'Standard billing',
+  perUnitBilling: 'Unit / media billing',
+  copyId: 'Copy ID',
+  copied: 'Copied',
+  best: 'Best',
+  rateFrom: (rate: number) => `From ${rate}x`,
+  rateExact: (rate: number) => `${rate}x`,
+  modelCount: (count: number) => count + (count === 1 ? ' model' : ' models'),
+  groupCount: (count: number) => count + (count === 1 ? ' group' : ' groups'),
+  openModel: (model: string) => `View group pricing for ${model}`,
 }
-const copy = computed(() => locale.value.toLowerCase().startsWith('zh') ? zh : en)
+const copy = computed(() => (isZh.value ? zh : en))
 
 const descriptionHtml = computed(() => {
   const description = props.response?.description?.trim()
@@ -113,17 +164,69 @@ const vendors = computed(() => {
 })
 
 const filtersActive = computed(() => selectedVendor.value !== null || selectedCategory.value !== 'all')
-const cards = computed(() => models.value.flatMap(model => {
-  if (selectedVendor.value !== null && selectedVendor.value !== model.vendor) return []
-  const category = selectedCategory.value
-  const offers = category === 'all' ? model.offers : model.offers.filter(offer => offer.mode === category)
-  if (!offers.length) return []
 
-  const billingModes = new Set(offers.map(offer => offer.mode).filter(mode => mode !== null))
-  const mixed = billingModes.size > 1
-  const mode = mixed ? null : billingModes.values().next().value ?? null
-  return [{ ...model, offers, mode, mixed, prices: mode ? summarizePrices(mode, offers) : [] }]
-}))
+function offerHasCache(offer: Offer): boolean {
+  const p = offer.model.pricing
+  if (!p) return false
+  if (
+    p.cache_read_price != null ||
+    p.cache_write_price != null ||
+    p.cache_write_1h_price != null ||
+    p.cache_write_12h_price != null
+  ) {
+    return true
+  }
+  return (p.intervals ?? []).some(
+    (iv) =>
+      iv.cache_read_price != null ||
+      iv.cache_write_price != null ||
+      iv.cache_write_1h_price != null ||
+      iv.cache_write_12h_price != null
+  )
+}
+
+const cards = computed(() => {
+  const list = models.value.flatMap(model => {
+    if (selectedVendor.value !== null && selectedVendor.value !== model.vendor) return []
+    const category = selectedCategory.value
+    const offers = category === 'all' ? model.offers : model.offers.filter(offer => offer.mode === category)
+    if (!offers.length) return []
+
+    const billingModes = new Set(offers.map(offer => offer.mode).filter(mode => mode !== null))
+    const mixed = billingModes.size > 1
+    const mode = mixed ? null : billingModes.values().next().value ?? null
+    const offerRates = offers.map(effectiveRate).filter((r) => Number.isFinite(r) && r >= 0)
+    const minRate = offerRates.length ? Math.min(...offerRates) : 1
+    const rateVaries = offerRates.some((r) => r !== minRate)
+    const hasCache = mode === BILLING_MODE_TOKEN && offers.some(offerHasCache)
+    const icon = resolveModelIcon(model.name)
+    const markAccent = icon.info?.color && !icon.isDarkMono ? icon.info.color : null
+    return [{
+      ...model,
+      offers,
+      mode,
+      mixed,
+      minRate,
+      rateVaries,
+      hasCache,
+      markAccent,
+      prices: mode ? summarizePrices(mode, offers) : [],
+    }]
+  })
+
+  if (selectedVendor.value === null) {
+    list.sort((a, b) => platformLabel(a.vendor).localeCompare(platformLabel(b.vendor), locale.value))
+  }
+  return list
+})
+
+const vendorTotals = computed(() => {
+  const counts = new Map<string, number>()
+  for (const card of cards.value) counts.set(card.vendor, (counts.get(card.vendor) ?? 0) + 1)
+  return counts
+})
+
+const showVendorShelves = computed(() => selectedVendor.value === null && vendorTotals.value.size > 1)
 
 /**
  * 卡片分块渲染：模型数不多时整份渲染（与原来一致），超过阈值才分块，
@@ -135,18 +238,100 @@ const {
   sentinel: cardsSentinel,
 } = useProgressiveList(cards)
 
+const renderedSections = computed(() => {
+  if (!showVendorShelves.value) {
+    return [{
+      key: 'flat',
+      showHead: false,
+      vendor: '',
+      label: '',
+      accent: '',
+      total: 0,
+      items: visibleCards.value,
+    }]
+  }
+  const sections: Array<{
+    key: string
+    showHead: boolean
+    vendor: string
+    label: string
+    accent: string
+    total: number
+    items: typeof visibleCards.value
+  }> = []
+  const byVendor = new Map<string, (typeof sections)[number]>()
+  for (const card of visibleCards.value) {
+    let section = byVendor.get(card.vendor)
+    if (!section) {
+      section = {
+        key: card.vendor,
+        showHead: true,
+        vendor: card.vendor,
+        label: platformLabel(card.vendor),
+        accent: platformAccentColor(card.vendor),
+        total: vendorTotals.value.get(card.vendor) ?? 0,
+        items: [],
+      }
+      byVendor.set(card.vendor, section)
+      sections.push(section)
+    }
+    section.items.push(card)
+  }
+  return sections
+})
+
 const activeCard = computed(() => {
   if (props.loading || props.error || activeModelKey.value === null) return null
   return cards.value.find(card => card.key === activeModelKey.value) ?? null
 })
-const activeOffer = computed(() => {
+interface DialogPriceLine {
+  key: string
+  label: string
+  original: number
+  kind: 'token' | 'request'
+}
+
+interface DialogOffer {
+  offer: Offer
+  rate: number
+  isBest: boolean
+  lines: DialogPriceLine[]
+  unit: string
+}
+
+const dialogOffers = computed<DialogOffer[]>(() => {
   const offers = activeCard.value?.offers ?? []
-  return offers.find(offer => offer.group.id === selectedGroupId.value) ?? offers[0]
+  const mapped = offers
+    .map((offer) => {
+      const lines = buildDialogLines(offer)
+      return {
+        offer,
+        rate: effectiveRate(offer),
+        lines,
+        unit: offer.mode === BILLING_MODE_TOKEN ? copy.value.unitToken : '',
+      }
+    })
+    .sort((a, b) => a.rate - b.rate || a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
+  const minRate = mapped.length ? mapped[0].rate : 1
+  const varies = mapped.some((row) => row.rate !== minRate)
+  return mapped.map((row) => ({
+    ...row,
+    isBest: mapped.length > 1 && varies && row.rate === minRate,
+  }))
 })
-const activeGroup = computed(() => {
-  const offer = activeOffer.value
-  return offer ? { ...offer.group, models: [offer.model] } : null
-})
+
+/** 默认展开全部分组；换模型时 Accordion 靠 :key 重建，展开状态回到默认。 */
+const dialogGroupValues = computed(() => dialogOffers.value.map(row => String(row.offer.group.id)))
+
+/** 计费方式图标：身份区一眼能看出按 Token / 图片 / 视频 / 按次。 */
+function modeIconName(mode: BillingMode | null | undefined) {
+  if (mode === BILLING_MODE_IMAGE) return 'sparkles'
+  if (mode === BILLING_MODE_VIDEO) return 'play'
+  if (mode === BILLING_MODE_PER_REQUEST) return 'calculator'
+  if (mode === BILLING_MODE_TOKEN) return 'cpu'
+  return 'swap'
+}
+const modeIcon = computed(() => modeIconName(activeCard.value?.mode))
 
 watch(activeCard, (card) => {
   if (!card) closeModel()
@@ -156,6 +341,45 @@ function effectiveRate({ group, mode }: Offer): number {
   if (mode === BILLING_MODE_IMAGE && group.image_rate_independent) return group.image_rate_multiplier ?? 1
   if (mode === BILLING_MODE_VIDEO && group.video_rate_independent) return Math.max(0, group.video_rate_multiplier ?? 1)
   return group.user_rate_multiplier ?? group.rate_multiplier
+}
+
+function buildDialogLines(offer: Offer): DialogPriceLine[] {
+  const pricing = offer.model.pricing
+  if (!pricing) return []
+  if (offer.mode === BILLING_MODE_TOKEN) {
+    const baseTier = [...(pricing.intervals ?? [])].sort((a, b) => a.min_tokens - b.min_tokens)[0]
+    const tier = baseTier ? resolveIntervalPrices(baseTier, pricing) : pricing
+    const lines: DialogPriceLine[] = []
+    const push = (key: string, label: string, value: number | null | undefined) => {
+      if (value == null || !Number.isFinite(value)) return
+      lines.push({ key, label, original: value, kind: 'token' })
+    }
+    push('input', priceLabel('input', offer.mode), tier.input_price)
+    push('output', priceLabel('output', offer.mode), tier.output_price)
+    push('cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), tier.cache_write_price)
+    push('cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), tier.cache_write_1h_price)
+    push('cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), tier.cache_write_12h_price)
+    push('cacheRead', t('availableChannels.pricing.cacheReadPrice'), tier.cache_read_price)
+    if (pricing.image_input_price != null && pricing.image_input_price > 0) {
+      push('imageInput', t('availableChannels.pricing.imageInputPrice'), pricing.image_input_price)
+    }
+    if (pricing.image_output_price != null && pricing.image_output_price > 0) {
+      push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price)
+    }
+    return lines
+  }
+  const request = offer.mode === BILLING_MODE_IMAGE
+    ? pricing.image_output_price ?? pricing.per_request_price
+    : pricing.per_request_price
+  if (request == null) return []
+  return [{
+    key: 'request',
+    label: offer.mode === BILLING_MODE_VIDEO
+      ? t('availableChannels.pricing.videoPrice')
+      : priceLabel('request', offer.mode),
+    original: request,
+    kind: 'request',
+  }]
 }
 
 function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
@@ -171,7 +395,18 @@ function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
       // Compare the base context tier even when the group bills longer contexts at higher tiers.
       const baseTier = [...intervals].sort((a, b) => a.min_tokens - b.min_tokens)[0]
       const tier = baseTier ? resolveIntervalPrices(baseTier, pricing) : pricing
-      return [{ rate, input: tier.input_price, output: tier.output_price, request: null }]
+      const official = offer.model.official_pricing
+      const baseOfficialTier = official?.intervals?.length
+        ? [...official.intervals].sort((a, b) => a.min_tokens - b.min_tokens)[0]
+        : null
+      return [{
+        rate,
+        input: tier.input_price,
+        output: tier.output_price,
+        request: null,
+        officialInput: baseOfficialTier?.input_price ?? official?.input_price ?? null,
+        officialOutput: baseOfficialTier?.output_price ?? official?.output_price ?? null,
+      }]
     }
     const tierPrices = intervals.flatMap(tier => tier.per_request_price == null ? [] : [tier.per_request_price])
     return (tierPrices.length ? tierPrices : [pricing.per_request_price]).map(request => ({
@@ -179,6 +414,8 @@ function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
       input: null,
       output: null,
       request,
+      officialInput: null,
+      officialOutput: null,
     }))
   })
   return kinds.flatMap((kind) => {
@@ -191,7 +428,20 @@ function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
     if (!amounts.length) return []
     const amount = amounts.reduce((minimum, price) => Math.min(minimum, price))
     const from = matching.length !== offers.length || amounts.length !== rows.length || amounts.some(price => price !== amount)
-    return [{ kind, amount, from }]
+
+    let officialAmount: number | null = null
+    if (kind === 'input' || kind === 'output') {
+      const officialKey = kind === 'input' ? 'officialInput' : 'officialOutput'
+      const officialList = rows
+        .map((row) => row[officialKey])
+        .filter((val): val is number => val != null && Number.isFinite(val) && val >= 0)
+      if (officialList.length) {
+        const minOfficial = officialList.reduce((m, val) => Math.min(m, val))
+        if (minOfficial > amount + 1e-12) officialAmount = minOfficial
+      }
+    }
+
+    return [{ kind, amount, officialAmount, from }]
   })
 }
 
@@ -201,24 +451,79 @@ function priceLabel(kind: PriceKind, mode: BillingMode | null): string {
   return c(mode === BILLING_MODE_IMAGE ? 'plaza.price.perImage' : 'plaza.price.perRequest')
 }
 
-function displayPrice(price: PriceSummary) {
-  return copy.value.formatPrice(formatScaled(price.amount, price.kind === 'request' ? 1 : 1_000_000, 2), price.from)
+function formatPriceAmount(amount: number, kind: PriceKind): string {
+  return formatScaled(amount, kind === 'request' ? 1 : 1_000_000, 2)
+}
+
+/** 卡片价格单位：只有 Token 价需要补 /1M；按次 / 图片 / 视频的标签本身已带单位。 */
+function cardPriceUnit(kind: PriceKind): string {
+  return kind === 'request' ? '' : '/1M'
+}
+
+function formatRatePill(minRate: number, rateVaries: boolean): string {
+  return rateVaries ? copy.value.rateFrom(minRate) : copy.value.rateExact(minRate)
+}
+
+function formatRateValue(rate: number): string {
+  return Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100)
+}
+
+function formatDialogValue(value: number, kind: 'token' | 'request'): string {
+  return kind === 'token' ? formatScaled(value, 1_000_000, 2) : formatScaled(value, 1, 2)
+}
+
+function rateTone(rate: number): string {
+  if (rate > 1) return 'is-up'
+  if (rate < 1) return 'is-down'
+  return ''
+}
+
+function groupPeakLabel(group: ModelPlazaGroup): string {
+  return copy.value.peak(formatRateValue(group.peak_rate_multiplier ?? 1))
+}
+
+function groupPeakTitle(group: ModelPlazaGroup): string {
+  return formatPeakRateWindow(group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
+}
+
+function openModel(key: string) {
+  activeModelKey.value = key
+}
+
+function onCardClick(key: string) {
+  const selection = typeof window !== 'undefined' ? window.getSelection()?.toString() : ''
+  if (selection) return
+  openModel(key)
+}
+
+function copyModelName(card: { key: string; name: string }) {
+  void copyToClipboard(card.name, undefined, { silent: true })
+  copiedKey.value = card.key
+  if (copyResetTimer) clearTimeout(copyResetTimer)
+  copyResetTimer = setTimeout(() => {
+    if (copiedKey.value === card.key) copiedKey.value = null
+  }, 1400)
 }
 
 function closeModel() {
   activeModelKey.value = null
-  selectedGroupId.value = null
 }
 
 function resetFilters() {
   selectedVendor.value = null
   selectedCategory.value = 'all'
 }
+
+onBeforeUnmount(() => {
+  if (copyResetTimer) clearTimeout(copyResetTimer)
+})
+
+const { showSkeleton } = useSkeleton(computed(() => props.loading))
 </script>
 
 <template>
   <div class="grid gap-4 min-w-0">
-    <div v-if="loading" role="status" class="catalog-grid">
+    <div v-if="showSkeleton" role="status" class="catalog-grid">
       <span class="sr-only">{{ t('modelPlaza.loading') }}</span>
       <div v-for="index in 6" :key="index" class="st-skeleton catalog-placeholder" aria-hidden="true"></div>
     </div>
@@ -273,57 +578,104 @@ function resetFilters() {
 
       <div v-if="models.length" class="catalog-results">
         <p class="catalog-results__count st-num" role="status">{{ copy.modelCount(cards.length) }}</p>
-        <p v-if="cards.length" class="catalog-results__hint">{{ copy.standard }}</p>
       </div>
 
-      <!-- 分块渲染的哨兵：滚到这里再追加一批，见 useProgressiveList -->
-      <div v-if="cards.length" ref="gridEl" class="catalog-grid">
-        <article v-for="card in visibleCards" :key="card.key" class="st-card flex flex-col gap-3 min-w-0 p-3.5">
-          <header class="catalog-card__header">
-            <span class="catalog-card__mark" aria-hidden="true">
-              <ProviderIcon :provider="card.vendor" :size="21" />
+      <!-- 模型目录：全部厂商且多于 1 家时按厂商分节；单选厂商时直接平铺 -->
+      <div v-if="cards.length" class="flex flex-col gap-6 min-w-0">
+        <section v-for="section in renderedSections" :key="section.key" class="flex flex-col gap-3 min-w-0">
+          <header v-if="section.showHead" class="catalog-shelf__head">
+            <span class="catalog-shelf__icon" :style="{ '--card-accent': section.accent }" aria-hidden="true">
+              <ProviderIcon :provider="section.vendor" :size="15" />
             </span>
-            <div class="catalog-card__identity">
-              <span class="catalog-card__vendor">{{ platformLabel(card.vendor) }}</span>
-              <h2 class="catalog-card__name">{{ card.name }}</h2>
-            </div>
-            <button
-              type="button"
-              class="st-icon-btn catalog-card__copy"
-              :title="t('modelPlaza.table.copyModelId', { model: card.name })"
-              :aria-label="t('modelPlaza.table.copyModelId', { model: card.name })"
-              @click="copyToClipboard(card.name)"
-            ><Icon name="copy" size="sm" aria-hidden="true" /></button>
+            <h2 class="catalog-shelf__title">{{ section.label }}</h2>
+            <span class="catalog-shelf__count st-num">{{ section.total }}</span>
+            <span class="catalog-shelf__rule" aria-hidden="true"></span>
           </header>
 
-          <div class="catalog-card__billing">
-            <div class="catalog-card__billing-meta">
-              <span v-if="card.mode">{{ copy[card.mode] }}</span>
-              <span v-else-if="card.mixed">{{ copy.mixed }}</span>
-              <span v-if="card.mode === BILLING_MODE_TOKEN && card.prices.length">{{ c('plaza.unit') }}</span>
-            </div>
-            <dl v-if="card.prices.length" class="catalog-card__prices">
-              <div v-for="price in card.prices" :key="price.kind">
-                <dt>{{ priceLabel(price.kind, card.mode) }}</dt>
-                <dd class="st-num">{{ displayPrice(price) }}</dd>
-              </div>
-            </dl>
-            <p v-else-if="!card.mixed" class="catalog-card__no-price">{{ t('modelPlaza.detail.noPricing') }}</p>
-          </div>
-
-          <footer class="catalog-card__footer">
-            <span>{{ copy.groupCount(card.offers.length) }}</span>
-            <button
-              type="button"
-              class="catalog-card__details"
-              aria-haspopup="dialog"
-              :aria-label="copy.openModel(card.name)"
-              @click="activeModelKey = card.key"
+          <div class="catalog-grid">
+            <article
+              v-for="card in section.items"
+              :key="card.key"
+              class="st-card catalog-card flex flex-col gap-3 min-w-0 cursor-pointer"
+              @click="onCardClick(card.key)"
             >
-              {{ copy.viewGroups }} <Icon name="chevronRight" size="xs" aria-hidden="true" />
-            </button>
-          </footer>
-        </article>
+              <header class="flex items-start gap-2.5 min-w-0">
+                <span
+                  class="catalog-card__mark"
+                  :class="{ 'catalog-card__mark--mono': !card.markAccent }"
+                  :style="card.markAccent ? { '--mark-accent': card.markAccent } : undefined"
+                  aria-hidden="true"
+                >
+                  <ModelIcon :model="card.name" size="20px" />
+                </span>
+                <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+                  <component :is="section.showHead ? 'h3' : 'h2'" class="catalog-card__name" :title="card.name">
+                    {{ card.name }}
+                  </component>
+                  <div class="catalog-card__tags">
+                    <span
+                      class="catalog-card__tag catalog-card__tag--vendor"
+                      :style="{ '--tag-accent': platformAccentColor(card.vendor) }"
+                    >
+                      <ProviderIcon :provider="card.vendor" :size="12" aria-hidden="true" />
+                      {{ platformLabel(card.vendor) }}
+                    </span>
+                    <span class="catalog-card__tag">
+                      <Icon :name="modeIconName(card.mode)" size="xs" aria-hidden="true" />
+                      {{ card.mode ? copy[card.mode] : copy.mixed }}
+                    </span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 flex-none">
+                  <span v-if="card.minRate < 1" class="catalog-card__rate st-num">
+                    {{ formatRatePill(card.minRate, card.rateVaries) }}
+                  </span>
+                  <button
+                    type="button"
+                    class="st-icon-btn catalog-card__copy"
+                    :class="{ 'catalog-card__copy--done': copiedKey === card.key }"
+                    :title="t('modelPlaza.table.copyModelId', { model: card.name })"
+                    :aria-label="t('modelPlaza.table.copyModelId', { model: card.name })"
+                    @click.stop="copyModelName(card)"
+                  >
+                    <Icon :name="copiedKey === card.key ? 'check' : 'copy'" size="sm" aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              <div class="catalog-card__well">
+                <template v-if="card.prices.length">
+                  <span class="catalog-card__well-label">{{ copy.priceBasis }}</span>
+                  <dl class="catalog-card__prices" :class="{ 'catalog-card__prices--single': card.prices.length === 1 }">
+                    <div v-for="price in card.prices" :key="price.kind" class="catalog-card__price">
+                      <dt>{{ priceLabel(price.kind, card.mode) }}</dt>
+                      <dd class="st-num">
+                        <span class="catalog-card__amount">{{ formatPriceAmount(price.officialAmount ?? price.amount, price.kind) }}</span><span class="catalog-card__unit">{{ cardPriceUnit(price.kind) }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </template>
+                <p v-else class="catalog-card__no-price">
+                  {{ card.mixed ? copy.mixed : t('modelPlaza.detail.noPricing') }}
+                </p>
+              </div>
+
+              <footer class="catalog-card__footer">
+                <span class="st-num">{{ copy.groupCount(card.offers.length) }}</span>
+                <button
+                  type="button"
+                  class="catalog-card__details"
+                  aria-haspopup="dialog"
+                  :aria-label="copy.openModel(card.name)"
+                  @click.stop="openModel(card.key)"
+                >
+                  <span>{{ copy.viewGroups }}</span>
+                  <Icon name="chevronRight" size="xs" class="catalog-card__arrow" aria-hidden="true" />
+                </button>
+              </footer>
+            </article>
+          </div>
+        </section>
 
         <!-- 分块渲染的哨兵：滚到附近再追加一批（见 useProgressiveList） -->
         <span v-if="hasMoreCards" ref="cardsSentinel" class="catalog-grid__sentinel" aria-hidden="true"></span>
@@ -337,20 +689,117 @@ function resetFilters() {
       </div>
     </template>
 
-    <BaseDialog :show="activeCard !== null" :title="activeCard?.name ?? ''" width="wide" @close="closeModel">
-      <div v-if="activeCard && activeGroup" class="grid gap-3 min-w-0">
-        <div v-if="activeCard.offers.length > 1" class="catalog-dialog__groups" role="group" :aria-label="c('plaza.filter.group')">
-          <button
-            v-for="offer in activeCard.offers"
-            :key="offer.group.id"
-            type="button"
-            class="st-btn st-btn--sm"
-            :class="activeGroup.id === offer.group.id ? 'st-btn--primary' : 'st-btn--quiet'"
-            :aria-pressed="activeGroup.id === offer.group.id"
-            @click="selectedGroupId = offer.group.id"
-          >{{ offer.group.name }}</button>
+    <BaseDialog
+      :show="activeCard !== null"
+      :title="copy.dialogTitle"
+      width="normal"
+      @close="closeModel"
+    >
+      <div v-if="activeCard" class="catalog-dialog">
+        <!-- 模型身份：品牌图标 + 名称 + 厂商/计费/官方参考 -->
+        <div class="catalog-dialog__identity">
+          <span
+            class="catalog-dialog__mark"
+            :class="{ 'catalog-dialog__mark--mono': !activeCard.markAccent }"
+            :style="activeCard.markAccent ? { '--mark-accent': activeCard.markAccent } : undefined"
+            aria-hidden="true"
+          >
+            <ModelIcon :model="activeCard.name" size="22px" />
+          </span>
+          <div class="catalog-dialog__identity-main">
+            <div class="catalog-dialog__name-row">
+              <h3 class="catalog-dialog__name">{{ activeCard.name }}</h3>
+              <button
+                type="button"
+                class="catalog-dialog__copy-btn"
+                :class="{ 'is-done': copiedKey === activeCard.key }"
+                @click="copyModelName(activeCard)"
+              >
+                <Icon :name="copiedKey === activeCard.key ? 'check' : 'copy'" size="xs" aria-hidden="true" />
+                <span>{{ copiedKey === activeCard.key ? copy.copied : copy.copyId }}</span>
+              </button>
+            </div>
+            <div class="catalog-dialog__meta">
+              <span
+                class="catalog-dialog__chip catalog-dialog__chip--vendor"
+                :style="{ '--chip-accent': platformAccentColor(activeCard.vendor) }"
+              >
+                <ProviderIcon :provider="activeCard.vendor" :size="13" aria-hidden="true" />
+                {{ platformLabel(activeCard.vendor) }}
+              </span>
+              <span class="catalog-dialog__chip">
+                <Icon :name="modeIcon" size="xs" aria-hidden="true" />
+                {{ activeCard.mode ? copy[activeCard.mode] : copy.mixed }}
+              </span>
+            </div>
+          </div>
         </div>
-        <PlazaGroupSection :key="activeGroup.id" :group="activeGroup" />
+
+        <!-- 分组定价：默认全部展开，reka 的 Accordion 负责键盘操作与高度动画 -->
+        <AccordionRoot
+          :key="activeCard.key"
+          type="multiple"
+          class="catalog-dialog__groups"
+          :default-value="dialogGroupValues"
+        >
+          <AccordionItem
+            v-for="row in dialogOffers"
+            :key="row.offer.group.id"
+            :value="String(row.offer.group.id)"
+            class="catalog-dialog__group"
+          >
+            <AccordionHeader as="div">
+              <AccordionTrigger class="catalog-dialog__group-head">
+                <span class="catalog-dialog__group-title">
+                  <Icon name="grid" size="xs" class="catalog-dialog__group-icon" aria-hidden="true" />
+                  <span class="catalog-dialog__group-name">{{ row.offer.group.name }}</span>
+                  <span v-if="row.isBest" class="catalog-dialog__best">{{ copy.best }}</span>
+                  <span v-if="row.offer.group.is_exclusive" class="st-pill st-pill--accent">{{ copy.exclusive }}</span>
+                  <span v-if="row.offer.group.subscription_type === 'subscription'" class="st-pill">{{ copy.subscription }}</span>
+                  <span
+                    v-if="hasPeakRate(row.offer.group)"
+                    class="st-pill catalog-dialog__peak"
+                    :title="groupPeakTitle(row.offer.group)"
+                  >{{ groupPeakLabel(row.offer.group) }}</span>
+                  <span v-if="activeCard.mixed && row.offer.mode" class="catalog-dialog__mode">{{ copy[row.offer.mode] }}</span>
+                </span>
+                <span class="catalog-dialog__rate st-num" :class="rateTone(row.rate)">×{{ formatRateValue(row.rate) }}</span>
+                <span class="catalog-dialog__chevron" aria-hidden="true">
+                  <Icon name="chevronDown" size="xs" />
+                </span>
+              </AccordionTrigger>
+            </AccordionHeader>
+
+            <AccordionContent class="catalog-dialog__group-body">
+              <div class="catalog-dialog__group-body-inner">
+                <!-- 费用：固定两列，和「可用渠道」价格浮层一致 -->
+                <table v-if="row.lines.length" class="catalog-dialog__prices">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ copy.colType }}</th>
+                      <th scope="col">{{ copy.originalPrice }}</th>
+                      <th scope="col">{{ copy.currentPrice }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="line in row.lines" :key="line.key">
+                      <th scope="row" class="catalog-dialog__price-k">{{ line.label }}</th>
+                      <td class="catalog-dialog__price-original st-num" :class="{ 'is-marked': row.rate !== 1 }">
+                        {{ formatDialogValue(line.original, line.kind) }}<span v-if="row.unit" class="catalog-dialog__price-unit-inline">{{ row.unit }}</span>
+                      </td>
+                      <td class="catalog-dialog__price-current st-num">
+                        {{ formatDialogValue(line.original * row.rate, line.kind) }}<span v-if="row.unit" class="catalog-dialog__price-unit-inline">{{ row.unit }}</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p v-else class="catalog-dialog__no-price">{{ t('modelPlaza.detail.noPricing') }}</p>
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </AccordionRoot>
+
+        <p class="catalog-dialog__note">{{ copy.dialogNote }}</p>
       </div>
     </BaseDialog>
   </div>
@@ -386,7 +835,7 @@ function resetFilters() {
 }
 .catalog-filter + .catalog-filter { border-top: 1px solid var(--st-line); }
 .catalog-filter__label { color: var(--st-ink-2); font-size: 0.8rem; font-weight: 600; }
-.catalog-filter__options, .catalog-dialog__groups { display: flex; flex-wrap: wrap; gap: 5px; }
+.catalog-filter__options { display: flex; flex-wrap: wrap; gap: 5px; }
 .catalog-filter__option {
   display: inline-flex;
   align-items: center;
@@ -423,69 +872,437 @@ function resetFilters() {
 
 .catalog-results { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .catalog-results__count { color: var(--st-ink); font-size: 0.875rem; font-weight: 650; }
-.catalog-results__hint { color: var(--st-ink-2); font-size: 0.8rem; }
 .catalog-grid__sentinel { grid-column: 1 / -1; display: block; height: 1px; }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr)); gap: var(--st-console-gap, 16px); }
-.catalog-placeholder { min-height: 176px; border-radius: var(--st-r-md); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--st-console-gap, 16px); }
+.catalog-placeholder { min-height: 212px; border-radius: var(--st-r-md); }
 .catalog-state { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; color: var(--st-ink-2); text-align: center; }
 
+.catalog-shelf__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.catalog-shelf__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--st-r-xs);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 26%, var(--st-line));
+  background: color-mix(in srgb, var(--card-accent) 10%, var(--st-bg-soft));
+  color: var(--card-accent);
+}
+.catalog-shelf__title {
+  margin: 0;
+  color: var(--st-ink);
+  font-family: var(--st-font-display);
+  font-size: 0.94rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.catalog-shelf__count {
+  padding: 1px 6px;
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-sink);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+}
+.catalog-shelf__rule { flex: 1; height: 1px; background: var(--st-line); }
 
-.catalog-card__header { display: flex; align-items: center; gap: 9px; }
+.catalog-card {
+  padding: 15px;
+  border-radius: var(--st-r-lg);
+  transition: border-color var(--st-t) var(--st-ease), box-shadow var(--st-t) var(--st-ease),
+    transform var(--st-t) var(--st-ease);
+}
+.catalog-card:hover,
+.catalog-card:has(.catalog-card__details:focus-visible) {
+  border-color: var(--st-line-2);
+  box-shadow: var(--st-shadow-1);
+  transform: translateY(-1px);
+}
 .catalog-card__mark {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--st-line);
+  width: 36px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--mark-accent) 16%, var(--st-line));
   border-radius: var(--st-r-sm);
+  background: color-mix(in srgb, var(--mark-accent) 6%, var(--st-bg-soft));
+}
+.catalog-card__mark--mono {
+  border-color: var(--st-line);
   background: var(--st-bg-soft);
+}
+.dark .catalog-card__mark--mono {
+  border-color: var(--st-line);
+  background: var(--st-bg-sink);
+}
+.dark .catalog-card__mark--mono :deep(.st-brand-icon--on-dark path) {
+  fill: color-mix(in srgb, var(--st-brand-icon-color, var(--st-ink-inv)) 22%, var(--st-ink));
+}
+.catalog-card__well-label { color: var(--st-ink-3); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.02em; }
+.catalog-card__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.catalog-card__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  font-size: 0.66rem;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.dark .catalog-card__tag { background: var(--st-bg-sink); }
+.catalog-card__tag--vendor {
+  background: color-mix(in srgb, var(--tag-accent) 10%, var(--st-bg-soft));
+  color: var(--tag-accent);
+}
+.dark .catalog-card__tag--vendor {
+  background: color-mix(in srgb, var(--tag-accent) 16%, var(--st-bg-sink));
+}
+.catalog-card__name {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
   color: var(--st-ink);
+  font-family: var(--st-font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.catalog-card__identity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.catalog-card__vendor { color: var(--st-ink-2); font-size: 0.75rem; }
-.catalog-card__name { color: var(--st-ink); font-family: var(--st-font-mono); font-size: 0.875rem; font-weight: 650; line-height: 1.3; }
-.catalog-card__copy { flex: none; width: 36px; height: 36px; }
-.catalog-card__billing {
-  display: grid;
-  align-content: start;
-  gap: 7px;
-  flex: 1;
-  padding: 8px 10px;
+.catalog-card__rate {
+  padding: 2px 7px;
+  border-radius: var(--st-r-xs);
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.catalog-card__copy {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-top: -2px;
+  color: var(--st-ink-3);
+}
+.catalog-card:hover .catalog-card__copy { color: var(--st-ink-2); }
+.catalog-card__copy--done { color: var(--st-brand-text) !important; }
+
+.catalog-card__well {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
   border-radius: var(--st-r-sm);
   background: var(--st-bg-soft);
 }
-.catalog-card__billing-meta, .catalog-card__footer {
+.dark .catalog-card__well { background: var(--st-bg-sink); }
+.catalog-card__prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+.catalog-card__prices--single { grid-template-columns: minmax(0, 1fr); }
+.catalog-card__price { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.catalog-card__price + .catalog-card__price {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 70%, transparent);
+}
+.catalog-card__price dt { color: var(--st-ink-3); font-size: 0.72rem; line-height: 1.3; }
+.catalog-card__price dd { margin: 0; overflow-wrap: anywhere; }
+.catalog-card__price dd:first-of-type {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 8px;
-  color: var(--st-ink-2);
-  font-size: 0.75rem;
+  gap: 4px;
 }
-.catalog-card__billing-meta:empty { display: none; }
-.catalog-card__prices { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.catalog-card__prices dt, .catalog-card__no-price { color: var(--st-ink-2); font-size: 0.75rem; }
-.catalog-card__prices dd { color: var(--st-ink); font-size: 0.92rem; font-weight: 650; overflow-wrap: anywhere; }
+.catalog-card__amount {
+  color: var(--st-ink);
+  font-family: var(--st-font-display);
+  font-size: 1.06rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.catalog-card__unit { color: var(--st-ink-3); font-size: 0.68rem; font-weight: 500; }
+.catalog-card__from { color: var(--st-ink-3); font-size: 0.7rem; font-weight: 500; }
+.catalog-card__official {
+  color: var(--st-ink-3);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+.catalog-card__no-price { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
+
+.catalog-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  color: var(--st-ink-3);
+  font-size: 0.74rem;
+}
 .catalog-card__details {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 28px;
   border-radius: var(--st-r-xs);
-  color: var(--st-brand-text);
-  font-weight: 650;
+  color: var(--st-ink-2);
+  font-weight: 600;
   text-align: start;
+  transition: color var(--st-t-fast) var(--st-ease);
 }
-.catalog-card__details:hover { text-decoration: underline; }
+.catalog-card__arrow { transition: transform var(--st-t-fast) var(--st-ease); }
+.catalog-card:hover .catalog-card__details { color: var(--st-brand-text); }
+.catalog-card:hover .catalog-card__arrow { transform: translateX(2px); }
 
-.catalog-dialog__groups .st-btn { height: auto; min-height: 36px; white-space: normal; overflow-wrap: anywhere; }
+/* ---- 模型详情弹窗：单列排版，价格走表格，不加描边卡片 ---- */
+.catalog-dialog { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* 模型身份：品牌图标 + 名称 + 带图标的元信息胶囊 */
+.catalog-dialog__identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.catalog-dialog__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--mark-accent) 20%, var(--st-line));
+  border-radius: var(--st-r-sm);
+  background: color-mix(in srgb, var(--mark-accent) 9%, var(--st-bg-soft));
+}
+.catalog-dialog__mark--mono { border-color: var(--st-line); background: var(--st-bg-soft); }
+.dark .catalog-dialog__mark--mono { background: var(--st-bg-sink); }
+.catalog-dialog__identity-main { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.catalog-dialog__name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.catalog-dialog__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--st-ink);
+  font-family: var(--st-font-mono);
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catalog-dialog__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.catalog-dialog__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.dark .catalog-dialog__chip { background: var(--st-bg-sink); }
+.catalog-dialog__chip--vendor {
+  border-color: color-mix(in srgb, var(--chip-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--chip-accent) 10%, var(--st-bg-soft));
+  color: var(--chip-accent);
+}
+.dark .catalog-dialog__chip--vendor {
+  background: color-mix(in srgb, var(--chip-accent) 16%, var(--st-bg-sink));
+}
+.catalog-dialog__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--st-r-xs);
+  background: none;
+  color: var(--st-ink-3);
+  font-size: 0.72rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease);
+}
+.catalog-dialog__copy-btn:hover { background: var(--st-bg-soft); color: var(--st-ink); }
+.catalog-dialog__copy-btn.is-done { color: var(--st-brand-text); }
+
+.catalog-dialog__groups { display: flex; flex-direction: column; gap: 10px; }
+.catalog-dialog__group {
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+}
+.dark .catalog-dialog__group { background: var(--st-bg-soft); }
+.catalog-dialog__group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px 10px 14px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: var(--st-bg-soft);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease);
+}
+.dark .catalog-dialog__group-head { background: var(--st-bg-sink); }
+.catalog-dialog__group-head:hover { background: color-mix(in srgb, var(--st-ink) 5%, var(--st-bg-soft)); }
+.catalog-dialog__group-head[data-state='open'] { border-bottom-color: var(--st-line); }
+.catalog-dialog__group-head:focus-visible { outline: 2px solid var(--st-brand); outline-offset: -2px; }
+.catalog-dialog__group-title { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-width: 0; }
+.catalog-dialog__group-icon { flex: none; color: var(--st-ink-3); }
+.catalog-dialog__group-head[data-state='open'] .catalog-dialog__group-icon { color: var(--st-brand-text); }
+.catalog-dialog__chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--st-line);
+  border-radius: 50%;
+  background: var(--st-bg);
+  color: var(--st-ink-2);
+  transition: transform var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease),
+    border-color var(--st-t-fast) var(--st-ease);
+}
+.catalog-dialog__group-head:hover .catalog-dialog__chevron { color: var(--st-ink); }
+.catalog-dialog__group-head[data-state='open'] .catalog-dialog__chevron {
+  transform: rotate(180deg);
+  border-color: var(--st-brand-line);
+  color: var(--st-brand-text);
+}
+
+/* AccordionContent 负责高度，内层负责留白，收起时才不会残留 padding */
+.catalog-dialog__group-body { overflow: hidden; }
+.catalog-dialog__group-body-inner { display: flex; flex-direction: column; gap: 8px; padding: 8px 14px 13px; }
+.catalog-dialog__group-body[data-state='open'] { animation: catalog-accordion-down 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+.catalog-dialog__group-body[data-state='closed'] { animation: catalog-accordion-up 180ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+@keyframes catalog-accordion-down {
+  from { height: 0; opacity: 0.5; }
+  to { height: var(--reka-accordion-content-height); opacity: 1; }
+}
+@keyframes catalog-accordion-up {
+  from { height: var(--reka-accordion-content-height); opacity: 1; }
+  to { height: 0; opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog-dialog__group-body[data-state] { animation: none; }
+}
+.catalog-dialog__group-name { min-width: 0; color: var(--st-ink); font-size: 0.86rem; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.catalog-dialog__best { flex: none; color: var(--st-ink-3); font-size: 0.68rem; font-weight: 600; }
+/* 费用：与「可用渠道」价格浮层同一套表格 */
+.catalog-dialog__prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.catalog-dialog__prices thead th {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: end;
+  white-space: nowrap;
+}
+.catalog-dialog__prices thead th:first-child { text-align: start; }
+.catalog-dialog__prices thead th:not(:first-child),
+.catalog-dialog__prices tbody td { padding-inline-start: 14px; }
+.catalog-dialog__prices tbody th { font-weight: 500; text-align: start; }
+.catalog-dialog__prices tbody th,
+.catalog-dialog__prices tbody td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 60%, transparent);
+}
+.catalog-dialog__prices tbody tr:last-child th,
+.catalog-dialog__prices tbody tr:last-child td { border-bottom: 0; }
+.catalog-dialog__price-k { min-width: 0; color: var(--st-ink-2); font-size: 0.75rem; overflow-wrap: anywhere; }
+.catalog-dialog__price-original { color: var(--st-ink-2); font-size: 0.74rem; text-align: end; white-space: nowrap; }
+.catalog-dialog__price-original.is-marked {
+  color: var(--st-ink-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--st-ink-3) 60%, transparent);
+}
+.catalog-dialog__price-current {
+  color: var(--st-brand-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.catalog-dialog__price-unit-inline {
+  margin-inline-start: 4px;
+  color: var(--st-ink-3);
+  font-size: 0.62rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-dialog__no-price { margin: 0; color: var(--st-ink-2); font-size: 0.76rem; }
+.catalog-dialog__rate {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-dialog__rate.is-down {
+  border-color: color-mix(in srgb, var(--st-ok) 45%, transparent);
+  background: var(--st-ok-soft);
+  color: var(--st-ok);
+}
+.catalog-dialog__rate.is-up {
+  border-color: color-mix(in srgb, var(--st-warn) 45%, transparent);
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
+.catalog-dialog__mode { padding: 1px 5px; border: 1px solid var(--st-line); border-radius: 4px; color: var(--st-ink-2); font-size: 0.64rem; font-weight: 600; line-height: 1.5; }
+.catalog-dialog__peak { color: var(--st-warn); border-color: color-mix(in srgb, var(--st-warn) 40%, var(--st-line)); background: var(--st-warn-soft); }
+.catalog-dialog__note { margin: 0; color: var(--st-ink-3); font-size: 0.7rem; line-height: 1.55; }
+
+@media (max-width: 560px) {
+  .catalog-dialog__identity { gap: 10px; }
+  .catalog-dialog__mark { width: 36px; height: 36px; }
+  .catalog-dialog__prices { column-gap: 10px; }
+  .catalog-dialog__price-k { font-size: 0.74rem; }
+  .catalog-dialog__price-original,
+  .catalog-dialog__price-current { font-size: 0.76rem; }
+}
 
 @media (max-width: 600px) {
   .catalog-filters { padding-inline: 12px; }
+  .catalog-placeholder { min-height: 248px; }
   .catalog-filter { grid-template-columns: minmax(0, 1fr); }
-  .catalog-filter__option, .catalog-card__details, .catalog-dialog__groups .st-btn { min-height: 44px; }
+  .catalog-filter__option, .catalog-card__details { min-height: 44px; }
   .catalog-card__copy { width: 44px; height: 44px; }
+  .catalog-card__meta,
+  .catalog-card__price dt,
+  .catalog-card__well-meta,
+  .catalog-card__official,
+  .catalog-card__from { font-size: 12px; }
 }
 </style>

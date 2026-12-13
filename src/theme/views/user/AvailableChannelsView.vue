@@ -15,9 +15,11 @@
           </div>
 
           <ChannelFilterFields
-            v-model:platform-filter="platformFilter"
-            v-model:group-filter="groupFilter"
+            :platform-filter="platformFilter"
+            :group-filter="groupFilter"
             class="ch__filters-body"
+            @update:platform-filter="selectPlatform"
+            @update:group-filter="selectGroup"
             :platform-all-count="platformAllCount"
             :group-all-count="groupAllCount"
             :platform-options="platformOptions"
@@ -28,12 +30,12 @@
         <div class="ch__main">
           <header class="ch__toolbar">
             <div class="flex flex-col gap-0.5">
-              <span class="ch__count st-num">
+              <span class="ch__count st-num" aria-live="polite">
                 {{ filteredCards.length === 1
-                  ? lc('1 个渠道平台', '1 channel platform')
-                  : lc(`${filteredCards.length} 个渠道平台`, `${filteredCards.length} channel platforms`) }}
+                  ? lc('1 个结果', '1 result')
+                  : lc(`${filteredCards.length} 个结果`, `${filteredCards.length} results`) }}
               </span>
-              <span class="ch__hint">{{ lc('点击模型标签即可复制模型名', 'Click a model chip to copy its ID') }}</span>
+              <span class="ch__hint">{{ lc('悬停或点击模型，查看原价与分组价', 'Hover or click a model to compare list price with your group price') }}</span>
             </div>
             <div class="ch__tools">
               <label class="ch__search">
@@ -77,8 +79,10 @@
                     </div>
                     <div class="ch-filter-popover__body">
                       <ChannelFilterFields
-                        v-model:platform-filter="platformFilter"
-                        v-model:group-filter="groupFilter"
+                        :platform-filter="platformFilter"
+                        :group-filter="groupFilter"
+                        @update:platform-filter="selectPlatform"
+                        @update:group-filter="selectGroup"
                         :platform-all-count="platformAllCount"
                         :group-all-count="groupAllCount"
                         :platform-options="platformOptions"
@@ -105,8 +109,8 @@
             </button>
           </div>
 
-          <div v-else-if="showSkeleton" class="ch__grid" aria-busy="true" aria-live="polite">
-            <article v-for="i in 6" :key="`ch-skeleton-${i}`" class="st-card ch-card ch-card--sk" aria-hidden="true">
+          <div v-else-if="showSkeleton" class="ch__grid" aria-busy="true">
+            <article v-for="i in 6" :key="`ch-skeleton-${i}`" class="st-card ch-card ch-card--sk st-skeleton-delay" aria-hidden="true">
               <span class="ch-card__head">
                 <span class="st-skeleton ch-card__icon"></span>
                 <span class="ch-card__title">
@@ -120,7 +124,7 @@
             </article>
           </div>
 
-          <div v-else-if="filteredCards.length" class="ch__grid" aria-live="polite">
+          <div v-else-if="filteredCards.length" class="ch__grid">
             <article v-for="card in filteredCards" :key="card.key" class="st-card ch-card">
               <header class="ch-card__head">
                 <span class="ch-card__icon" :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }">
@@ -140,7 +144,6 @@
                   <p v-if="card.channel.description" class="ch-card__desc" :title="card.channel.description">
                     {{ card.channel.description }}
                   </p>
-                  <p v-else class="ch-card__desc ch-card__desc--empty">{{ lc('暂无描述', 'No description') }}</p>
                 </div>
               </header>
 
@@ -154,12 +157,18 @@
                     v-for="group in sortedGroups(card.section.groups)"
                     :key="group.id"
                     class="ch-group"
-                    :class="{ 'ch-group--sub': group.subscription_type === 'subscription' }"
                     :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
                     :title="`${group.name} · ${formatRate(rateOf(group.id, group.rate_multiplier))}x`"
                   >
                     <i class="ch-group__dot" aria-hidden="true"></i>
                     <span class="ch-group__name">{{ group.name }}</span>
+                    <span v-if="group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">{{ lc('专属', 'Exclusive') }}</span>
+                    <span v-if="group.subscription_type === 'subscription'" class="ch-group__tag ch-group__tag--sub">{{ lc('订阅', 'Subscription') }}</span>
+                    <span
+                      v-if="groupHasPeakRate(group)"
+                      class="ch-group__tag ch-group__tag--peak"
+                      :title="peakRateTitle(group)"
+                    >{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
                     <b class="ch-group__rate st-num">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
                   </span>
                 </div>
@@ -177,24 +186,19 @@
                     :key="model.name"
                     type="button"
                     class="ch-model"
-                    :class="{ 'ch-model--copied': isCopied(displayPlatform(card.section), model.name) }"
-                    :title="copyHint(model.name)"
+                    :class="{ 'ch-model--active': isPricingOpen(card, model) }"
                     :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
-                    @click="copyModel(displayPlatform(card.section), model.name)"
-                    @mouseenter="onModelEnter($event, model)"
+                    :aria-expanded="isPricingOpen(card, model)"
+                    aria-controls="ch-model-pricing"
+                    :aria-describedby="isPricingOpen(card, model) ? 'ch-model-pricing' : undefined"
+                    @click="onModelClick($event, card, model)"
+                    @mouseenter="onModelEnter($event, card, model)"
                     @mouseleave="onModelLeave"
-                    @focus="onModelEnter($event, model)"
+                    @focus="onModelFocus($event, card, model)"
                     @blur="onModelLeave"
                   >
                     <ModelIcon :model="model.name" size="14px" />
                     <span class="ch-model__name">{{ model.name }}</span>
-                    <svg class="ch-model__act ch-model__act--copy" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                      <rect x="5.5" y="5.5" width="8" height="8" rx="1.6" />
-                      <path d="M10.5 5.5V3.6A1.1 1.1 0 0 0 9.4 2.5H3.6A1.1 1.1 0 0 0 2.5 3.6v5.8a1.1 1.1 0 0 0 1.1 1.1h1.9" stroke-linecap="round" />
-                    </svg>
-                    <svg class="ch-model__act ch-model__act--ok" viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
-                      <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
                   </button>
                   <button
                     v-if="card.section.supported_models.length > MODEL_FOLD_LIMIT"
@@ -204,7 +208,7 @@
                   >
                     {{ isExpanded(card)
                       ? lc('收起', 'Show less')
-                      : lc(`+${card.section.supported_models.length - MODEL_FOLD_LIMIT} 个`, `+${card.section.supported_models.length - MODEL_FOLD_LIMIT} more`) }}
+                      : lc(`展开全部 ${card.section.supported_models.length} 个`, `Show all ${card.section.supported_models.length}`) }}
                   </button>
                 </div>
                 <p v-else class="ch-card__muted">{{ t('availableChannels.noModels') }}</p>
@@ -212,59 +216,128 @@
             </article>
           </div>
 
-          <div v-else class="ch__state st-card st-card--pad">
-            <Icon name="inbox" size="lg" aria-hidden="true" />
-            <p>{{ hasActiveFilters ? lc('没有符合筛选条件的渠道', 'No channels match these filters') : t('availableChannels.empty') }}</p>
-            <button v-if="hasActiveFilters" type="button" class="st-btn st-btn--quiet st-btn--sm" @click="resetFilters">
-              {{ lc('清除筛选', 'Clear filters') }}
-            </button>
-          </div>
+          <EmptyState
+            v-else
+            class="st-card st-card--pad"
+            size="inline"
+            :title="hasActiveFilters ? lc('没有符合筛选条件的渠道', 'No channels match these filters') : t('availableChannels.empty')"
+            :secondary-action-text="hasActiveFilters ? lc('清除筛选', 'Clear filters') : ''"
+            @secondary-action="resetFilters"
+          />
         </div>
       </div>
     </section>
 
-    <!-- 模型费率：hover/focus 时展示，Teleport 避免被卡片裁切 -->
+    <!-- 模型价格：hover / focus 预览，点击固定；Teleport 避免被卡片裁切 -->
     <Teleport to="body">
       <div
         v-show="pricingModel"
+        id="ch-model-pricing"
         ref="pricingEl"
         class="ch__pricing"
+        :class="{ 'is-pinned': pricingPinned }"
         :style="pricingStyle"
         role="tooltip"
+        @mouseenter="onPricingEnter"
+        @mouseleave="onPricingLeave"
       >
         <template v-if="pricingModel">
           <div class="ch__pricing-head">
-            <span class="ch__pricing-name">{{ pricingModel.model.name }}</span>
+            <span
+              class="ch__pricing-mark"
+              :style="{ '--accent': platformAccentColor(displayPlatform(pricingModel.section)) }"
+              aria-hidden="true"
+            >
+              <ModelIcon :model="pricingModel.model.name" size="16px" />
+            </span>
+            <div class="ch__pricing-title">
+            <button
+              type="button"
+              class="ch__pricing-name ch__pricing-name--copy"
+              :class="{ 'is-copied': pricingCopied }"
+              :title="pricingCopied ? lc('已复制', 'Copied') : lc('点击复制模型名', 'Click to copy model name')"
+              :aria-label="pricingCopied ? lc('已复制', 'Copied') : lc('复制模型名 ' + pricingModel.model.name, 'Copy model name ' + pricingModel.model.name)"
+              @click="copyPricingName"
+            >
+              <span class="ch__pricing-name-text" :class="{ 'ch__pricing-name-text--hidden': pricingCopied }">{{ pricingModel.model.name }}</span>
+              <Icon
+                name="copy"
+                size="xs"
+                class="ch__pricing-name-icon"
+                :class="{ 'ch__pricing-name-icon--hidden': pricingCopied }"
+                aria-hidden="true"
+              />
+              <span v-if="pricingCopied" class="ch__pricing-name-copied" role="status" aria-live="polite">
+                <Icon name="check" size="xs" aria-hidden="true" />
+                {{ lc('已复制', 'Copied') }}
+              </span>
+            </button>
+            <div class="ch__pricing-tags">
+              <span
+                class="ch__pricing-tag ch__pricing-tag--platform"
+                :style="{ '--accent': platformAccentColor(displayPlatform(pricingModel.section)) }"
+              >
+                <PlatformIcon
+                  v-if="displayPlatform(pricingModel.section) !== 'domestic'"
+                  :platform="displayPlatform(pricingModel.section) as GroupPlatform"
+                  size="xs"
+                />
+                <span v-else class="ch__pricing-tag-glyph" aria-hidden="true">国</span>
+                {{ displayPlatformLabel(pricingModel.section) }}
+              </span>
+              <span v-if="pricingModeLabel" class="ch__pricing-tag">{{ pricingModeLabel }}</span>
+            </div>
+            </div>
           </div>
           <div class="ch__pricing-body">
-            <template v-if="pricingModel.model.pricing">
-              <div class="ch__pricing-row">
-                <span>{{ t('availableChannels.pricing.billingMode') }}</span>
-                <b>{{ billingModeText(pricingModel.model.pricing.billing_mode) }}</b>
+            <template v-if="pricingModel.model.pricing && pricingLines.length">
+              <div
+                v-if="hasMultipleRates"
+                class="ch__pricing-rates"
+                role="group"
+                :aria-label="lc('切换倍率', 'Switch multiplier')"
+              >
+                <button
+                  v-for="entry in pricingRates"
+                  :key="entry.rate"
+                  type="button"
+                  class="ch__pricing-rate-chip"
+                  :class="{ 'is-active': entry.rate === activeRate }"
+                  :aria-pressed="entry.rate === activeRate"
+                  :title="rateGroupsLabel(entry)"
+                  @click="selectRate(entry.rate)"
+                >×{{ formatRate(entry.rate) }}</button>
               </div>
-              <template v-if="pricingModel.model.pricing.billing_mode === 'token'">
-                <div class="ch__pricing-row">
-                  <span>{{ t('availableChannels.pricing.inputPrice') }}</span>
-                  <b class="st-num">{{ formatPrice(pricingModel.model.pricing.input_price) }}<i>{{ t('availableChannels.pricing.unitPerMillion') }}</i></b>
-                </div>
-                <div class="ch__pricing-row">
-                  <span>{{ t('availableChannels.pricing.outputPrice') }}</span>
-                  <b class="st-num">{{ formatPrice(pricingModel.model.pricing.output_price) }}<i>{{ t('availableChannels.pricing.unitPerMillion') }}</i></b>
-                </div>
-                <div v-if="pricingModel.model.pricing.cache_write_price != null" class="ch__pricing-row">
-                  <span>{{ t('availableChannels.pricing.cacheWrite5mPrice') }}</span>
-                  <b class="st-num">{{ formatPrice(pricingModel.model.pricing.cache_write_price) }}<i>{{ t('availableChannels.pricing.unitPerMillion') }}</i></b>
-                </div>
-                <div v-if="pricingModel.model.pricing.cache_read_price != null" class="ch__pricing-row">
-                  <span>{{ t('availableChannels.pricing.cacheReadPrice') }}</span>
-                  <b class="st-num">{{ formatPrice(pricingModel.model.pricing.cache_read_price) }}<i>{{ t('availableChannels.pricing.unitPerMillion') }}</i></b>
-                </div>
-              </template>
-              <div v-else-if="pricingModel.model.pricing.per_request_price != null" class="ch__pricing-row">
-                <span>{{ t('availableChannels.pricing.perRequestPrice') }}</span>
-                <b class="st-num">{{ formatScaled(pricingModel.model.pricing.per_request_price, 1) }}<i>{{ t('availableChannels.pricing.unitPerRequest') }}</i></b>
-              </div>
-              <p class="ch__pricing-hint">{{ lc('价格为原价，实际按你的分组倍率结算', 'List price; your group multiplier applies') }}</p>
+              <table class="ch__pricing-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ lc('类型', 'Type') }}</th>
+                    <th scope="col" class="ch__pricing-col--num">{{ t('availableChannels.pricing.originalPrice') }}</th>
+                    <th scope="col">
+                      {{ t('availableChannels.pricing.currentPrice') }}
+                      <em v-if="activeRate !== 1" class="ch__pricing-table-rate">×{{ formatRate(activeRate) }}</em>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="line in pricingLines" :key="line.key">
+                    <th scope="row" class="ch__pricing-label">{{ line.label }}</th>
+                    <td class="ch__pricing-original" :class="{ 'is-marked': activeRate !== 1 }">
+                      {{ formatPricingLine(line, 1) }}<span class="ch__pricing-unit-inline">{{ priceUnitSuffix(line) }}</span>
+                    </td>
+                    <td class="ch__pricing-current">
+                      {{ formatPricingLine(line, activeRate) }}<span class="ch__pricing-unit-inline">{{ priceUnitSuffix(line) }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-if="groupRatesFailed" class="ch__pricing-warn">{{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}</p>
+              <p v-if="activeRate !== 1" class="ch__pricing-hint">{{ lc('当前价 = 原价 × 你的倍率', 'Current price = list × your multiplier') }}</p>
+              <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
+                {{ pricingPinned
+                  ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
+                  : lc('点击名称复制；点击模型固定', 'Click the name to copy; click the model to pin') }}
+              </p>
             </template>
             <p v-else class="ch__pricing-empty">{{ lc('暂无定价信息', 'No pricing info') }}</p>
           </div>
@@ -275,12 +348,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { useSkeleton } from '@/composables/useSkeleton'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import ChannelFilterFields from '@/theme/components/user/channels/ChannelFilterFields.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
+import EmptyState from '@/theme/components/common/EmptyState.vue'
 import PlatformIcon from '@/theme/components/common/PlatformIcon.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
 import userChannelsAPI, {
@@ -296,6 +371,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
 import { formatScaled } from '@/utils/pricing'
 import { getPlatformSpec } from '@/constants/platformCatalog'
+import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { useClipboard } from '@/composables/useClipboard'
 import type { GroupPlatform } from '@/types'
@@ -313,9 +389,28 @@ function lc(zh: string, en: string): string {
   return isZh.value ? zh : en
 }
 
-/* ---- 模型费率：hover / focus 时用浮层展示详细单价 ---- */
-const pricingModel = ref<{ model: UserSupportedModel } | null>(null)
+/* ---- 模型价格：hover / focus 预览，点击固定 ---- */
+interface PricingRateEntry {
+  rate: number
+  groupNames: string[]
+}
+
+interface PricingLine {
+  key: string
+  label: string
+  value: number
+  kind: 'token' | 'request'
+}
+
+const pricingModel = ref<{ model: UserSupportedModel; section: UserChannelPlatformSection } | null>(null)
 const pricingTrigger = ref<HTMLElement | null>(null)
+const pricingPinned = ref(false)
+const pricingOpenKey = ref('')
+const pricingHovered = ref(false)
+const pricingCopied = ref(false)
+let pricingHideTimer: ReturnType<typeof setTimeout> | null = null
+let pricingCopiedTimer: ReturnType<typeof setTimeout> | null = null
+
 const {
   floatingRef: pricingEl,
   position: pricingPosition,
@@ -334,14 +429,200 @@ const pricingStyle = computed<Record<string, string>>(() => ({
   overflowY: pricingMaxHeight.value ? 'auto' : '',
 }))
 
-function onModelEnter(event: Event, model: UserSupportedModel) {
+function pricingKey(card: CardEntry, model: UserSupportedModel): string {
+  return card.key + '::' + model.name
+}
+
+function isPricingOpen(card: CardEntry, model: UserSupportedModel): boolean {
+  return pricingOpenKey.value === pricingKey(card, model)
+}
+
+function showPricing(event: Event, card: CardEntry, model: UserSupportedModel) {
+  cancelScheduledHide()
   pricingTrigger.value = event.currentTarget as HTMLElement | null
-  pricingModel.value = { model }
+  pricingModel.value = { model, section: card.section }
+  pricingOpenKey.value = pricingKey(card, model)
+  pricingRate.value = null
+  pricingCopied.value = false
+  if (pricingCopiedTimer) {
+    clearTimeout(pricingCopiedTimer)
+    pricingCopiedTimer = null
+  }
+}
+
+function hidePricing() {
+  cancelScheduledHide()
+  pricingHovered.value = false
+  pricingModel.value = null
+  pricingTrigger.value = null
+  pricingPinned.value = false
+  pricingOpenKey.value = ''
+  pricingRate.value = null
+  pricingCopied.value = false
+  if (pricingCopiedTimer) {
+    clearTimeout(pricingCopiedTimer)
+    pricingCopiedTimer = null
+  }
+}
+
+function cancelScheduledHide() {
+  if (!pricingHideTimer) return
+  clearTimeout(pricingHideTimer)
+  pricingHideTimer = null
+}
+
+/** 给鼠标留一点时间从标签移入浮层（两者之间有 8px 间距）。 */
+function scheduleHide() {
+  if (pricingPinned.value || pricingHovered.value) return
+  cancelScheduledHide()
+  pricingHideTimer = setTimeout(() => {
+    pricingHideTimer = null
+    if (!pricingPinned.value && !pricingHovered.value) hidePricing()
+  }, 160)
+}
+
+function onModelEnter(event: Event, card: CardEntry, model: UserSupportedModel) {
+  if (pricingPinned.value) return
+  showPricing(event, card, model)
+}
+
+function onModelFocus(event: Event, card: CardEntry, model: UserSupportedModel) {
+  showPricing(event, card, model)
 }
 
 function onModelLeave() {
-  pricingModel.value = null
-  pricingTrigger.value = null
+  scheduleHide()
+}
+
+function onPricingEnter() {
+  pricingHovered.value = true
+  cancelScheduledHide()
+}
+
+function onPricingLeave() {
+  pricingHovered.value = false
+  scheduleHide()
+}
+
+async function copyPricingName() {
+  const name = pricingModel.value?.model.name
+  if (!name) return
+  const ok = await copyToClipboard(name, lc('已复制', 'Copied'), { silent: true })
+  if (!ok) return
+  pricingCopied.value = true
+  if (pricingCopiedTimer) clearTimeout(pricingCopiedTimer)
+  pricingCopiedTimer = setTimeout(() => {
+    pricingCopied.value = false
+    pricingCopiedTimer = null
+  }, 1800)
+}
+
+function onModelClick(event: Event, card: CardEntry, model: UserSupportedModel) {
+  if (pricingPinned.value && isPricingOpen(card, model)) {
+    hidePricing()
+    return
+  }
+  showPricing(event, card, model)
+  pricingPinned.value = true
+}
+
+function onDocumentPointerDown(event: PointerEvent) {
+  if (!pricingPinned.value) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (pricingEl.value?.contains(target) || pricingTrigger.value?.contains(target)) return
+  hidePricing()
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !pricingModel.value) return
+  const trigger = pricingTrigger.value
+  hidePricing()
+  // 关闭后把焦点还给页面，避免标签保留 :focus-visible 的强调描边。
+  if (trigger && document.activeElement === trigger) trigger.blur()
+}
+
+const pricingModeLabel = computed(() => {
+  const pricing = pricingModel.value?.model.pricing
+  return pricing ? billingModeText(pricing.billing_mode) : ''
+})
+
+const pricingLines = computed<PricingLine[]>(() => {
+  const pricing = pricingModel.value?.model.pricing
+  if (!pricing) return []
+  const lines: PricingLine[] = []
+  const push = (key: string, label: string, value: number | null | undefined, kind: PricingLine['kind']) => {
+    if (value == null) return
+    lines.push({ key, label, value, kind })
+  }
+  if (pricing.billing_mode === 'image') {
+    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price ?? pricing.per_request_price, 'request')
+    return lines
+  }
+  if (pricing.billing_mode === 'video') {
+    push('video', t('availableChannels.pricing.videoPrice'), pricing.per_request_price, 'request')
+    return lines
+  }
+  if (pricing.billing_mode === 'per_request') {
+    push('request', t('availableChannels.pricing.perRequestPrice'), pricing.per_request_price, 'request')
+    return lines
+  }
+  push('input', t('availableChannels.pricing.inputPrice'), pricing.input_price, 'token')
+  push('output', t('availableChannels.pricing.outputPrice'), pricing.output_price, 'token')
+  push('cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), pricing.cache_write_price, 'token')
+  push('cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), pricing.cache_write_1h_price, 'token')
+  push('cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), pricing.cache_write_12h_price, 'token')
+  push('cacheRead', t('availableChannels.pricing.cacheReadPrice'), pricing.cache_read_price, 'token')
+  if (pricing.image_input_price != null && pricing.image_input_price > 0) {
+    push('imageInput', t('availableChannels.pricing.imageInputPrice'), pricing.image_input_price, 'token')
+  }
+  if (pricing.image_output_price != null && pricing.image_output_price > 0) {
+    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price, 'token')
+  }
+  return lines
+})
+
+const pricingRates = computed<PricingRateEntry[]>(() => {
+  const section = pricingModel.value?.section
+  const map = new Map<number, string[]>()
+  for (const group of section?.groups ?? []) {
+    const rate = Math.round(rateOf(group.id, group.rate_multiplier) * 1000) / 1000
+    map.set(rate, [...(map.get(rate) ?? []), group.name])
+  }
+  if (!map.size) return [{ rate: 1, groupNames: [] }]
+  return [...map.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, groupNames]) => ({ rate, groupNames }))
+})
+
+/** 浮层里选中的倍率；null 表示回到该渠道的最低倍率。 */
+const pricingRate = ref<number | null>(null)
+
+const activeRateEntry = computed<PricingRateEntry | null>(() => {
+  const list = pricingRates.value
+  if (!list.length) return null
+  return list.find(entry => entry.rate === pricingRate.value) ?? list[0]
+})
+
+const activeRate = computed(() => activeRateEntry.value?.rate ?? 1)
+
+const hasMultipleRates = computed(() => pricingRates.value.length > 1)
+
+function selectRate(rate: number) {
+  pricingRate.value = rate
+}
+
+function rateGroupsLabel(entry: PricingRateEntry): string {
+  return entry.groupNames.length ? entry.groupNames.join(' / ') : lc('未绑定分组', 'No group')
+}
+
+function formatPricingLine(line: PricingLine, rate: number): string {
+  return line.kind === 'token' ? formatPrice(line.value * rate) : formatScaled(line.value * rate, 1)
+}
+
+/** 价格单位跟着数字走：只有 Token 价需要补 /1M，按次 / 媒体价的标签已说明单位。 */
+function priceUnitSuffix(line: PricingLine): string {
+  return line.kind === 'token' ? '/1M' : ''
 }
 
 const PRICE_SCALE = 1_000_000
@@ -370,12 +651,13 @@ function billingModeText(mode: string | null | undefined): string {
 
 const channels = ref<UserAvailableChannel[]>([])
 const userGroupRates = ref<Record<number, number>>({})
+const groupRatesFailed = ref(false)
 const loading = ref(false)
 const loadError = ref(false)
 const searchQuery = ref('')
 const filtersOpen = ref(false)
 
-const showSkeleton = computed(() => loading.value && channels.value.length === 0)
+const { showSkeleton } = useSkeleton(computed(() => loading.value && channels.value.length === 0))
 
 interface CardEntry {
   key: string
@@ -455,6 +737,26 @@ function cardMatches(card: CardEntry, skip?: FilterKey): boolean {
 
 const filteredCards = computed(() => searchedCards.value.filter(card => cardMatches(card)))
 
+/**
+ * 计数 = 点击该选项后会看到的结果数：
+ * 与另一个筛选组合为空时，点击会清空另一项，所以按「清空后」的数量算。
+ */
+function platformChipCount(value: string): number {
+  const cards = searchedCards.value.filter(card => displayPlatform(card.section) === value)
+  const groupId = groupFilter.value
+  if (groupId === 'all') return cards.length
+  const compatible = cards.some(card => card.section.groups.some(group => group.id === groupId))
+  return compatible ? cards.filter(card => card.section.groups.some(group => group.id === groupId)).length : cards.length
+}
+
+function groupChipCount(groupId: number): number {
+  const cards = searchedCards.value.filter(card => card.section.groups.some(group => group.id === groupId))
+  const platform = platformFilter.value
+  if (platform === 'all') return cards.length
+  const compatible = cards.some(card => displayPlatform(card.section) === platform)
+  return compatible ? cards.filter(card => displayPlatform(card.section) === platform).length : cards.length
+}
+
 const platformOptions = computed(() => {
   const buckets = new Map<string, { value: string; label: string; icon: GroupPlatform }>()
   for (const card of searchedCards.value) {
@@ -470,13 +772,16 @@ const platformOptions = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label, isZh.value ? 'zh-CN' : 'en'))
     .map(option => ({
       ...option,
-      count: searchedCards.value.filter(card => displayPlatform(card.section) === option.value && cardMatches(card, 'platform')).length,
-      enabled: platformFilter.value === option.value
-        || searchedCards.value.some(card => displayPlatform(card.section) === option.value && cardMatches(card, 'platform')),
+      count: platformChipCount(option.value),
     }))
 })
 
-const platformAllCount = computed(() => searchedCards.value.filter(card => cardMatches(card, 'platform')).length)
+const platformAllCount = computed(() => {
+  const groupId = groupFilter.value
+  return groupId === 'all'
+    ? searchedCards.value.length
+    : searchedCards.value.filter(card => card.section.groups.some(group => group.id === groupId)).length
+})
 
 const allGroupOptions = computed(() => {
   const map = new Map<number, UserAvailableGroup>()
@@ -497,11 +802,12 @@ const allGroupOptions = computed(() => {
 
 const groupOptions = computed(() => allGroupOptions.value.map(option => ({
   ...option,
-  count: searchedCards.value.filter(card => card.section.groups.some(group => group.id === option.id) && cardMatches(card, 'group')).length,
-  enabled: groupFilter.value === option.id || searchedCards.value.some(card => card.section.groups.some(group => group.id === option.id) && cardMatches(card, 'group')),
+  count: groupChipCount(option.id),
 })))
 
-const groupAllCount = computed(() => searchedCards.value.filter(card => cardMatches(card, 'group')).length)
+const groupAllCount = computed(() => (platformFilter.value === 'all'
+  ? searchedCards.value.length
+  : searchedCards.value.filter(card => displayPlatform(card.section) === platformFilter.value).length))
 
 // 数据刷新或搜索词变化后，如果已选项已经不存在，回到"全部"，避免停在不可能命中的筛选状态。
 watch(platformOptions, (options) => {
@@ -524,6 +830,33 @@ function resetFilters() {
   searchQuery.value = ''
   platformFilter.value = 'all'
   groupFilter.value = 'all'
+}
+
+/**
+ * 平台与分组是两个独立筛选：切换其中一个时保留仍然成立的另一个；
+ * 组合为空则把另一个回到「全部」，避免出现点了没反应的禁用按钮。
+ */
+function selectPlatform(value: string) {
+  platformFilter.value = value
+  if (groupFilter.value === 'all') return
+  const groupId = groupFilter.value
+  const stillVisible = searchedCards.value.some(card =>
+    displayPlatform(card.section) === value && card.section.groups.some(group => group.id === groupId),
+  )
+  if (!stillVisible) groupFilter.value = 'all'
+}
+
+function selectGroup(value: number | 'all') {
+  groupFilter.value = value
+  if (value === 'all' || platformFilter.value === 'all') return
+  const stillVisible = searchedCards.value.some(card =>
+    displayPlatform(card.section) === platformFilter.value && card.section.groups.some(group => group.id === value),
+  )
+  if (!stillVisible) platformFilter.value = 'all'
+}
+
+function peakRateTitle(group: UserAvailableGroup): string {
+  return formatPeakRateWindow(group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
 }
 
 function sortedGroups(groups: UserAvailableGroup[]): UserAvailableGroup[] {
@@ -549,33 +882,6 @@ function visibleModels(card: CardEntry): UserSupportedModel[] {
   return card.section.supported_models.slice(0, MODEL_FOLD_LIMIT)
 }
 
-/* ---- 模型标签：单击复制模型名 ---- */
-const copiedKey = ref('')
-let copiedTimer: ReturnType<typeof setTimeout> | null = null
-
-function modelKey(platform: string, name: string): string {
-  return platform + '::' + name
-}
-
-function isCopied(platform: string, name: string): boolean {
-  return copiedKey.value === modelKey(platform, name)
-}
-
-function copyHint(name: string): string {
-  return lc('点击复制 ' + name, 'Click to copy ' + name)
-}
-
-async function copyModel(platform: string, name: string) {
-  const ok = await copyToClipboard(name)
-  if (!ok) return
-  copiedKey.value = modelKey(platform, name)
-  if (copiedTimer) clearTimeout(copiedTimer)
-  copiedTimer = setTimeout(() => {
-    copiedKey.value = ''
-    copiedTimer = null
-  }, 1600)
-}
-
 async function loadChannels() {
   loading.value = true
   loadError.value = false
@@ -584,11 +890,13 @@ async function loadChannels() {
       userChannelsAPI.getAvailable(),
       userGroupsAPI.getUserGroupRates().catch((err: unknown) => {
         console.error('Failed to load user group rates:', err)
+        groupRatesFailed.value = true
         return {} as Record<number, number>
       }),
     ])
     channels.value = list
     userGroupRates.value = rates
+    groupRatesFailed.value = false
   } catch (err: unknown) {
     loadError.value = true
     appStore.showError(extractApiErrorMessage(err, t('common.error')))
@@ -597,7 +905,18 @@ async function loadChannels() {
   }
 }
 
-onMounted(loadChannels)
+onMounted(() => {
+  loadChannels()
+  document.addEventListener('pointerdown', onDocumentPointerDown, true)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  cancelScheduledHide()
+  if (pricingCopiedTimer) clearTimeout(pricingCopiedTimer)
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
 </script>
 
 <style scoped>
@@ -617,8 +936,7 @@ onMounted(loadChannels)
   display: flex;
   flex-direction: column;
   gap: 14px;
-  /* 占满内容区剩余高度：按「视口 − 顶部偏移 − 内容区底部内边距」计算，
-     底边与左侧栏底边对齐；分组多时由内部列表滚动。 */
+  /* 占满视口剩余高度，底边与左侧栏对齐；内容超出时整栏滚动。 */
   height: calc(100dvh - var(--ch-filter-top) - var(--cc-top-inset, 14px));
   padding: 16px;
   overflow-y: auto;
@@ -626,7 +944,7 @@ onMounted(loadChannels)
 
 .ch__filters-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ch__filters-title { color: var(--st-ink); font-size: 0.92rem; font-weight: 700; letter-spacing: -0.01em; }
-.ch__filters-sub { color: var(--st-ink-3); font-size: 0.72rem; line-height: 1.45; }
+.ch__filters-sub { color: var(--st-ink-2); font-size: 0.75rem; line-height: 1.45; }
 .ch__reset {
   display: inline-flex;
   flex: none;
@@ -678,74 +996,12 @@ onMounted(loadChannels)
 .ch-filter-popover__close:hover { color: var(--st-ink); border-color: var(--st-line-2); }
 .ch-filter-popover__close:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
 
-.ch__filter-block { display: flex; flex-direction: column; gap: 8px; }
-.ch__filter-label {
-  color: var(--st-ink-3);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-}
-.ch__filter-options { display: flex; flex-wrap: wrap; gap: 5px; }
-.ch__filter-options--stack { flex: 1 1 auto; flex-direction: column; flex-wrap: nowrap; min-height: 0; overflow-y: auto; padding-right: 2px; }
-.ch__filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--st-line);
-  border-radius: 8px;
-  background: var(--st-bg);
-  color: var(--st-ink-2);
-  font-size: 0.74rem;
-  line-height: 1.3;
-  cursor: pointer;
-  transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease);
-}
-.ch__filter-chip b { color: var(--st-ink-3); font-size: 0.66rem; font-weight: 600; }
-.ch__filter-chip:hover { border-color: var(--st-line-2); background: var(--st-bg-soft); }
-.ch__filter-chip.is-on {
-  border-color: color-mix(in srgb, var(--st-brand) 52%, var(--st-line));
-  background: var(--st-brand-soft);
-  color: var(--st-brand-text);
-}
-.ch__filter-chip.is-on b { color: var(--st-brand-text); }
-.ch__filter-chip:disabled { opacity: 0.34; cursor: not-allowed; }
-.ch__filter-chip:disabled:hover { background: var(--st-bg); border-color: var(--st-line); }
-.ch__filter-glyph {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--st-brand) 24%, transparent);
-  color: var(--st-brand-text);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
-.ch__filter-chip--wide { justify-content: flex-start; width: 100%; }
-.ch__filter-chip--wide b { margin-inline-start: auto; }
-.ch__filter-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--chip-accent, var(--st-brand));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chip-accent, var(--st-brand)) 16%, transparent);
-}
-.ch__filter-dot--all { background: var(--st-ink-3); box-shadow: none; }
-.ch__filter-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.ch__filter-rate { flex: none; color: var(--chip-accent, var(--st-ink-2)); font-size: 0.66rem; font-weight: 700; }
-
 /* ---- 右侧主区 ---- */
 .ch__main { min-width: 0; }
 .ch__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
 
 .ch__count { color: var(--st-ink); font-size: 0.9rem; font-weight: 650; }
-.ch__hint { color: var(--st-ink-3); font-size: 0.72rem; }
+.ch__hint { color: var(--st-ink-2); font-size: 0.74rem; }
 .ch__tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ch__search {
   display: flex;
@@ -768,9 +1024,19 @@ onMounted(loadChannels)
 .ch__spin { animation: ch-spin 900ms linear infinite; }
 @keyframes ch-spin { to { transform: rotate(360deg); } }
 
-/* ---- 卡片网格 ---- */
-.ch__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 355px), 1fr)); gap: 14px; }
-.ch-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; transition: border-color var(--st-t) var(--st-ease), box-shadow var(--st-t) var(--st-ease); }
+/* ---- 卡片瀑布流：列数随宽度自适应，卡片按列补位，不按行等高留空 ---- */
+.ch__grid { column-width: 320px; column-gap: 14px; }
+.ch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 16px;
+  break-inside: avoid;
+  transition: border-color var(--st-t) var(--st-ease), box-shadow var(--st-t) var(--st-ease);
+}
 .ch-card:hover { border-color: var(--st-line-2); box-shadow: var(--st-shadow-2), var(--st-edge); }
 .ch-card--sk { pointer-events: none; }
 .ch-card__head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
@@ -817,21 +1083,20 @@ onMounted(loadChannels)
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: var(--st-ink-3);
-  font-size: 0.75rem;
+  color: var(--st-ink-2);
+  font-size: 0.78rem;
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
-.ch-card__desc--empty { font-style: italic; opacity: 0.7; }
 .ch-card__section { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .ch-card__section--models { padding-top: 12px; border-top: 1px solid var(--st-line); }
 .ch-card__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ch-card__section-label { color: var(--st-ink-3); font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
-.ch-card__section-count { color: var(--st-ink-3); font-size: 0.7rem; }
+.ch-card__section-label { color: var(--st-ink-2); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.ch-card__section-count { color: var(--st-ink-2); font-size: 0.72rem; }
 .ch-card__groups { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
-.ch-card__muted { margin: 0; color: var(--st-ink-3); font-size: 0.76rem; }
+.ch-card__muted { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
 
 .ch-group {
   display: inline-flex;
@@ -843,19 +1108,39 @@ onMounted(loadChannels)
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 7%, var(--st-bg-soft));
   color: var(--st-ink-2);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
-.ch-group--sub { border-style: dashed; }
 .ch-group__dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .ch-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-group__tag {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  color: var(--st-ink-2);
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.ch-group__tag--exclusive {
+  border-color: color-mix(in srgb, var(--st-brand) 45%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+}
+.ch-group__tag--peak {
+  border-color: color-mix(in srgb, var(--st-warn) 45%, var(--st-line));
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
 .ch-group__rate {
   flex: none;
   padding: 0 5px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   font-weight: 700;
 }
 
@@ -871,41 +1156,39 @@ onMounted(loadChannels)
   background: var(--st-bg);
   color: var(--st-ink-2);
   font-family: var(--st-font-mono);
-  font-size: 0.685rem;
+  font-size: 0.75rem;
   line-height: 1.45;
   cursor: pointer;
   transition: color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease),
     background-color var(--st-t-fast) var(--st-ease), transform var(--st-t-fast) var(--st-ease);
 }
 .ch-model__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-model__act { flex: none; opacity: 0; transition: opacity var(--st-t-fast) var(--st-ease); }
-.ch-model__act--ok { display: none; }
 .ch-model:hover,
-.ch-model:focus-visible {
+.ch-model:focus-visible,
+.ch-model--active {
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, var(--st-bg));
   color: var(--accent);
-  outline: none;
 }
-.ch-model:hover .ch-model__act--copy,
-.ch-model:focus-visible .ch-model__act--copy { opacity: 0.8; }
+.ch-model:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.ch-model--active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .ch-model:active { transform: scale(0.97); }
-.ch-model--copied,
-.ch-model--copied:hover {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  background: color-mix(in srgb, var(--accent) 15%, var(--st-bg));
-  color: var(--accent);
-}
-.ch-model--copied .ch-model__act--copy { display: none; }
-.ch-model--copied .ch-model__act--ok { display: inline; opacity: 1; }
 .ch-model--more {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--st-line));
+  border-color: transparent;
   background: transparent;
   color: var(--accent);
   font-family: inherit;
+  font-size: 0.72rem;
+  padding-inline: 4px;
 }
-.ch-model--more:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.ch-model--more:hover {
+  border-color: transparent;
+  background: transparent;
+  text-decoration: underline;
+}
 
 .ch__state { display: grid; justify-items: center; gap: 10px; padding: 36px 16px; text-align: center; color: var(--st-ink-3); font-size: 0.88rem; }
 .ch__skel { display: block; border-radius: 6px; }
@@ -915,42 +1198,194 @@ onMounted(loadChannels)
 
 
 
-/* ---- 模型费率浮层（hover/focus） ---- */
+/* ---- 模型价格浮层（hover / click） ---- */
 .ch__pricing {
   z-index: 100000030;
-  width: 268px;
+  width: 340px;
+  max-width: 340px;
   border: 1px solid var(--st-line);
   border-radius: var(--st-r-md);
   background: var(--st-bg);
   box-shadow: var(--st-shadow-3);
   overflow: hidden;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .ch__pricing-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 10px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--st-line);
   background: var(--st-bg-soft);
 }
+.ch__pricing-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--st-line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--st-bg));
+}
+.ch__pricing-title { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+.ch__pricing-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ch__pricing-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-ink) 6%, var(--st-bg));
+  color: var(--st-ink-2);
+  font-size: 0.64rem;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ch__pricing-tag--platform {
+  background: color-mix(in srgb, var(--accent) 10%, var(--st-bg));
+  color: var(--accent);
+}
+.ch__pricing-tag-glyph { font-size: 0.6rem; font-weight: 700; }
 .ch__pricing-name {
+  min-width: 0;
+  color: var(--st-ink);
   font-family: var(--st-font-display);
   font-size: 0.86rem;
   font-weight: 650;
   letter-spacing: -0.01em;
+}
+.ch__pricing-name--copy {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px;
+  margin-inline: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
   color: var(--st-ink);
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
+}
+.ch__pricing-name--copy:hover { color: var(--st-brand-text); background: var(--st-brand-soft); }
+.ch__pricing-name--copy:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
+.ch__pricing-name--copy.is-copied { color: var(--st-brand-text); background: var(--st-brand-soft); overflow: visible; }
+.ch__pricing-name-text {
+  display: inline-block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ch__pricing-body { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; }
-.ch__pricing-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.78rem; color: var(--st-ink-2); }
-.ch__pricing-row b { font-weight: 600; color: var(--st-ink); white-space: nowrap; }
-.ch__pricing-row b i { margin-left: 4px; font-style: normal; font-size: 0.68rem; font-weight: 500; color: var(--st-ink-3); }
-.ch__pricing-hint { margin: 2px 0 0; font-size: 0.68rem; color: var(--st-ink-3); }
-.ch__pricing-empty { margin: 0; font-size: 0.78rem; color: var(--st-ink-3); }
+.ch__pricing-name-text--hidden { visibility: hidden; }
+.ch__pricing-name-icon { flex: none; color: var(--st-ink-3); }
+.ch__pricing-name--copy:hover .ch__pricing-name-icon { color: var(--st-brand-text); }
+.ch__pricing-name-icon--hidden { visibility: hidden; }
+.ch__pricing-name-copied {
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transform: translateY(-50%);
+  color: var(--st-brand-text);
+  font-size: 0.72rem;
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ch__pricing-body { display: flex; flex-direction: column; gap: 9px; padding: 10px 14px 12px; }
+.ch__pricing-rates { display: flex; flex-wrap: wrap; gap: 5px; }
+.ch__pricing-rate-chip {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: var(--st-bg);
+  color: var(--st-ink-2);
+  font-size: 0.7rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease),
+    background-color var(--st-t-fast) var(--st-ease);
+}
+.ch__pricing-rate-chip:hover { color: var(--st-ink); border-color: var(--st-line-2); }
+.ch__pricing-rate-chip:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
+.ch__pricing-rate-chip.is-active {
+  border-color: color-mix(in srgb, var(--st-brand) 42%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+}
+.ch__pricing-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ch__pricing-table thead th {
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: right;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ch__pricing-table thead th:first-child { text-align: left; }
+.ch__pricing-table thead th:not(:first-child),
+.ch__pricing-table tbody td { padding-inline-start: 14px; }
+.ch__pricing-table tbody th { font-weight: 500; text-align: left; }
+.ch__pricing-table tbody th,
+.ch__pricing-table tbody td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 60%, transparent);
+}
+.ch__pricing-table tbody tr:last-child th,
+.ch__pricing-table tbody tr:last-child td { border-bottom: 0; }
+.ch__pricing-table-rate {
+  margin-inline-start: 3px;
+  color: var(--st-brand-text);
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ch__pricing-label { color: var(--st-ink-2); font-size: 0.74rem; }
+.ch__pricing-original { color: var(--st-ink-2); font-size: 0.74rem; text-align: right; }
+.ch__pricing-original.is-marked {
+  color: var(--st-ink-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--st-ink-3) 70%, transparent);
+}
+.ch__pricing-current { color: var(--st-brand-text); font-size: 0.78rem; font-weight: 700; text-align: right; }
+.ch__pricing-unit-inline {
+  margin-inline-start: 4px;
+  color: var(--st-ink-3);
+  font-size: 0.62rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.ch__pricing-warn { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
+.ch__pricing-hint { margin: 0; color: var(--st-ink-2); font-size: 0.66rem; line-height: 1.45; }
+.ch__pricing-pin {
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--st-line);
+  color: var(--st-ink-3);
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.ch__pricing-pin.is-pinned { color: var(--st-brand-text); font-weight: 600; }
+.ch__pricing-empty { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
 
 @media (max-width: 1100px) {
   .ch__layout { grid-template-columns: 238px minmax(0, 1fr); gap: 14px; }
@@ -971,7 +1406,7 @@ onMounted(loadChannels)
   .ch__search { order: -1; flex-basis: 100%; }
   .ch__refresh, .ch__filters-toggle { min-height: 44px; }
   .ch__refresh { width: 44px; }
-  .ch__grid { gap: 10px; }
-  .ch-card { padding: 13px; }
+  .ch__grid { column-gap: 10px; }
+  .ch-card { margin-bottom: 10px; padding: 13px; }
 }
 </style>

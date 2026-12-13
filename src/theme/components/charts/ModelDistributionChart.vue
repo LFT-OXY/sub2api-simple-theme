@@ -1,11 +1,11 @@
 <template>
-  <div ref="rootEl" class="chart-box distribution-panel">
-    <div class="chart-box__head">
-      <h3 class="chart-box__title">
-        {{ !enableRankingView || activeView === 'model_distribution'
-          ? t('admin.dashboard.modelDistribution')
-          : t('admin.dashboard.spendingRankingTitle') }}
-      </h3>
+  <DistributionPanel
+    :title="panelTitle"
+    :loading="panelLoading"
+    :empty="panelEmpty"
+    :empty-text="panelEmptyText"
+  >
+    <template #actions>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <slot name="controls" />
         <SegmentedControl v-if="showSourceToggle" :model-value="source" size="compact"
@@ -19,13 +19,10 @@
           :options="[{ value: 'model_distribution', label: t('admin.dashboard.viewModelDistribution') }, { value: 'spending_ranking', label: t('admin.dashboard.viewSpendingRanking') }]"
           :label="t('admin.dashboard.viewModelDistribution') + ' / ' + t('admin.dashboard.viewSpendingRanking')" />
       </div>
-    </div>
+    </template>
 
-    <div v-if="activeView === 'model_distribution' && loading" class="chart-skeleton">
-      <span v-for="i in 4" :key="i" class="st-skeleton chart-skeleton__row"></span>
-    </div>
     <div
-      v-else-if="activeView === 'model_distribution' && displayModelStats.length > 0 && chartData"
+      v-if="activeView === 'model_distribution' && displayModelStats.length > 0 && chartData"
       class="distribution-layout"
     >
       <div class="distribution-ring">
@@ -37,35 +34,7 @@
           :aria-label="t('admin.dashboard.modelDistribution')"
         />
       </div>
-      <div
-        class="distribution-table-wrap"
-        :class="{ 'distribution-table-wrap--limited': visibleRows }"
-        :style="visibleRows ? { '--distribution-rows': visibleRows } : undefined"
-        role="region"
-        :tabindex="visibleRows ? undefined : 0"
-        :aria-label="t('admin.dashboard.modelDistribution')"
-      >
-        <!-- 表头独立成表：只有下方 tbody 滚动，滚动条不会伸进表头 -->
-                        <!-- 表头独立成表：只有下方表体滚动，纵向滚动条不会伸进表头 -->
-        <div class="distribution-table-head" aria-hidden="true">
-          <div class="distribution-table-head-inner">
-            <table class="distribution-table st-num" role="presentation">
-              <thead>
-            <tr class="chart-muted">
-              <th scope="col">{{ t('admin.dashboard.model') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.requests') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.tokens') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.actual') }}</th>
-              <th v-if="showAccountCost" class="pb-2 text-right">{{ t('admin.dashboard.accountCost') }}</th>
-              <th class="pb-2 text-right">{{ t('admin.dashboard.standard') }}</th>
-            </tr>
-          </thead>
-            </table>
-          </div>
-        </div>
-        <div class="distribution-table-scroll" :class="{ 'is-scrolled': pinShadowVisible }">
-          <table class="distribution-table st-num" role="table">
-            <tbody ref="distributionBody" role="rowgroup" :tabindex="visibleRows ? 0 : undefined">
+      <DistributionTable :columns="columns" :visible-rows="visibleRows" :label="t('admin.dashboard.modelDistribution')">
             <template v-for="model in displayModelStats" :key="model.model">
               <tr
                 class="border-t chart-tr distribution-row"
@@ -110,29 +79,9 @@
                 </td>
               </tr>
             </template>
-          </tbody>
-          </table>
-        </div>
-      </div>
+      </DistributionTable>
     </div>
-    <div
-      v-else-if="activeView === 'model_distribution'"
-      class="chart-empty"
-      role="status"
-    >
-      {{ emptyMessage ?? t('admin.dashboard.noDataAvailable') }}
-    </div>
-
-    <div v-else-if="rankingLoading" class="chart-skeleton">
-      <span v-for="i in 4" :key="i" class="st-skeleton chart-skeleton__row"></span>
-    </div>
-    <div
-      v-else-if="rankingError"
-      class="chart-empty"
-    >
-      {{ t('admin.dashboard.failedToLoad') }}
-    </div>
-    <div v-else-if="rankingDisplayItems.length > 0 && rankingChartData" class="chart-body">
+    <div v-else-if="!rankingError && rankingDisplayItems.length > 0 && rankingChartData" class="chart-body">
       <div class="chart-doughnut">
         <VChart
           class="distribution-echart"
@@ -189,25 +138,22 @@
         </table>
       </div>
     </div>
-    <div
-      v-else
-      class="chart-empty"
-    >
-      {{ t('admin.dashboard.noDataAvailable') }}
-    </div>
-
-  </div>
+  </DistributionPanel>
 </template>
 
 <script setup lang="ts">
+import { useSkeleton } from '@/composables/useSkeleton'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
-import { useDistributionTableLimit } from './useDistributionTableLimit'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import DistributionPanel from './DistributionPanel.vue'
+import DistributionTable from './DistributionTable.vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeUpdating } from '@/utils/theme-transition'
+import { buildDonutOption } from './distributionChart'
+import { formatCost, formatNumber, formatTokens, toFiniteNumber } from './distributionFormat'
+import { useChartTokens } from './useChartTokens'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
 import { use as useECharts } from 'echarts/core'
-import { sideTooltipPosition } from './positionTooltip'
 import { createSeriesColorMap } from './seriesColors'
 import { PieChart } from 'echarts/charts'
 import { TooltipComponent } from 'echarts/components'
@@ -221,87 +167,17 @@ useECharts([PieChart, TooltipComponent, CanvasRenderer])
 
 const { t } = useI18n()
 
-function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
-const themeTick = ref(0)
-let themeObserver: MutationObserver | null = null
+const columns = computed(() => [
+  { label: t('admin.dashboard.model'), class: 'pb-2 text-left' },
+  { label: t('admin.dashboard.requests'), class: 'pb-2 text-right' },
+  { label: t('admin.dashboard.tokens'), class: 'pb-2 text-right' },
+  { label: t('admin.dashboard.actual'), class: 'pb-2 text-right' },
+  ...(props.showAccountCost ? [{ label: t('admin.dashboard.accountCost'), class: 'pb-2 text-right' }] : []),
+  { label: t('admin.dashboard.standard'), class: 'pb-2 text-right' },
+])
 
-/**
- * 首列吸左，只有横向滚动、右侧内容被压到它下面时才显示右边缘阴影。
- * 没滚动、或滚回最左端时首列右侧并没有压住内容，不该有影子。
- */
-const pinShadowVisible = ref(false)
-
-/** 本组件根节点，用来把「这个表格的滚动」和页面上其它表格区分开 */
-const rootEl = ref<HTMLElement | null>(null)
-
-/**
- * 判断首列右侧该不该有阴影：横向滚过以后，右侧内容才会被压到固定列下面。
- *
- * scroll 事件不冒泡，但会在捕获阶段经过 document，所以在 document 上挂一个
- * capture 监听，再把事件目标和本组件根节点比对，就能只响应自己的那张表 ——
- * 不用依赖 ref 何时绑定到元素（表格是 v-if 渲染的，ref 经常在手挂时还是 null）。
- */
-function onAnyScroll(event: Event) {
-  const target = event.target
-  if (!(target instanceof HTMLElement)) return
-  if (!target.classList.contains('distribution-table-scroll')) return
-  const root = rootEl.value
-  if (root && !root.contains(target)) return
-  // 允许 1px 误差：缩放比例下 scrollLeft 常与目标值差零点几像素
-  pinShadowVisible.value = target.scrollLeft > 1
-}
-
-/** 首屏或数据到位后同步一次状态（此时可能已经滚过） */
-function syncPinShadow() {
-  const root = rootEl.value
-  if (!root) return
-  const el = root.querySelector<HTMLElement>('.distribution-table-scroll')
-  pinShadowVisible.value = !!el && el.scrollLeft > 1
-}
-
-onMounted(() => {
-  if (typeof MutationObserver !== 'undefined') {
-    themeObserver = new MutationObserver(() => { themeTick.value++ })
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-  }
-  syncPinShadow()
-  document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true })
-  window.addEventListener('resize', syncPinShadow, { passive: true })
-})
-onUnmounted(() => {
-  themeObserver?.disconnect()
-  document.removeEventListener('scroll', onAnyScroll, { capture: true })
-  window.removeEventListener('resize', syncPinShadow)
-})
-
-// 颜色全部来自 src/styles/simple-theme.css 的设计令牌，fallback 与令牌取值保持一致
-const readToken = (name: string, fallback: string): string => {
-  void themeTick.value
-  if (typeof document === 'undefined') return fallback
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
-}
-const chartTokens = computed(() => ({
-  text: readToken('--st-ink-2', '#55565c'),
-  grid: readToken('--st-line', '#e6e6e8'),
-  border: readToken('--st-line-2', '#d2d2d6'),
-  ink: readToken('--st-ink', '#060607'),
-  bg: readToken('--st-bg', '#ffffff'),
-  brand: readToken('--st-chart-1', '#c9f24a'),
-  brandText: readToken('--st-brand-text', '#5c7a00'),
-  ok: readToken('--st-ok', '#16a34a'),
-  warn: readToken('--st-warn', '#b45309'),
-  danger: readToken('--st-danger', '#dc2626'),
-  ink2: readToken('--st-ink-2', '#55565c'),
-  ink3: readToken('--st-ink-3', '#8a8b92'),
-}))
+const { chartTokens } = useChartTokens()
 
 
 type DistributionMetric = 'tokens' | 'actual_cost'
@@ -391,7 +267,7 @@ const distributionColspan = computed(() => showAccountCost.value ? 6 : 5)
 const activeView = ref<'model_distribution' | 'spending_ranking'>('model_distribution')
 
 const seriesColorMap = computed(() =>
-  createSeriesColorMap(displayModelStats.value.map((model) => model.model), chartTokens.value),
+  createSeriesColorMap(displayModelStats.value.map((model) => model.model)),
 )
 
 function seriesColor(name: string) {
@@ -410,7 +286,6 @@ const displayModelStats = computed(() => {
   return [...sourceStats].sort((a, b) => toFiniteNumber(b[metricKey]) - toFiniteNumber(a[metricKey]))
 })
 
-const distributionBody = useDistributionTableLimit()
 
 const chartData = computed(() => {
   if (!displayModelStats.value.length) return null
@@ -438,8 +313,10 @@ const rankingChartData = computed(() => {
     data.push(otherRankingItem.value.actual_cost)
   }
 
-  const rankingColors = createSeriesColorMap(labels, chartTokens.value)
+  const rankingColors = createSeriesColorMap(labels)
   const backgroundColor = labels.map((label) => rankingColors.get(label) ?? chartTokens.value.ink3)
+  // 「其他」用中性灰收尾，与上游一致，避免它看起来又是一个正经系列
+  if (otherRankingItem.value) backgroundColor[backgroundColor.length - 1] = chartTokens.value.ink3
 
   return {
     labels,
@@ -484,119 +361,33 @@ const rankingDisplayItems = computed<RankingDisplayItem[]>(() => {
     : [...props.rankingItems]
 })
 
-function tooltipHtml(title: string, color: string, value: number, total: number, asCost: boolean): string {
-  const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0'
-  const formatted = asCost ? `$${formatCost(value)}` : formatTokens(value)
-  return [
-    '<div class="chart-echarts-body">',
-    `<p class="chart-echarts-tip__title">${escapeHtml(title)}</p>`,
-    '<div class="chart-echarts-tip__row">',
-    `<span class="chart-echarts-tip__dot" style="background:${color}"></span>`,
-    `<span>${escapeHtml(formatted)} (${percentage}%)</span>`,
-    '</div>',
-    '</div>',
-  ].join('')
-}
-
 const doughnutOption = computed(() => {
   const data = chartData.value
   if (!data) return {}
-  const labels = data.labels
-  const values = data.datasets[0].data as number[]
-  const colors = data.datasets[0].backgroundColor as string[]
-  const total = values.reduce((sum, value) => sum + value, 0)
-  const asCost = props.metric === 'actual_cost'
-  return {
-    animation: !themeUpdating.value,
-    color: colors,
-    tooltip: {
-      trigger: 'item',
-      triggerOn: 'mousemove|click',
-      appendToBody: false,
-      confine: false,
-      position: sideTooltipPosition,
-      className: 'chart-echarts-tooltip',
-      backgroundColor: chartTokens.value.ink,
-      borderColor: chartTokens.value.border,
-      borderWidth: 1,
-      padding: 9,
-      borderRadius: 8,
-      textStyle: { color: chartTokens.value.bg, fontSize: 12 },
-      extraCssText: 'box-shadow:var(--st-shadow-2);max-width:calc(100vw - 40px);white-space:normal;',
-      formatter: (params: any) => tooltipHtml(String(params.name ?? ''), String(params.color ?? chartTokens.value.brand), Number(params.value) || 0, total, asCost),
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['54%', '82%'],
-        center: ['50%', '50%'],
-        avoidLabelOverlap: false,
-        label: { show: false },
-        labelLine: { show: false },
-        emphasis: { scale: true, scaleSize: 8, focus: 'self' },
-        blur: { itemStyle: { opacity: 0.45 } },
-        data: labels.map((name, index) => ({ name, value: values[index], itemStyle: { color: colors[index] } })),
-      },
-    ],
-  }
+  return buildDonutOption({
+    labels: data.labels,
+    values: data.datasets[0].data as number[],
+    colors: data.datasets[0].backgroundColor as string[],
+    asCost: props.metric === 'actual_cost',
+    tokens: chartTokens.value,
+    variant: 'boxed',
+    animated: !themeUpdating.value,
+  })
 })
 
 const rankingDoughnutOption = computed(() => {
   const data = rankingChartData.value
   if (!data) return {}
-  const labels = data.labels
-  const values = data.datasets[0].data as number[]
-  const colors = data.datasets[0].backgroundColor as string[]
-  const total = values.reduce((sum, value) => sum + value, 0)
-  return {
-    animation: !themeUpdating.value,
-    color: colors,
-    tooltip: {
-      trigger: 'item',
-      triggerOn: 'mousemove|click',
-      appendToBody: false,
-      confine: false,
-      position: sideTooltipPosition,
-      className: 'chart-echarts-tooltip',
-      backgroundColor: chartTokens.value.ink,
-      borderColor: chartTokens.value.border,
-      borderWidth: 1,
-      padding: 9,
-      borderRadius: 8,
-      textStyle: { color: chartTokens.value.bg, fontSize: 12 },
-      extraCssText: 'box-shadow:var(--st-shadow-2);max-width:calc(100vw - 40px);white-space:normal;',
-      formatter: (params: any) => tooltipHtml(String(params.name ?? ''), String(params.color ?? chartTokens.value.brand), Number(params.value) || 0, total, true),
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['54%', '82%'],
-        center: ['50%', '50%'],
-        avoidLabelOverlap: false,
-        label: { show: false },
-        labelLine: { show: false },
-        emphasis: { scale: true, scaleSize: 8, focus: 'self' },
-        blur: { itemStyle: { opacity: 0.45 } },
-        data: labels.map((name, index) => ({ name, value: values[index], itemStyle: { color: colors[index] } })),
-      },
-    ],
-  }
+  return buildDonutOption({
+    labels: data.labels,
+    values: data.datasets[0].data as number[],
+    colors: data.datasets[0].backgroundColor as string[],
+    asCost: true,
+    tokens: chartTokens.value,
+    variant: 'boxed',
+    animated: !themeUpdating.value,
+  })
 })
-
-const formatTokens = (value: number): string => {
-  if (value >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(2)}B`
-  } else if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(2)}M`
-  } else if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(2)}K`
-  }
-  return value.toLocaleString()
-}
-
-const formatNumber = (value: number): string => {
-  return toFiniteNumber(value).toLocaleString()
-}
 
 const getRankingUserLabel = (item: UserSpendingRankingItem): string => {
   if (item.username?.trim()) return item.username.trim()
@@ -609,31 +400,34 @@ const getRankingRowLabel = (item: RankingDisplayItem): string => {
   return getRankingUserLabel(item)
 }
 
-const toFiniteNumber = (value: unknown): number => {
-  const numberValue = Number(value)
-  return Number.isFinite(numberValue) ? numberValue : 0
-}
+const { showSkeleton } = useSkeleton(computed(() => props.loading ?? false))
+const { showSkeleton: showRankingSkeleton } = useSkeleton(computed(() => props.rankingLoading ?? false))
 
-const formatCost = (value: number | null | undefined): string => {
-  const safeValue = toFiniteNumber(value)
-  if (safeValue >= 1000) {
-    return (safeValue / 1000).toFixed(2) + 'K'
-  } else if (safeValue >= 1) {
-    return safeValue.toFixed(2)
-  } else if (safeValue >= 0.01) {
-    return safeValue.toFixed(3)
+/* 面板状态：模型分布与消费排行是两套分支，外壳只关心「加载中 / 空 / 内容」 */
+const panelTitle = computed(() =>
+  !props.enableRankingView || activeView.value === 'model_distribution'
+    ? t('admin.dashboard.modelDistribution')
+    : t('admin.dashboard.spendingRankingTitle'),
+)
+const panelLoading = computed(() =>
+  activeView.value === 'model_distribution' ? showSkeleton.value : showRankingSkeleton.value,
+)
+const panelEmpty = computed(() =>
+  activeView.value === 'model_distribution'
+    ? !(displayModelStats.value.length > 0 && chartData.value)
+    : props.rankingError || !(rankingDisplayItems.value.length > 0 && rankingChartData.value),
+)
+const panelEmptyText = computed(() => {
+  if (activeView.value === 'model_distribution') {
+    return props.emptyMessage ?? t('admin.dashboard.noDataAvailable')
   }
-  return safeValue.toFixed(4)
-}
+  return props.rankingError ? t('admin.dashboard.failedToLoad') : t('admin.dashboard.noDataAvailable')
+})
 </script>
 
 <style src="./distribution-layout.css"></style>
 
 <style scoped>
-.chart-box { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.chart-box__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.chart-box__title { margin: 0; font-family: var(--st-font-display); font-size: 0.95rem; font-weight: 600; letter-spacing: -0.02em; color: var(--st-ink); }
-.chart-box__title--mb { margin-bottom: 2px; }
 .chart-body { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
 .chart-doughnut { width: 100%; max-width: 190px; height: 190px; flex-shrink: 0; }
 .chart-tablewrap { width: 100%; min-width: 0; max-height: 220px; overflow: auto; flex: 1; }
@@ -652,7 +446,7 @@ const formatCost = (value: number | null | undefined): string => {
 .chart-account { color: var(--st-warn); }
 .chart-link { color: var(--st-brand-text); }
 .chart-link:hover { text-decoration: underline; }
-.chart-state, .chart-empty { display: flex; align-items: center; justify-content: center; height: 190px; font-size: 0.82rem; color: var(--st-ink-3); }
+.chart-state { display: flex; align-items: center; justify-content: center; height: 190px; font-size: 0.82rem; color: var(--st-ink-3); }
 .chart-line { position: relative; height: 220px; min-width: 0; }
 @media (min-width: 640px) {
   .chart-body { flex-direction: row; gap: 22px; }
@@ -672,12 +466,4 @@ const formatCost = (value: number | null | undefined): string => {
 }
 /* 骨架高度对齐真实分布区高度（实测 .distribution-layout 159~168px，取 163）：
    以前 190px 会让卡片在数据落地时矮 27px，把下面的明细整块往上顶 */
-.chart-skeleton { display: flex; flex-direction: column; gap: 10px; justify-content: center; min-height: 163px; padding: 8px 0; }
-.chart-skeleton__row { display: block; height: 14px; border-radius: 999px; }
-.chart-skeleton__row:nth-child(1) { width: 62%; }
-.chart-skeleton__row:nth-child(2) { width: 88%; }
-.chart-skeleton__row:nth-child(3) { width: 74%; }
-.chart-skeleton__row:nth-child(4) { width: 52%; }
-.chart-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 190px; font-size: 0.82rem; color: var(--st-ink-3); }
-.chart-empty::before { content: ""; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--st-line); background: var(--st-bg-soft); }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSkeleton } from '@/composables/useSkeleton'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'
@@ -57,6 +58,7 @@ function statusLabel(tone: ReturnType<typeof toneOf>): string {
 function milliseconds(value: number | null): string {
   return value == null ? '—' : `${Math.round(value)} ms`
 }
+const { showSkeleton } = useSkeleton(initialLoading)
 </script>
 
 <template>
@@ -71,7 +73,7 @@ function milliseconds(value: number | null): string {
       <span></span>
     </div>
 
-    <template v-if="initialLoading">
+    <template v-if="showSkeleton">
       <div v-for="index in 6" :key="index" class="st-row channel-list__row" aria-hidden="true">
         <span class="channel-list__main">
           <span class="st-skeleton channel-list__icon"></span>
@@ -102,7 +104,7 @@ function milliseconds(value: number | null): string {
     >
       <span class="channel-list__main">
         <span class="channel-list__icon" aria-hidden="true">
-          <ProviderIcon :provider="row.item.provider" :size="16" />
+          <ProviderIcon :provider="row.item.provider" :size="16" brand />
         </span>
         <span class="channel-list__name">
           <span class="st-row__title" :title="row.item.name">{{ row.item.name }}</span>
@@ -196,8 +198,8 @@ function milliseconds(value: number | null): string {
   border-radius: var(--st-r-sm);
 }
 .channel-list__action .channel-list__icon {
-  color: var(--st-brand-text);
-  background: var(--st-brand-soft);
+  color: var(--st-ink-2);
+  background: var(--st-bg-soft);
 }
 .channel-list__name { display: grid; flex: 1 1 auto; min-width: 0; gap: 2px; }
 .channel-list__name .st-row__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

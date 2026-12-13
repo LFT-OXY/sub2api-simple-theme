@@ -3,7 +3,7 @@
     <section class="st-section--tight doc">
       <div class="st-shell">
         <!-- 加载 -->
-        <div v-if="loading" class="doc__loading" aria-busy="true">
+        <div v-if="showSkeleton" class="doc__loading" aria-busy="true">
           <div class="st-skeleton doc__sk-title"></div>
           <div class="st-skeleton doc__sk-line"></div>
           <div class="st-skeleton doc__sk-line doc__sk-line--short"></div>
@@ -66,7 +66,7 @@
             </header>
 
             <div v-if="hasContent" class="doc__body" v-html="renderedHtml.html"></div>
-            <div v-else class="doc__empty">{{ c('legal.empty') }}</div>
+            <EmptyState v-else size="inline" :title="c('legal.empty')" />
 
             <footer class="doc__foot">
               <router-link to="/home" class="st-btn st-btn--ghost st-btn--sm">{{ c('legal.backHome') }}</router-link>
@@ -79,6 +79,8 @@
 </template>
 
 <script setup lang="ts">
+import { useSkeleton } from '@/composables/useSkeleton'
+import EmptyState from '@/theme/components/common/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { marked } from 'marked'
@@ -104,6 +106,7 @@ const { c } = useMiscCopy()
 const appStore = useAppStore()
 const settings = computed(() => appStore.cachedPublicSettings)
 const loading = ref(!settings.value)
+const { showSkeleton } = useSkeleton(computed(() => loading.value))
 const loadError = ref(false)
 const activeId = ref('')
 

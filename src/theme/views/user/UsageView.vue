@@ -48,50 +48,50 @@
         <div class="charts">
           <div class="charts__trend">
             <article class="st-card st-card--pad chart chart--trend">
-              <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading || !chartRevealed.trend" />
-            </article>
+                          <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading || !chartRevealed.trend" />
+                        </article>
 
-            <article class="st-card st-card--pad chart chart--endpoint">
-              <EndpointDistributionChart
-                v-model:metric="endpointDistributionMetric"
-                :endpoint-stats="inboundEndpointStats"
-                :loading="endpointStatsLoading || !chartRevealed.endpoint"
-                :visible-rows="distributionVisibleRows"
-                :show-metric-toggle="true"
-              />
-            </article>
+            <article class="st-card st-card--pad chart chart--distribution">
+                          <ModelDistributionChart
+                            v-model:metric="modelDistributionMetric"
+                            :model-stats="requestedModelStats"
+                            :visible-rows="distributionVisibleRows"
+                            show-series-markers
+                            :loading="modelStatsLoading || !chartRevealed.model"
+                            :show-source-toggle="false"
+                            :show-metric-toggle="true"
+                            :enable-breakdown="false"
+                            :show-account-cost="false"
+                            :start-date="startDate"
+                            :end-date="endDate"
+                          />
+                        </article>
           </div>
 
           <div ref="distributionRowEl" class="charts__distribution">
-            <article class="st-card st-card--pad chart chart--distribution">
-              <ModelDistributionChart
-                v-model:metric="modelDistributionMetric"
-                :model-stats="requestedModelStats"
-                :visible-rows="distributionVisibleRows"
-                show-series-markers
-                :loading="modelStatsLoading || !chartRevealed.model"
-                :show-source-toggle="false"
-                :show-metric-toggle="true"
-                :enable-breakdown="false"
-                :show-account-cost="false"
-                :start-date="startDate"
-                :end-date="endDate"
-              />
-            </article>
+            <article class="st-card st-card--pad chart chart--endpoint">
+                          <EndpointDistributionChart
+                            v-model:metric="endpointDistributionMetric"
+                            :endpoint-stats="inboundEndpointStats"
+                            :loading="endpointStatsLoading || !chartRevealed.endpoint"
+                            :visible-rows="distributionVisibleRows"
+                            :show-metric-toggle="true"
+                          />
+                        </article>
 
             <article class="st-card st-card--pad chart chart--distribution">
-              <GroupDistributionChart
-                v-model:metric="groupDistributionMetric"
-                :group-stats="groupStats"
-                :visible-rows="distributionVisibleRows"
-                :loading="chartsLoading || !chartRevealed.group"
-                :show-metric-toggle="true"
-                :enable-breakdown="false"
-                :show-account-cost="false"
-                :start-date="startDate"
-                :end-date="endDate"
-              />
-            </article>
+                          <GroupDistributionChart
+                            v-model:metric="groupDistributionMetric"
+                            :group-stats="groupStats"
+                            :visible-rows="distributionVisibleRows"
+                            :loading="chartsLoading || !chartRevealed.group"
+                            :show-metric-toggle="true"
+                            :enable-breakdown="false"
+                            :show-account-cost="false"
+                            :start-date="startDate"
+                            :end-date="endDate"
+                          />
+                        </article>
           </div>
         </div>
       </div>
@@ -234,17 +234,22 @@
             <button type="button" class="st-btn st-btn--primary st-btn--sm" @click="refreshData">{{ c('usage.retry') }}</button>
           </div>
 
-          <div v-else-if="!loading && usageLogs.length === 0" class="st-card st-card--pad st-card--halo empty">
-            <div class="empty__mark" aria-hidden="true">
+          <EmptyState
+            v-else-if="!loading && usageLogs.length === 0"
+            class="st-card st-card--pad st-card--halo"
+            :title="c('usage.logs.empty')"
+            :description="c('usage.logs.emptyHint')"
+          >
+            <template #icon>
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6">
                 <path d="M4 7h16M4 12h10M4 17h7" stroke-linecap="round" />
                 <circle cx="18" cy="16" r="3.2" />
               </svg>
-            </div>
-            <h2 class="st-display-3">{{ c('usage.logs.empty') }}</h2>
-            <p class="st-body">{{ c('usage.logs.emptyHint') }}</p>
-            <RouterLink to="/keys" class="st-btn st-btn--primary st-btn--sm">{{ c('usage.logs.emptyCta') }}</RouterLink>
-          </div>
+            </template>
+            <template #action>
+              <RouterLink to="/keys" class="st-btn st-btn--primary st-btn--sm">{{ c('usage.logs.emptyCta') }}</RouterLink>
+            </template>
+          </EmptyState>
 
           <!-- 明细表：骨架与真实表格共用同一个容器，数据到达后原地替换，避免整块跳动 -->
           <div v-else class="logs" :aria-busy="showLogsSkeleton" :class="{ 'logs--paging': pagingLogs }">
@@ -341,6 +346,7 @@
 </template>
 
 <script setup lang="ts">
+import { useSkeleton } from '@/composables/useSkeleton'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
@@ -351,6 +357,7 @@ import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
 import Pagination from '@/theme/components/common/Pagination.vue'
+import EmptyState from '@/theme/components/common/EmptyState.vue'
 import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
 import UserDateRangePicker from '@/theme/components/user/usage/UserDateRangePicker.vue'
 import { clampUsageDateRange, getUsagePresetDates, isUsagePresetAvailable, type UsageDatePreset, type UsageDateRange } from '@/theme/components/user/usage/usageDateRange'
@@ -433,8 +440,6 @@ function fmtCompact(value: number | null | undefined): string {
 }
 
 /** 首次加载（还没有任何统计数据）时才显示骨架；刷新时保留旧数据不闪 */
-const showStatsSkeleton = computed(() => statsLoading.value && !usageStats.value)
-
 /** 明细表同理：只有还没有任何行时才是首次加载，刷新场景沿用旧行不闪骨架 */
 /**
  * 首次加载：整块换成骨架屏。
@@ -504,6 +509,7 @@ const endpointPathStats = ref<EndpointStat[]>([])
 
 const loading = ref(false)
 const statsLoading = ref(false)
+const { showSkeleton: showStatsSkeleton } = useSkeleton(computed(() => statsLoading.value && !usageStats.value))
 const loadError = ref(false)
 const chartsLoading = ref(false)
 
@@ -1531,19 +1537,12 @@ onUnmounted(() => {
 .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { height: 236px; min-height: 0; }
 /* 分布面板与仪表盘保持同一套布局：环形图在上、表格在下，行数按屏宽自适应 */
 @container usage-charts (min-width: 680px) {
+  /* 四张图表卡统一两列等宽：趋势 | 模型 / 端点 | 分组，
+     这样四张卡的左右边缘逐列对齐，不再出现「趋势一行宽、分布一行窄」。 */
+  .charts__trend,
   .charts__distribution { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container usage-charts (min-width: 1000px) {
-  /* 趋势图与端点分布同一行。
-     端点列给 44% 宽度（下限 560px）：太窄时环形图与表格挤在一起，
-     表格的「标准」列要横向滚动才看得到，所以下限必须高于并排布局的 445px 门槛。 */
-  .charts__trend { grid-template-columns: minmax(0, 1fr) minmax(560px, 44%); }
   .chart--trend { display: flex; flex-direction: column; }
   .chart--trend :deep(.chart-box) { flex: 1 1 auto; min-height: 0; }
-  /* 行高与下方分布行对齐：分布卡内部是「标题 34 + 间距 8 + 环形图 176」= 218，
-     趋势卡要撑出同样的 218，图区高度就得是 176。之前用 min-height: 200 会让
-     整行高出 16px，和下一行的模型分布对不齐。 */
-  .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { flex: 1 1 auto; height: 176px; min-height: 0; }
 }
 /* 翻页/改筛选时的加载态：旧表格保留，盖一层半透明遮罩 + 转圈。
    首次加载走骨架屏（showLogsSkeleton），这里只处理「已有数据」的情况，

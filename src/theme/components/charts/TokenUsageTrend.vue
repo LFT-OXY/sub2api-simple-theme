@@ -3,7 +3,7 @@
     <h3 class="chart-box__title chart-box__title--mb">
       {{ t('dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="chart-skeleton">
+    <div v-if="showSkeleton" class="chart-skeleton">
       <span v-for="i in 4" :key="i" class="st-skeleton chart-skeleton__row"></span>
     </div>
     <div v-else-if="trendData.length > 0" class="chart-line">
@@ -41,12 +41,14 @@
 </template>
 
 <script setup lang="ts">
+import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeUpdating } from '@/utils/theme-transition'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
 import { use as useECharts } from 'echarts/core'
 import { sideTooltipPosition } from './positionTooltip'
+import { SERIES_COLORS } from './seriesColors'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -107,14 +109,16 @@ const props = defineProps<{
 }>()
 
 
+/* 系列色与分布图共用同一份固定顺序（见 seriesColors.ts），
+   顺序对齐原版趋势图：输入蓝、输出绿、缓存创建琥珀、缓存读取青、缓存命中紫 */
 const chartColors = computed(() => ({
   text: chartTokens.value.ink2,
   grid: chartTokens.value.grid,
-  input: chartTokens.value.brand,
-  output: chartTokens.value.ok,
-  cacheCreation: chartTokens.value.warn,
-  cacheRead: chartTokens.value.cacheRead,
-  cacheHitRate: chartTokens.value.cacheHitRate
+  input: SERIES_COLORS[0],
+  output: SERIES_COLORS[1],
+  cacheCreation: SERIES_COLORS[2],
+  cacheRead: SERIES_COLORS[10],
+  cacheHitRate: SERIES_COLORS[4],
 }))
 
 type SeriesKey = 'input' | 'output' | 'cacheCreation' | 'cacheRead' | 'hitRate'
@@ -283,6 +287,7 @@ function formatCost(value: number): string {
   const digits = value >= 1 ? 2 : value >= 0.01 ? 3 : 4
   return n(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
+const { showSkeleton } = useSkeleton(computed(() => props.loading ?? false))
 </script>
 
 <style scoped>
