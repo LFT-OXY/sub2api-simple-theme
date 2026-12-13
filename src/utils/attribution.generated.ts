@@ -13,8 +13,8 @@ export const ATTRIBUTION = {
   copyright: 'Copyright (c) 2026 geekMus',
   upstreamName: 'sub2api',
   upstreamRepository: 'https://github.com/Wei-Shaw/sub2api',
-  upstreamVersion: 'v0.2.28',
-  upstreamRef: 'aa5d53fe81509314f371d53e3b3aa6495ac88b00',
+  upstreamVersion: 'v0.2.29',
+  upstreamRef: 'b0d97176144fddc6e860a011bb43e10397650165',
   upstreamCopyright: 'Copyright (c) 2026 Wesley Liddick',
   generatedYear: 2026,
 } as const
