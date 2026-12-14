@@ -67,7 +67,8 @@
   高度按目标项瞬时写入。过渡里带布局属性（如 `height`）会让胶囊每帧都要主线程 style/layout，
   切到重页面时会被取数落地后的长任务整段吞掉，看起来就是没有过渡。
 - 胶囊滑动的测量、落位与过渡统一由 `theme/composables/useSlidingIndicator` 负责，
-  分段控件、控制台侧栏 / 抽屉、底部 Tab、登录注册滑片共用同一份实现；
+  分段控件、主题切换、渠道监控分段 Tab、控制台侧栏 / 抽屉、底部 Tab、登录注册滑片共用同一份实现；
+  主题切换三档控件会等 View Transition 结束后再落位，避免被 `data-theme-updating` 的过渡冻结吞掉；
   时长与曲线以 `--st-slide-duration`（260ms）/ `--st-slide-ease`（`cubic-bezier(0.35, 0.12, 0.2, 1)`）为准，
   JS 侧用 `SLIDE_DURATION` / `SLIDE_EASING`，两边必须一致。
 - 这条曲线不复用侧栏收放的 `--cc-rail-ease`：后者 42% 的时间走完 86% 行程，落在 90px 的胶囊位移上像一次跳变。

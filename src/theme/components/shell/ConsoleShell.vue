@@ -929,8 +929,12 @@ onBeforeUnmount(() => {
 }
 .cc__rail-theme :deep(.ttg-tabs__label) { display: none; }
 .cc__rail-theme :deep(.ttg-tabs__ico) { width: 16px; height: 16px; }
-.cc__rail-theme :deep(.ttg-tabs__seg--on) {
+.cc__rail-theme :deep(.ttg-tabs__indicator) {
   background: var(--st-brand-soft);
+  box-shadow: none;
+}
+.cc__rail-theme :deep(.ttg-tabs__seg--on) {
+  background: transparent;
   color: var(--st-brand-text);
   box-shadow: none;
 }
