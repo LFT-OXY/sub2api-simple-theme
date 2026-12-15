@@ -186,8 +186,12 @@
                     :key="model.name"
                     type="button"
                     class="ch-model"
-                    :class="{ 'ch-model--active': isPricingOpen(card, model) }"
+                    :class="{
+                      'ch-model--active': isPricingOpen(card, model),
+                      'ch-model--pinned': pricingPinned && isPricingOpen(card, model),
+                    }"
                     :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
+                    :title="pricingPinned && isPricingOpen(card, model) ? lc('已固定，点击取消固定', 'Pinned, click to unpin') : undefined"
                     :aria-expanded="isPricingOpen(card, model)"
                     aria-controls="ch-model-pricing"
                     :aria-describedby="isPricingOpen(card, model) ? 'ch-model-pricing' : undefined"
@@ -199,6 +203,27 @@
                   >
                     <ModelIcon :model="model.name" size="14px" />
                     <span class="ch-model__name">{{ model.name }}</span>
+                    <span
+                      v-if="pricingPinned && isPricingOpen(card, model)"
+                      class="ch-model__pinbadge"
+                      aria-hidden="true"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="10"
+                        height="10"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4" />
+                        <path d="M9 15l-4.5 4.5" />
+                        <path d="M14.5 4l5.5 5.5" />
+                      </svg>
+                    </span>
                   </button>
                   <button
                     v-if="card.section.supported_models.length > MODEL_FOLD_LIMIT"
@@ -1216,6 +1241,7 @@ onBeforeUnmount(() => {
 
 .ch-card__models { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .ch-model {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1245,6 +1271,27 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 .ch-model--active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
+.ch-model--pinned {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--st-bg));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.ch-model__pinbadge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--st-bg);
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
 .ch-model:active { transform: scale(0.97); }
 .ch-model--more {
   border-color: transparent;
