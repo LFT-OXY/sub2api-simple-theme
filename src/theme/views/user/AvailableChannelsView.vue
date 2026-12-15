@@ -327,13 +327,6 @@
                     </span>
                   </span>
                   <span class="ch__pricing-group-rate st-num">×{{ formatRate(group.rate) }}</span>
-                  <Icon
-                    v-if="activeGroup?.id === group.id"
-                    name="check"
-                    size="xs"
-                    class="ch__pricing-group-check"
-                    aria-hidden="true"
-                  />
                 </button>
               </div>
               <p v-if="activeGroup && groupHasPeakRate(activeGroup)" class="ch__pricing-peak">
@@ -1453,7 +1446,6 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .ch__pricing-group.is-active .ch__pricing-group-rate { color: var(--st-brand-text); }
-.ch__pricing-group-check { flex: none; color: var(--st-brand-text); }
 .ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
 /* 价格面板：与模型详情弹窗的分组卡片一致 */
 .ch__pricing-panel {
