@@ -153,33 +153,53 @@
                   <span class="ch-card__section-count st-num">{{ card.section.groups.length }}</span>
                 </div>
                 <div v-if="card.section.groups.length" class="ch-card__groups">
-                  <TooltipProvider :delay-duration="120" :skip-delay-duration="50">
-                    <TooltipRoot v-for="group in sortedGroups(card.section.groups)" :key="group.id">
-                      <span
-                        class="ch-group"
-                        :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
-                      >
-                        <i class="ch-group__dot" aria-hidden="true"></i>
+                  <TooltipProvider :delay-duration="120" :skip-delay-duration="50" disable-hoverable-content>
+                    <span
+                      v-for="group in sortedGroups(card.section.groups)"
+                      :key="group.id"
+                      class="ch-group"
+                      :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
+                    >
+                      <i class="ch-group__dot" aria-hidden="true"></i>
+                      <span class="ch-group__name">{{ group.name }}</span>
+                      <template v-for="badge in groupBadges(group)" :key="badge.key">
+                        <TooltipRoot>
+                          <TooltipTrigger as-child>
+                            <span
+                              :class="['ch-group__tag', badge.className]"
+                              tabindex="0"
+                            >{{ badge.label }}</span>
+                          </TooltipTrigger>
+                          <TooltipPortal>
+                            <TooltipContent
+                              class="ch__group-tip"
+                              side="bottom"
+                              :side-offset="5"
+                              :collision-padding="12"
+                            >
+                              {{ groupDescription(group) }}
+                              <TooltipArrow class="ch__group-tip-arrow" :width="10" :height="5" />
+                            </TooltipContent>
+                          </TooltipPortal>
+                        </TooltipRoot>
+                      </template>
+                      <TooltipRoot>
                         <TooltipTrigger as-child>
-                          <span class="ch-group__name" tabindex="0">{{ group.name }}</span>
+                          <b class="ch-group__rate st-num" tabindex="0">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
                         </TooltipTrigger>
-                        <span v-if="group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">{{ lc('专属', 'Exclusive') }}</span>
-                        <span v-if="group.subscription_type === 'subscription'" class="ch-group__tag ch-group__tag--sub">{{ lc('订阅', 'Subscription') }}</span>
-                        <span v-if="groupHasPeakRate(group)" class="ch-group__tag ch-group__tag--peak">{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
-                        <b class="ch-group__rate st-num">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
-                      </span>
-                      <TooltipPortal>
-                        <TooltipContent
-                          class="ch__group-tip"
-                          side="bottom"
-                          :side-offset="5"
-                          :collision-padding="12"
-                        >
-                          {{ groupDescription(group) }}
-                          <TooltipArrow class="ch__group-tip-arrow" :width="10" :height="5" />
-                        </TooltipContent>
-                      </TooltipPortal>
-                    </TooltipRoot>
+                        <TooltipPortal>
+                          <TooltipContent
+                            class="ch__group-tip"
+                            side="bottom"
+                            :side-offset="5"
+                            :collision-padding="12"
+                          >
+                            {{ groupDescription(group) }}
+                            <TooltipArrow class="ch__group-tip-arrow" :width="10" :height="5" />
+                          </TooltipContent>
+                        </TooltipPortal>
+                      </TooltipRoot>
+                    </span>
                   </TooltipProvider>
                 </div>
                 <p v-else class="ch-card__muted">{{ lc('暂无可用分组', 'No groups') }}</p>
@@ -278,6 +298,30 @@ type AvailableGroup = UserAvailableGroup & { description?: string }
 function groupDescription(group: UserAvailableGroup): string {
   const description = (group as AvailableGroup).description?.trim()
   return description || lc('暂无分组描述', 'No group description')
+}
+
+interface GroupBadgeItem {
+  key: string
+  label: string
+  className: string
+}
+
+function groupBadges(group: UserAvailableGroup): GroupBadgeItem[] {
+  const badges: GroupBadgeItem[] = []
+  if (group.is_exclusive) {
+    badges.push({ key: 'exclusive', label: lc('专属', 'Exclusive'), className: 'ch-group__tag--exclusive' })
+  }
+  if (group.subscription_type === 'subscription') {
+    badges.push({ key: 'sub', label: lc('订阅', 'Subscription'), className: 'ch-group__tag--sub' })
+  }
+  if (groupHasPeakRate(group)) {
+    badges.push({
+      key: 'peak',
+      label: lc('峰值', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier),
+      className: 'ch-group__tag--peak',
+    })
+  }
+  return badges
 }
 
 const channels = ref<UserAvailableChannel[]>([])
@@ -706,18 +750,7 @@ onMounted(() => {
   transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
     color var(--st-t-fast) var(--st-ease);
 }
-.ch-group:hover,
-.ch-group:has(.ch-group__name[data-state='delayed-open']),
-.ch-group:has(.ch-group__name[data-state='instant-open']) {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--st-line));
-  background: color-mix(in srgb, var(--accent) 12%, var(--st-bg-soft));
-  color: var(--st-ink);
-}
-.ch-group__name:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
+
 .ch-group__dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .ch-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-group__tag {
@@ -730,11 +763,17 @@ onMounted(() => {
   font-weight: 600;
   line-height: 1.6;
   white-space: nowrap;
+  transition: box-shadow var(--st-t-fast) var(--st-ease);
 }
 .ch-group__tag--exclusive {
   border-color: color-mix(in srgb, var(--st-brand) 45%, var(--st-line));
   background: var(--st-brand-soft);
   color: var(--st-brand-text);
+}
+.ch-group__tag--sub {
+  border-color: color-mix(in srgb, var(--st-ok) 45%, var(--st-line));
+  background: var(--st-ok-soft);
+  color: var(--st-ok);
 }
 .ch-group__tag--peak {
   border-color: color-mix(in srgb, var(--st-warn) 45%, var(--st-line));
@@ -749,6 +788,20 @@ onMounted(() => {
   color: var(--accent);
   font-size: 0.66rem;
   font-weight: 700;
+  transition: box-shadow var(--st-t-fast) var(--st-ease);
+}
+.ch-group__tag:hover,
+.ch-group__tag[data-state='delayed-open'],
+.ch-group__tag[data-state='instant-open'],
+.ch-group__rate:hover,
+.ch-group__rate[data-state='delayed-open'],
+.ch-group__rate[data-state='instant-open'] {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.ch-group__tag:focus-visible,
+.ch-group__rate:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 
 /* ---- 分组描述 Tooltip（Reka UI，内容由组件渲染，需用全局类名穿透作用域） ---- */
@@ -765,6 +818,7 @@ onMounted(() => {
   font-size: 0.74rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  pointer-events: none;
 }
 :global(.ch__group-tip-arrow) { fill: var(--st-bg); stroke: var(--st-line); stroke-width: 1px; }
 .ch-card__models { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
