@@ -153,24 +153,32 @@
                   <span class="ch-card__section-count st-num">{{ card.section.groups.length }}</span>
                 </div>
                 <div v-if="card.section.groups.length" class="ch-card__groups">
-                  <span
+                  <button
                     v-for="group in sortedGroups(card.section.groups)"
                     :key="group.id"
+                    type="button"
                     class="ch-group"
+                    :class="{
+                      'ch-group--open': isGroupTipOpen(card, group),
+                      'ch-group--pinned': groupTipPinned && isGroupTipOpen(card, group),
+                    }"
                     :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
-                    :title="`${group.name} · ${formatRate(rateOf(group.id, group.rate_multiplier))}x`"
+                    :aria-expanded="isGroupTipOpen(card, group)"
+                    aria-controls="ch-group-tip"
+                    :aria-describedby="isGroupTipOpen(card, group) ? 'ch-group-tip' : undefined"
+                    @click="onGroupClick($event, card, group)"
+                    @mouseenter="onGroupEnter($event, card, group)"
+                    @mouseleave="onGroupLeave"
+                    @focus="onGroupFocus($event, card, group)"
+                    @blur="onGroupLeave"
                   >
                     <i class="ch-group__dot" aria-hidden="true"></i>
                     <span class="ch-group__name">{{ group.name }}</span>
                     <span v-if="group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">{{ lc('专属', 'Exclusive') }}</span>
                     <span v-if="group.subscription_type === 'subscription'" class="ch-group__tag ch-group__tag--sub">{{ lc('订阅', 'Subscription') }}</span>
-                    <span
-                      v-if="groupHasPeakRate(group)"
-                      class="ch-group__tag ch-group__tag--peak"
-                      :title="peakRateTitle(group)"
-                    >{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
+                    <span v-if="groupHasPeakRate(group)" class="ch-group__tag ch-group__tag--peak">{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
                     <b class="ch-group__rate st-num">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
-                  </span>
+                  </button>
                 </div>
                 <p v-else class="ch-card__muted">{{ lc('暂无可用分组', 'No groups') }}</p>
               </div>
@@ -395,6 +403,51 @@
           </div>
         </template>
       </div>
+
+      <!-- 分组描述：hover / focus 预览，点击固定；Teleport 避免被卡片裁切 -->
+      <div
+        v-show="groupTipState"
+        id="ch-group-tip"
+        ref="groupTipEl"
+        class="ch__group-tip"
+        :class="{ 'is-pinned': groupTipPinned }"
+        :style="groupTipStyle"
+        role="tooltip"
+        @mouseenter="onGroupTipEnter"
+        @mouseleave="onGroupTipLeave"
+      >
+        <template v-if="groupTipState">
+          <div class="ch__group-tip-head">
+            <div class="ch__group-tip-title">
+              <span class="ch__group-tip-dot" :style="{ '--accent': groupTipAccent }" aria-hidden="true"></span>
+              <span class="ch__group-tip-name">{{ groupTipState.group.name }}</span>
+              <span v-if="groupTipState.group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">
+                {{ lc('专属', 'Exclusive') }}
+              </span>
+              <span v-if="groupTipState.group.subscription_type === 'subscription'" class="ch-group__tag">
+                {{ lc('订阅', 'Subscription') }}
+              </span>
+              <span v-if="groupHasPeakRate(groupTipState.group)" class="ch-group__tag ch-group__tag--peak">
+                {{ lc('峰值', 'Peak') }} ×{{ formatRate(groupTipState.group.peak_rate_multiplier) }}
+              </span>
+            </div>
+            <span class="ch__pricing-rate st-num" :class="rateTone(groupTipRate)">
+              ×{{ formatRate(groupTipRate) }}
+            </span>
+          </div>
+          <div class="ch__group-tip-body">
+            <p class="ch__group-tip-desc" :class="{ 'is-empty': !groupTipState.group.description?.trim() }">
+              {{ groupTipState.group.description?.trim() || lc('暂无分组描述', 'No group description') }}
+            </p>
+            <p v-if="groupHasPeakRate(groupTipState.group)" class="ch__group-tip-peak">
+              {{ lc('峰值时段', 'Peak window') }}：{{ peakRateTitle(groupTipState.group) }}
+            </p>
+            <p v-if="groupTipPinned" class="ch__group-tip-hint">
+              {{ lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc') }}
+            </p>
+          </div>
+        </template>
+      </div>
     </Teleport>
   </UserShell>
 </template>
@@ -444,7 +497,10 @@ function lc(zh: string, en: string): string {
 }
 
 /* ---- 模型价格：hover / focus 预览，点击固定 ---- */
-interface PricingGroupOption extends UserAvailableGroup {
+/** 可用渠道分组会附带展示用 description；API 类型尚未登记该可选字段 */
+type AvailableGroup = UserAvailableGroup & { description?: string }
+
+interface PricingGroupOption extends AvailableGroup {
   rate: number
 }
 
@@ -465,6 +521,11 @@ interface PricingSource {
   image_input_price?: number | null
   image_output_price?: number | null
   per_request_price: number | null
+}
+
+interface GroupTipState {
+  group: AvailableGroup
+  card: CardEntry
 }
 
 const pricingModel = ref<{ model: UserSupportedModel; section: UserChannelPlatformSection } | null>(null)
@@ -496,6 +557,39 @@ const pricingStyle = computed<Record<string, string>>(() => ({
   overflowY: pricingMaxHeight.value ? 'auto' : '',
 }))
 
+/* ---- 分组描述：hover / focus 预览，点击固定 ---- */
+const groupTipState = ref<GroupTipState | null>(null)
+const groupTipTrigger = ref<HTMLElement | null>(null)
+const groupTipPinned = ref(false)
+const groupTipHovered = ref(false)
+const groupTipOpenKey = ref('')
+let groupTipHideTimer: ReturnType<typeof setTimeout> | null = null
+
+const {
+  floatingRef: groupTipEl,
+  position: groupTipPosition,
+} = useBoundaryFloating(groupTipTrigger, {
+  placement: 'bottom-start',
+  offsetPx: 8,
+})
+
+const groupTipStyle = computed<Record<string, string>>(() => ({
+  position: 'fixed',
+  top: groupTipPosition.value.y + 'px',
+  left: groupTipPosition.value.x + 'px',
+}))
+
+const groupTipAccent = computed(() => (
+  groupTipState.value
+    ? platformAccentColor(displayPlatform(groupTipState.value.card.section))
+    : 'var(--st-brand)'
+))
+
+const groupTipRate = computed(() => {
+  const state = groupTipState.value
+  return state ? rateOf(state.group.id, state.group.rate_multiplier) : 1
+})
+
 function pricingKey(card: CardEntry, model: UserSupportedModel): string {
   return card.key + '::' + model.name
 }
@@ -505,6 +599,7 @@ function isPricingOpen(card: CardEntry, model: UserSupportedModel): boolean {
 }
 
 function showPricing(event: Event, card: CardEntry, model: UserSupportedModel) {
+  if (groupTipState.value) hideGroupTip()
   cancelScheduledHide()
   pricingTrigger.value = event.currentTarget as HTMLElement | null
   pricingModel.value = { model, section: card.section }
@@ -593,20 +688,103 @@ function onModelClick(event: Event, card: CardEntry, model: UserSupportedModel) 
   pricingPinned.value = true
 }
 
+function groupTipKey(card: CardEntry, group: AvailableGroup): string {
+  return card.key + '::group::' + group.id
+}
+
+function isGroupTipOpen(card: CardEntry, group: AvailableGroup): boolean {
+  return groupTipOpenKey.value === groupTipKey(card, group)
+}
+
+function showGroupTip(event: Event, card: CardEntry, group: AvailableGroup) {
+  if (pricingModel.value) hidePricing()
+  cancelGroupTipHide()
+  groupTipTrigger.value = event.currentTarget as HTMLElement | null
+  groupTipState.value = { group, card }
+  groupTipOpenKey.value = groupTipKey(card, group)
+}
+
+function hideGroupTip() {
+  cancelGroupTipHide()
+  groupTipHovered.value = false
+  groupTipState.value = null
+  groupTipTrigger.value = null
+  groupTipPinned.value = false
+  groupTipOpenKey.value = ''
+}
+
+function cancelGroupTipHide() {
+  if (!groupTipHideTimer) return
+  clearTimeout(groupTipHideTimer)
+  groupTipHideTimer = null
+}
+
+/** 给鼠标留一点时间从分组标签移入浮层（两者之间有 8px 间距）。 */
+function scheduleGroupTipHide() {
+  if (groupTipPinned.value || groupTipHovered.value) return
+  cancelGroupTipHide()
+  groupTipHideTimer = setTimeout(() => {
+    groupTipHideTimer = null
+    if (!groupTipPinned.value && !groupTipHovered.value) hideGroupTip()
+  }, 160)
+}
+
+function onGroupEnter(event: Event, card: CardEntry, group: AvailableGroup) {
+  if (groupTipPinned.value) return
+  showGroupTip(event, card, group)
+}
+
+function onGroupFocus(event: Event, card: CardEntry, group: AvailableGroup) {
+  showGroupTip(event, card, group)
+}
+
+function onGroupLeave() {
+  scheduleGroupTipHide()
+}
+
+function onGroupTipEnter() {
+  groupTipHovered.value = true
+  cancelGroupTipHide()
+}
+
+function onGroupTipLeave() {
+  groupTipHovered.value = false
+  scheduleGroupTipHide()
+}
+
+function onGroupClick(event: Event, card: CardEntry, group: AvailableGroup) {
+  if (groupTipPinned.value && isGroupTipOpen(card, group)) {
+    hideGroupTip()
+    return
+  }
+  showGroupTip(event, card, group)
+  groupTipPinned.value = true
+}
+
 function onDocumentPointerDown(event: PointerEvent) {
-  if (!pricingPinned.value) return
   const target = event.target as Node | null
   if (!target) return
-  if (pricingEl.value?.contains(target) || pricingTrigger.value?.contains(target)) return
-  hidePricing()
+  if (pricingPinned.value && !pricingEl.value?.contains(target) && !pricingTrigger.value?.contains(target)) {
+    hidePricing()
+  }
+  if (groupTipPinned.value && !groupTipEl.value?.contains(target) && !groupTipTrigger.value?.contains(target)) {
+    hideGroupTip()
+  }
 }
 
 function onDocumentKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !pricingModel.value) return
-  const trigger = pricingTrigger.value
-  hidePricing()
-  // 关闭后把焦点还给页面，避免标签保留 :focus-visible 的强调描边。
-  if (trigger && document.activeElement === trigger) trigger.blur()
+  if (event.key !== 'Escape') return
+  if (groupTipState.value) {
+    const trigger = groupTipTrigger.value
+    hideGroupTip()
+    // 关闭后把焦点还给页面，避免标签保留 :focus-visible 的强调描边。
+    if (trigger && document.activeElement === trigger) trigger.blur()
+  }
+  if (pricingModel.value) {
+    const trigger = pricingTrigger.value
+    hidePricing()
+    if (trigger && document.activeElement === trigger) trigger.blur()
+  }
 }
 
 const pricingModeLabel = computed(() => {
@@ -627,11 +805,13 @@ const pricingUnitSuffix = computed(() => (
   pricingModel.value?.model.pricing?.billing_mode === 'token' ? '/1M' : ''
 ))
 
-const rateToneClass = computed(() => {
-  if (activeRate.value > 1) return 'is-up'
-  if (activeRate.value < 1) return 'is-down'
+function rateTone(rate: number): string {
+  if (rate > 1) return 'is-up'
+  if (rate < 1) return 'is-down'
   return ''
-})
+}
+
+const rateToneClass = computed(() => rateTone(activeRate.value))
 
 const pricingGroups = computed<PricingGroupOption[]>(() => {
   const section = pricingModel.value?.section
@@ -988,6 +1168,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   cancelScheduledHide()
+  cancelGroupTipHide()
   if (pricingCopiedTimer) clearTimeout(pricingCopiedTimer)
   document.removeEventListener('pointerdown', onDocumentPointerDown, true)
   document.removeEventListener('keydown', onDocumentKeydown)
@@ -1183,8 +1364,28 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 7%, var(--st-bg-soft));
   color: var(--st-ink-2);
+  font-family: inherit;
   font-size: 0.75rem;
   line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
+    color var(--st-t-fast) var(--st-ease), box-shadow var(--st-t-fast) var(--st-ease);
+}
+.ch-group:hover,
+.ch-group:focus-visible,
+.ch-group--open {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--st-line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--st-bg-soft));
+  color: var(--st-ink);
+}
+.ch-group:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.ch-group--pinned {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--st-line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .ch-group__dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .ch-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1217,6 +1418,67 @@ onBeforeUnmount(() => {
   color: var(--accent);
   font-size: 0.66rem;
   font-weight: 700;
+}
+
+/* ---- 分组描述浮层（hover / click） ---- */
+.ch__group-tip {
+  z-index: 100000029;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-3);
+  overflow: hidden;
+  pointer-events: auto;
+}
+.ch__group-tip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px 10px;
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-bg-soft);
+}
+.ch__group-tip-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  min-width: 0;
+}
+.ch__group-tip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.ch__group-tip-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--st-ink);
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch__group-tip-body { display: flex; flex-direction: column; gap: 7px; padding: 11px 12px 12px; }
+.ch__group-tip-desc { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; line-height: 1.55; overflow-wrap: anywhere; }
+.ch__group-tip-desc.is-empty { color: var(--st-ink-3); }
+.ch__group-tip-peak { margin: 0; color: var(--st-warn); font-size: 0.68rem; line-height: 1.45; }
+.ch__group-tip-hint {
+  margin: 0;
+  padding-top: 7px;
+  border-top: 1px dashed var(--st-line);
+  color: var(--st-brand-text);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .ch-card__models { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
