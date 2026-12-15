@@ -279,10 +279,37 @@ function modelPlaza() {
 
 /** 演示可用渠道 */
 function availableChannels() {
-  const platform = (name: string, models: string[]) => ({
-    platform: name,
-    // 默认分组（id 1）标注为全平台通用；其他分组只出现在自己的平台下
-    groups: DEMO_GROUPS.filter((g) => g.id === 1 || g.platform === name).map((g) => ({
+  // 额外演示分组：覆盖专属、订阅、峰值倍率以及「多分组 / 单分组」两种情况
+  const extraGroups = [
+    {
+      id: 5,
+      name: '极速专线',
+      platform: 'openai',
+      description: '低延迟专线，适合高并发请求',
+      rate_multiplier: 1.25,
+      subscription_type: 'standard',
+      peak_rate_enabled: true,
+      peak_start: '09:00',
+      peak_end: '18:00',
+      peak_rate_multiplier: 1.5,
+      is_exclusive: true,
+    },
+    {
+      id: 6,
+      name: 'Claude 轻量包',
+      platform: 'anthropic',
+      description: '按日限额的轻量订阅',
+      rate_multiplier: 1.2,
+      subscription_type: 'subscription',
+      peak_rate_enabled: false,
+      peak_start: '09:00',
+      peak_end: '18:00',
+      peak_rate_multiplier: 1,
+      is_exclusive: false,
+    },
+  ]
+  const groupsFor = (platformName: string) => [
+    ...DEMO_GROUPS.filter((g) => g.platform === platformName).map((g) => ({
       id: g.id,
       name: g.name,
       platform: g.platform,
@@ -295,6 +322,11 @@ function availableChannels() {
       peak_rate_multiplier: g.peak_rate_multiplier,
       is_exclusive: g.is_exclusive,
     })),
+    ...extraGroups.filter((g) => g.platform === platformName),
+  ]
+  const platform = (name: string, models: string[]) => ({
+    platform: name,
+    groups: groupsFor(name),
     supported_models: models.map((modelName) => {
       const model = DEMO_CATALOG_MODELS.find((item) => item.name === modelName)
       return {
@@ -307,10 +339,11 @@ function availableChannels() {
   return [
     {
       name: '官方直连',
-      description: '演示数据：OpenAI / Anthropic 官方渠道',
+      description: '演示数据：OpenAI / Anthropic / Gemini 官方渠道',
       platforms: [
         platform('openai', ['gpt-4o', 'gpt-4.1', 'o3-mini']),
         platform('anthropic', ['claude-sonnet-4-5', 'claude-haiku-4-5']),
+        platform('gemini', ['gemini-2.5-pro']),
       ],
     },
   ]

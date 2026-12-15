@@ -287,11 +287,64 @@
             </div>
           </div>
           <div class="ch__pricing-body">
+            <section
+              v-if="pricingGroups.length > 1"
+              class="ch__pricing-section"
+              :aria-label="lc('适用分组', 'Available groups')"
+            >
+              <div class="ch__pricing-section-head">
+                <span class="ch__pricing-section-title">{{ lc('适用分组', 'Available groups') }}</span>
+                <span class="ch__pricing-section-note">
+                  {{ lc(`${pricingGroups.length} 个分组`, `${pricingGroups.length} groups`) }}
+                </span>
+              </div>
+              <div class="ch__pricing-groups" role="group" :aria-label="lc('选择分组', 'Choose a group')">
+                <button
+                  v-for="group in pricingGroups"
+                  :key="group.id"
+                  type="button"
+                  class="ch__pricing-group"
+                  :class="{ 'is-active': activeGroup?.id === group.id }"
+                  :aria-pressed="activeGroup?.id === group.id"
+                  :title="groupOptionTitle(group)"
+                  @click="selectPricingGroup(group.id)"
+                >
+                  <span class="ch__pricing-group-main">
+                    <span class="ch__pricing-group-name">{{ group.name }}</span>
+                    <span
+                      v-if="group.is_exclusive || group.subscription_type === 'subscription' || groupHasPeakRate(group)"
+                      class="ch__pricing-group-tags"
+                    >
+                      <span v-if="group.is_exclusive" class="ch__pricing-mini-tag ch__pricing-mini-tag--accent">
+                        {{ lc('专属', 'Exclusive') }}
+                      </span>
+                      <span v-if="group.subscription_type === 'subscription'" class="ch__pricing-mini-tag">
+                        {{ lc('订阅', 'Subscription') }}
+                      </span>
+                      <span v-if="groupHasPeakRate(group)" class="ch__pricing-mini-tag ch__pricing-mini-tag--warn">
+                        {{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}
+                      </span>
+                    </span>
+                  </span>
+                  <span class="ch__pricing-group-rate st-num">×{{ formatRate(group.rate) }}</span>
+                  <Icon
+                    v-if="activeGroup?.id === group.id"
+                    name="check"
+                    size="xs"
+                    class="ch__pricing-group-check"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+              <p v-if="activeGroup && groupHasPeakRate(activeGroup)" class="ch__pricing-peak">
+                {{ lc('峰值时段', 'Peak window') }}：{{ peakRateTitle(activeGroup) }}
+              </p>
+            </section>
+
             <template v-if="pricingModel.model.pricing && pricingItems.length">
               <section class="ch__pricing-section" :aria-label="lc('价格明细', 'Price breakdown')">
-                <div class="ch__pricing-section-head">
+                <div v-if="pricingGroups.length > 1" class="ch__pricing-section-head">
                   <span class="ch__pricing-section-title">{{ lc('价格明细', 'Price breakdown') }}</span>
-                  <span v-if="pricingRateNote" class="ch__pricing-section-note">{{ pricingRateNote }}</span>
                 </div>
 
                 <table class="ch__pricing-prices">
@@ -319,9 +372,11 @@
                   {{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}
                 </p>
                 <p class="ch__pricing-note">
-                  {{ hasPricingGroups
-                    ? lc('当前价 = 原价 × 当前倍率；Token 价格展示基础档。', 'Your price = list price × current multiplier; token prices use the base tier.')
-                    : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
+                  {{ pricingGroups.length > 1
+                    ? lc('当前价 = 原价 × 所选分组倍率；Token 价格展示基础档。', 'Your price = list price × selected group multiplier; token prices use the base tier.')
+                    : pricingGroups.length === 1
+                      ? lc('当前价 = 原价 × 分组倍率；Token 价格展示基础档。', 'Your price = list price × group multiplier; token prices use the base tier.')
+                      : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
                 </p>
                 <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
                   {{ pricingPinned
@@ -386,6 +441,10 @@ function lc(zh: string, en: string): string {
 }
 
 /* ---- 模型价格：hover / focus 预览，点击固定 ---- */
+interface PricingGroupOption extends UserAvailableGroup {
+  rate: number
+}
+
 interface PricingItem {
   key: string
   label: string
@@ -411,6 +470,8 @@ const pricingPinned = ref(false)
 const pricingOpenKey = ref('')
 const pricingHovered = ref(false)
 const pricingCopied = ref(false)
+/** 浮层里选中的分组；null 表示默认展示最低倍率的分组 */
+const pricingGroupId = ref<number | null>(null)
 let pricingHideTimer: ReturnType<typeof setTimeout> | null = null
 let pricingCopiedTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -445,6 +506,7 @@ function showPricing(event: Event, card: CardEntry, model: UserSupportedModel) {
   pricingTrigger.value = event.currentTarget as HTMLElement | null
   pricingModel.value = { model, section: card.section }
   pricingOpenKey.value = pricingKey(card, model)
+  pricingGroupId.value = null
   pricingCopied.value = false
   if (pricingCopiedTimer) {
     clearTimeout(pricingCopiedTimer)
@@ -459,6 +521,7 @@ function hidePricing() {
   pricingTrigger.value = null
   pricingPinned.value = false
   pricingOpenKey.value = ''
+  pricingGroupId.value = null
   pricingCopied.value = false
   if (pricingCopiedTimer) {
     clearTimeout(pricingCopiedTimer)
@@ -561,17 +624,33 @@ const pricingUnitSuffix = computed(() => (
   pricingModel.value?.model.pricing?.billing_mode === 'token' ? '/1M' : ''
 ))
 
-const hasPricingGroups = computed(() => (pricingModel.value?.section.groups.length ?? 0) > 0)
-
-const activeRate = computed(() => {
+const pricingGroups = computed<PricingGroupOption[]>(() => {
   const section = pricingModel.value?.section
-  if (!section || !section.groups.length) return 1
-  return Math.min(...section.groups.map(group => rateOf(group.id, group.rate_multiplier)))
+  if (!section) return []
+  return [...section.groups]
+    .map(group => ({ ...group, rate: rateOf(group.id, group.rate_multiplier) }))
+    .sort((a, b) => a.rate - b.rate || a.name.localeCompare(b.name, isZh.value ? 'zh-CN' : 'en'))
 })
 
-const pricingRateNote = computed(() => (
-  hasPricingGroups.value ? lc(`当前倍率 ×${formatRate(activeRate.value)}`, `Rate ×${formatRate(activeRate.value)}`) : ''
+const activeGroup = computed<PricingGroupOption | null>(() => (
+  pricingGroups.value.find(group => group.id === pricingGroupId.value) ?? pricingGroups.value[0] ?? null
 ))
+
+const activeRate = computed(() => activeGroup.value?.rate ?? 1)
+
+function selectPricingGroup(id: number) {
+  pricingGroupId.value = id
+}
+
+function groupOptionTitle(group: PricingGroupOption): string {
+  const parts = [`${group.name} · ×${formatRate(group.rate)}`]
+  if (group.is_exclusive) parts.push(lc('专属分组', 'Exclusive group'))
+  if (group.subscription_type === 'subscription') parts.push(lc('订阅分组', 'Subscription group'))
+  if (groupHasPeakRate(group)) {
+    parts.push(`${lc('峰值', 'Peak')} ×${formatRate(group.peak_rate_multiplier)} · ${peakRateTitle(group)}`)
+  }
+  return parts.join(' · ')
+}
 
 function buildPricingItems(pricing: UserSupportedModelPricing, source: PricingSource): PricingItem[] {
   const items: PricingItem[] = []
@@ -1288,17 +1367,83 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.ch__pricing-section-note {
-  padding: 1px 7px;
+.ch__pricing-section-note { color: var(--st-ink-3); font-size: 0.64rem; font-weight: 500; white-space: nowrap; }
+.ch__pricing-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 96px;
+  overflow-y: auto;
+  padding: 1px;
+  margin: -1px;
+}
+.ch__pricing-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
   border: 1px solid var(--st-line);
-  border-radius: 999px;
-  background: var(--st-bg-soft);
+  border-radius: 8px;
+  background: var(--st-bg);
   color: var(--st-ink-2);
-  font-size: 0.62rem;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
+    color var(--st-t-fast) var(--st-ease);
+}
+.ch__pricing-group:hover { border-color: var(--st-line-2); color: var(--st-ink); }
+.ch__pricing-group:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
+.ch__pricing-group.is-active {
+  border-color: color-mix(in srgb, var(--st-brand) 55%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-ink);
+}
+.ch__pricing-group-main { display: flex; flex: 0 1 auto; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ch__pricing-group-name {
+  max-width: 170px;
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch__pricing-group-tags { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.ch__pricing-mini-tag {
+  padding: 0 4px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  color: var(--st-ink-2);
+  font-size: 0.58rem;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
 }
+.ch__pricing-mini-tag--accent {
+  border-color: color-mix(in srgb, var(--st-brand) 45%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+}
+.ch__pricing-mini-tag--warn {
+  border-color: color-mix(in srgb, var(--st-warn) 45%, var(--st-line));
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
+.ch__pricing-group-rate {
+  flex: none;
+  color: var(--st-ink-2);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ch__pricing-group.is-active .ch__pricing-group-rate { color: var(--st-brand-text); }
+.ch__pricing-group-check { flex: none; color: var(--st-brand-text); }
+.ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
 /* 费用：与模型详情弹窗同一套表格（类型 / 原价 / 当前价） */
 .ch__pricing-prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ch__pricing-prices thead th {
