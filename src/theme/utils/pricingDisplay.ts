@@ -141,7 +141,7 @@ function multiply(base: number | null | undefined, multiplier: number | null | u
  * 解析单个上下文区间的价格，字段回退对齐后端 intervalToModelPricing：
  * - 绝对价优先，否则基准价 × 区间倍率；
  * - 区间写 cache_write_price 时 5m/1h 都取该绝对价、12h 清空（除非区间显式给 12h）；
- * - 未写 1h 时沿用基准的 1h 价（基准仅配 5m 时按后端规则回退到 5m）。
+ * - 未写 1h 时沿用基准显式配置的 1h 价（不自动回退 5m，避免误导展示）。
  */
 export function resolveIntervalPricing(
   iv: UserPricingInterval,

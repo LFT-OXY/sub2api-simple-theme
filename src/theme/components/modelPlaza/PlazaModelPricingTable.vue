@@ -143,7 +143,7 @@
       </div>
 
       <footer class="pz-model__foot">
-        <div class="min-w-0 flex flex-col gap-0.5">
+        <div v-if="hasOfficialPricing(m)" class="min-w-0 flex flex-col gap-0.5">
           <span class="pz-official__label">{{ t('modelPlaza.table.officialPrice') }}</span>
           <span class="pz-official__val">
             <template v-if="officialIntervals(m).length">
@@ -152,19 +152,28 @@
                 {{ official(iv.input_price) }} / {{ official(iv.output_price) }}
               </span>
             </template>
-            <template v-else>{{ official(m.official_pricing?.input_price) }} / {{ official(m.official_pricing?.output_price) }}</template>
+            <template v-else-if="m.official_pricing?.input_price != null || m.official_pricing?.output_price != null">
+              {{ official(m.official_pricing?.input_price) }} / {{ official(m.official_pricing?.output_price) }}
+            </template>
             <template v-if="officialHasCache(m)">
-              <span class="pz-faint"> · {{ c('plaza.price.cacheWrite') }}</span>
-              {{ official(m.official_pricing?.cache_write_price)
-              }}<template v-if="m.official_pricing?.cache_write_1h_price != null"
-                ><span class="pz-faint"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price)
-                }}<span class="pz-faint">)</span></template
-              ><template v-if="m.official_pricing?.cache_write_12h_price != null"
-                ><span class="pz-faint"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price)
-                }}<span class="pz-faint">)</span></template
-              >
-              <span class="pz-faint"> {{ c('plaza.price.cacheRead') }}</span>
-              {{ official(m.official_pricing?.cache_read_price) }}
+              <span v-if="officialHasToken(m)" class="pz-faint"> · </span>
+              <template v-if="officialHasCacheWrite(m)">
+                <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>
+                <template v-if="m.official_pricing?.cache_write_price != null">
+                  {{ official(m.official_pricing.cache_write_price) }}
+                </template>
+                <template v-if="m.official_pricing?.cache_write_1h_price != null">
+                  <span class="pz-faint"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price) }}<span class="pz-faint">)</span>
+                </template>
+                <template v-if="m.official_pricing?.cache_write_12h_price != null">
+                  <span class="pz-faint"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price) }}<span class="pz-faint">)</span>
+                </template>
+              </template>
+              <template v-if="m.official_pricing?.cache_read_price != null">
+                <span v-if="officialHasCacheWrite(m)" class="pz-faint"> · </span>
+                <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>
+                {{ official(m.official_pricing.cache_read_price) }}
+              </template>
             </template>
           </span>
         </div>
@@ -287,8 +296,8 @@ function isReferenceOnly(m: PlazaModel): boolean {
 
 function referenceTitle(m: PlazaModel): string {
   return billingMode(m) === BILLING_MODE_VIDEO
-    ? lc('视频分组绝对价无法从模型广场数据确认，此处为参考价，实际以计费为准', 'Group video pricing cannot be confirmed from model plaza data. Reference price only; actual billing applies.')
-    : lc('分组开启图片/视频独立倍率，按次媒体计费的生效倍率无法确认，此处为参考价，实际以计费为准', 'The group enables independent image/video rates, so the per-request media multiplier cannot be confirmed. Reference price only; actual billing applies.')
+    ? lc('分组视频按秒价无法确认，此处为参考价，实际以计费为准', 'Group video per-second pricing cannot be confirmed; reference price only and actual billing applies.')
+    : lc('按次媒体模型可能使用独立倍率，此处为参考价，实际以计费为准', 'Per-request media may use an independent rate; reference price only and actual billing applies.')
 }
 
 function billingMode(m: PlazaModel): BillingMode {
@@ -356,6 +365,21 @@ function officialHasCache(m: PlazaModel): boolean {
   const o = m.official_pricing
   return !!o && (o.cache_write_price != null || o.cache_read_price != null ||
     o.cache_write_1h_price != null || o.cache_write_12h_price != null)
+}
+
+function officialHasToken(m: PlazaModel): boolean {
+  const o = m.official_pricing
+  if (!o) return false
+  return o.input_price != null || o.output_price != null || officialIntervals(m).length > 0
+}
+
+function officialHasCacheWrite(m: PlazaModel): boolean {
+  const o = m.official_pricing
+  return !!o && (o.cache_write_price != null || o.cache_write_1h_price != null || o.cache_write_12h_price != null)
+}
+
+function hasOfficialPricing(m: PlazaModel): boolean {
+  return officialHasToken(m) || officialHasCache(m)
 }
 
 function intervalHasCache(iv: UserPricingInterval): boolean {
@@ -431,6 +455,7 @@ function timePricingLines(m: PlazaModel, period: PlazaTimePricingPeriod): string
 
 function officialIntervals(m: PlazaModel): UserPricingInterval[] {
   return sortByContext(m.official_pricing?.intervals ?? [])
+    .filter((iv) => iv.input_price != null || iv.output_price != null)
 }
 
 function tierHint(m: PlazaModel): string {
@@ -665,6 +690,7 @@ function trimZero(n: number): string {
 .pz-official__tier { display: block; }
 .pz-model__ratebox {
   flex-shrink: 0;
+  margin-left: auto;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;

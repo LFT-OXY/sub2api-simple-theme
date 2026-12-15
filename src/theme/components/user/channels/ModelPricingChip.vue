@@ -92,7 +92,7 @@ function groupOptionTitle(group: PricingGroupOption): string {
   if (group.is_exclusive) parts.push(lc('专属分组', 'Exclusive group'))
   if (group.subscription_type === 'subscription') parts.push(lc('订阅分组', 'Subscription group'))
   if (groupHasPeakRate(group)) {
-    parts.push(lc('峰值', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier) + ' · ' + peakRateTitle(group))
+    parts.push(lc('高峰', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier) + ' · ' + peakRateTitle(group))
   }
   return parts.join(' · ')
 }
@@ -354,18 +354,18 @@ const referenceWarning = computed(() => {
   switch (referenceReason.value) {
     case 'plaza-unavailable':
       return lc(
-        '未获取到与计费同源的分组定价，以下为渠道参考价；当前价以实际计费为准。',
-        'Group pricing from the billing source is unavailable; prices below are channel reference prices. Actual billing applies.',
+        '缺少计费同源分组价，以下为参考价，实际以计费为准。',
+        'Billing-source group pricing is unavailable. Showing reference prices; actual billing applies.',
       )
     case 'video-unverified':
       return lc(
-        '视频分组按秒价无法由当前数据确认（分组配置了视频绝对价或分组信息未获取），以下为参考价，实际以计费为准。',
-        'Video per-second group pricing cannot be confirmed from the current data (group video pricing is configured or group details are missing). Reference prices only; actual billing applies.',
+        '无法确认视频分组按秒价，以下为参考价，实际以计费为准。',
+        'Group video per-second pricing cannot be confirmed. Showing reference prices; actual billing applies.',
       )
     case 'media-rate-ambiguous':
       return lc(
-        '按次计费的图片/视频模型可能使用独立媒体倍率，当前无法确认生效倍率；以下为参考价，实际以计费为准。',
-        'Per-request image/video models may use an independent media multiplier and the applied rate cannot be confirmed. Reference prices only; actual billing applies.',
+        '按次媒体模型可能使用独立倍率，以下为参考价，实际以计费为准。',
+        'Per-request media may use an independent rate. Showing reference prices; actual billing applies.',
       )
     default:
       return ''
@@ -459,16 +459,15 @@ const timePriceGroups = computed(() => {
 
 const peakNote = computed(() => {
   const group = activeGroup.value
-  if (!group || !groupHasPeakRate(group)) return ''
-  const baseZh = canComputeCurrent.value ? '当前价' : '基准价'
-  const baseEn = canComputeCurrent.value ? 'the standard price' : 'the base price'
+  if (!group || !groupHasPeakRate(group) || displayMode.value !== 'token') return ''
   return lc(
-    `高峰时段（${peakRateTitle(group)}）：Token/文本计费在${baseZh}基础上另乘 ×${formatRate(group.peak_rate_multiplier)}；本面板按标准时段展示。`,
-    `Peak window (${peakRateTitle(group)}): token/text billing multiplies ${baseEn} by ×${formatRate(group.peak_rate_multiplier)}. Prices here are standard-hour prices.`,
+    `高峰时段（${peakRateTitle(group)}）：Token 计费按高峰倍率计算；此处按标准时段展示。`,
+    `Peak window (${peakRateTitle(group)}): token billing uses the peak rate. Prices shown are standard-hour.`,
   )
 })
 
 const reasoningNote = computed(() => {
+  if (displayMode.value !== 'token') return ''
   const multipliers = pricingSource.value?.reasoning_effort_multipliers
   if (!multipliers) return ''
   const entries = Object.entries(multipliers)
@@ -477,17 +476,26 @@ const reasoningNote = computed(() => {
   if (!entries.length) return ''
   const detail = entries.map(([effort, value]) => `${effort} ×${formatRate(value)}`).join(' · ')
   return lc(
-    `推理强度倍率：${detail}（按实际请求的推理等级另乘）。`,
-    `Reasoning effort multipliers: ${detail} (applied by the requested effort).`,
+    `推理强度倍率：${detail}`,
+    `Reasoning effort multipliers: ${detail}`,
   )
 })
 
 const scopeNote = computed(() => {
   if (!canComputeCurrent.value) return ''
-  return lc(
-    '基准价为该分组生效定价；当前价为标准时段、标准服务档位、默认推理强度下的单价。分时倍率（若有）见上方时段行；高峰、推理强度及 Fast/Flex/Ultrafast 等按实际请求规则另计。',
-    'Base price is the effective group price; your price is the standard-hour, standard-tier, default-effort unit price. Time-based rates (when configured) are listed above; peak, reasoning effort, Fast/Flex/Ultrafast follow the actual request.',
-  )
+  if (displayMode.value === 'token') {
+    return lc(
+      '当前价按标准时段、标准档位与默认推理强度计算；分时、高峰及附加倍率按实际请求计费。',
+      'Shown at standard hours, standard tier and default reasoning effort; time-based, peak and extra rates follow the actual request.',
+    )
+  }
+  if (displayMode.value === 'image') {
+    return lc('图片按生效倍率计算；附加倍率按实际请求计费。', 'Image prices use the applied rate; extra rates follow the actual request.')
+  }
+  if (displayMode.value === 'video') {
+    return lc('视频按生效倍率计算；附加倍率按实际请求计费。', 'Video prices use the applied rate; extra rates follow the actual request.')
+  }
+  return lc('按次价格按生效倍率计算；附加倍率按实际请求计费。', 'Per-request prices use the applied rate; extra rates follow the actual request.')
 })
 
 function billingModeText(mode: string | null | undefined): string {
@@ -652,6 +660,16 @@ onBeforeUnmount(() => {
                 <span class="ch__pricing-panel-title">
                   <Icon name="grid" size="xs" class="ch__pricing-panel-icon" aria-hidden="true" />
                   {{ lc('价格明细', 'Price breakdown') }}
+                  <span
+                    v-if="scopeNote"
+                    class="ch__pricing-help"
+                    role="note"
+                    tabindex="0"
+                    :title="scopeNote"
+                    :aria-label="scopeNote"
+                  >
+                    <Icon name="infoCircle" size="xs" aria-hidden="true" />
+                  </span>
                 </span>
                 <span v-if="canComputeCurrent" class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(activeRate) }}</span>
                 <span v-else class="ch__pricing-rate" :title="referenceWarning" aria-label="rate not applied">—</span>
@@ -706,15 +724,14 @@ onBeforeUnmount(() => {
 
             <p v-if="referenceWarning" class="ch__pricing-warn">{{ referenceWarning }}</p>
             <p v-if="showRatesFailed" class="ch__pricing-warn">
-              {{ lc('未能读取你的专属倍率，当前按分组默认倍率计算', 'Could not load your rates; the group default is used') }}
+              {{ lc('专属倍率加载失败，当前按分组默认倍率计算', 'Could not load your rate; using the group default') }}
             </p>
             <p v-if="peakNote" class="ch__pricing-peak">{{ peakNote }}</p>
             <p v-if="reasoningNote" class="ch__pricing-note">{{ reasoningNote }}</p>
-            <p v-if="scopeNote" class="ch__pricing-note">{{ scopeNote }}</p>
             <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
               {{ pricingPinned
-                ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
-                : lc('点击「复制 ID」复制模型名；点击模型固定', 'Use Copy ID to copy the model name; click the model to pin') }}
+                ? lc('已固定 · Esc 或点击空白处关闭', 'Pinned · Esc or click outside to close')
+                : lc('点击模型可固定', 'Click model to pin') }}
             </p>
           </template>
           <div v-else class="ch__pricing-empty">
@@ -958,6 +975,15 @@ onBeforeUnmount(() => {
   font-weight: 650;
 }
 .ch__pricing-panel-icon { flex: none; color: var(--st-brand-text); }
+.ch__pricing-help {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 2px;
+  color: var(--st-ink-3);
+  cursor: help;
+}
+.ch__pricing-help:hover { color: var(--st-ink-2); }
+.ch__pricing-help:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; border-radius: 50%; }
 .ch__pricing-rate {
   display: inline-flex;
   flex: none;
@@ -984,7 +1010,7 @@ onBeforeUnmount(() => {
 }
 .ch__pricing-panel-body { padding: 8px 14px 13px; }
 
-/* 费用：与模型详情弹窗同一套表格（类型 / 原价 / 当前价） */
+/* 费用：与模型详情弹窗同一套表格（类型 / 基准价 / 当前价） */
 .ch__pricing-prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ch__pricing-prices thead th {
   padding: 0 0 7px;

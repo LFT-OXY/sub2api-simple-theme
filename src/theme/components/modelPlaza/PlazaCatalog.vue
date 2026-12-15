@@ -84,13 +84,13 @@ onMounted(async () => {
 
 const zh = {
   allVendors: '全部厂商',
-  billing: '计费方式',
+  billing: '计费模式',
   all: '全部方式',
   token: '按 Token',
   image: '按图片',
   per_request: '按次',
   video: '按视频',
-  mixed: '计费方式随分组而异',
+  mixed: '计费模式随分组而异',
   colType: '类型',
   priceBasis: '当前价',
   originalPrice: '基准价',
@@ -106,9 +106,9 @@ const zh = {
   perRequestPrice: '按次价格',
   exclusive: '专属',
   subscription: '订阅',
-  peak: (multiplier: string) => '峰值 ×' + multiplier,
-  dialogNote: '基准价为该分组生效定价（分组模型价 / 渠道价 / 官方目录）；当前价 = 基准价 × 生效倍率。Token 展开各上下文档，按标准时段、标准服务档位、默认推理强度展示；分时、高峰、推理强度及媒体独立倍率等按实际计费规则另计。',
-  referenceOnlyNote: '该分组当前无法确认唯一生效倍率或视频分组价，以上仅为参考价，实际扣费以计费规则为准。',
+  peak: (multiplier: string) => '高峰 ×' + multiplier,
+  dialogNote: '当前价 = 基准价 × 生效倍率；分时、高峰、推理强度及媒体倍率按实际请求计费。',
+  referenceOnlyNote: '该分组无法确认生效倍率或视频分组价，以下仅为参考价，实际以计费为准。',
   officialReference: '官方参考价（不乘倍率）',
   timePricing: '分时价格',
   weekdaysOnly: '仅工作日',
@@ -156,8 +156,8 @@ const en: typeof zh = {
   exclusive: 'Exclusive',
   subscription: 'Subscription',
   peak: (multiplier: string) => 'Peak ×' + multiplier,
-  dialogNote: 'Base price is the effective group price (group model price / channel price / official catalog); your price = base price × applied multiplier. Token tiers are shown by context with standard hours, standard service tier and default reasoning effort; time-based, peak, reasoning and media rates follow actual billing.',
-  referenceOnlyNote: 'The applied multiplier or group video pricing cannot be confirmed for this group. The values above are reference only; actual billing applies.',
+  dialogNote: 'Your price = base price × applied multiplier; time-based, peak, reasoning and media rates follow actual billing.',
+  referenceOnlyNote: 'The applied rate or group video pricing cannot be confirmed for this group; values are reference only and actual billing applies.',
   officialReference: 'Official reference (not multiplied)',
   timePricing: 'Time-based prices',
   weekdaysOnly: 'Weekdays only',
@@ -244,12 +244,15 @@ const cards = computed(() => {
     const billingModes = new Set(offers.map(offer => offer.mode).filter(mode => mode !== null))
     const mixed = billingModes.size > 1
     const mode = mixed ? null : billingModes.values().next().value ?? null
-    const offerRates = offers.map(effectiveRate).filter((r) => Number.isFinite(r) && r >= 0)
+    const exactOffers = offers.filter(offer => !isOfferReferenceOnly(offer))
+    const rateOffers = exactOffers.length ? exactOffers : offers
+    const offerRates = rateOffers.map(effectiveRate).filter((r) => Number.isFinite(r) && r >= 0)
     const minRate = offerRates.length ? Math.min(...offerRates) : 1
     const rateVaries = offerRates.some((r) => r !== minRate)
     const hasCache = mode === BILLING_MODE_TOKEN && offers.some(offerHasCache)
     const icon = resolveModelIcon(model.name)
     const markAccent = icon.info?.color && !icon.isDarkMono ? icon.info.color : null
+    const prices = mode ? summarizePrices(mode, offers) : []
     return [{
       ...model,
       offers,
@@ -259,7 +262,8 @@ const cards = computed(() => {
       rateVaries,
       hasCache,
       markAccent,
-      prices: mode ? summarizePrices(mode, offers) : [],
+      prices,
+      allReference: prices.length > 0 && prices.every(price => price.reference),
     }]
   })
 
@@ -384,19 +388,25 @@ const dialogOffers = computed<DialogOffer[]>(() => {
         timePricing: buildOfferTimePricing(offer),
       }
     })
-    .sort((a, b) => a.rate - b.rate || a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
-  const minRate = mapped.length ? mapped[0].rate : 1
-  const varies = mapped.some((row) => row.rate !== minRate)
+    .sort((a, b) =>
+      Number(a.referenceOnly) - Number(b.referenceOnly) ||
+      a.rate - b.rate ||
+      a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
+  const exactRates = mapped.filter(row => !row.referenceOnly).map(row => row.rate)
+  const minRate = exactRates.length ? Math.min(...exactRates) : null
+  const varies = exactRates.length > 1 && exactRates.some(rate => rate !== minRate)
   return mapped.map((row) => ({
     ...row,
-    isBest: mapped.length > 1 && varies && row.rate === minRate,
+    isBest: !row.referenceOnly && varies && row.rate === minRate,
   }))
 })
+
+const dialogHasExact = computed(() => dialogOffers.value.some(row => !row.referenceOnly))
 
 /** 默认展开全部分组；换模型时 Accordion 靠 :key 重建，展开状态回到默认。 */
 const dialogGroupValues = computed(() => dialogOffers.value.map(row => String(row.offer.group.id)))
 
-/** 计费方式图标：身份区一眼能看出按 Token / 图片 / 视频 / 按次。 */
+/** 计费模式图标：身份区一眼能看出按 Token / 图片 / 视频 / 按次。 */
 function modeIconName(mode: BillingMode | null | undefined) {
   if (mode === BILLING_MODE_IMAGE) return 'sparkles'
   if (mode === BILLING_MODE_VIDEO) return 'play'
@@ -532,6 +542,7 @@ function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
       request,
     }))
   })
+  const hasMoreTiers = matching.some(offer => (offer.model.pricing?.intervals?.length ?? 0) > 1)
   return kinds.flatMap((kind) => {
     const items = rows.filter(row => row[kind] != null)
     if (!items.length) return []
@@ -546,8 +557,8 @@ function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
     })
     if (!amounts.length) return []
     const amount = amounts.reduce((minimum, value) => Math.min(minimum, value))
-    const from = matching.length !== offers.length || candidates.length !== matching.length || amounts.some(value => value !== amount)
-    return [{ kind, amount, from, reference: referenceItems.length > 0 }]
+    const from = hasMoreTiers || matching.length !== offers.length || candidates.length !== matching.length || amounts.some(value => value !== amount)
+    return [{ kind, amount, from, reference: exact.length === 0 }]
   })
 }
 
@@ -592,10 +603,10 @@ function officialSummary(offers: Offer[]): string {
   push(t('modelPlaza.table.output'), official.output_price)
   push(c('plaza.price.cacheWrite'), official.cache_write_price)
   if (official.cache_write_1h_price != null) {
-    push(c('plaza.price.cacheWrite') + ' 1h', official.cache_write_1h_price)
+    push(t('availableChannels.pricing.cacheWrite1hPrice'), official.cache_write_1h_price)
   }
   if (official.cache_write_12h_price != null) {
-    push(c('plaza.price.cacheWrite') + ' 12h', official.cache_write_12h_price)
+    push(t('availableChannels.pricing.cacheWrite12hPrice'), official.cache_write_12h_price)
   }
   push(c('plaza.price.cacheRead'), official.cache_read_price)
   return parts.length ? `${parts.join(' · ')}${copy.value.unitToken}` : ''
@@ -760,7 +771,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                   </div>
                 </div>
                 <div class="flex items-center gap-1 flex-none">
-                  <span v-if="card.minRate < 1" class="catalog-card__rate st-num">
+                  <span v-if="card.minRate < 1 && !card.allReference" class="catalog-card__rate st-num">
                     {{ formatRatePill(card.minRate, card.rateVaries) }}
                   </span>
                   <button
@@ -778,15 +789,17 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 
               <div class="catalog-card__well">
                 <template v-if="card.prices.length">
-                  <span class="catalog-card__well-label">{{ copy.priceBasis }}</span>
+                  <span class="catalog-card__well-label">{{ card.allReference ? copy.referencePrice : copy.priceBasis }}</span>
                   <dl class="catalog-card__prices" :class="{ 'catalog-card__prices--single': card.prices.length === 1 }">
                     <div v-for="price in card.prices" :key="price.kind" class="catalog-card__price">
                       <dt>
                         {{ priceLabel(price.kind, card.mode) }}
-                        <span v-if="price.reference" class="catalog-card__ref-tag" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
+                        <span v-if="price.reference && !card.allReference" class="catalog-card__ref-tag" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
                       </dt>
                       <dd class="st-num">
+                        <span v-if="price.from && copy.fromPrefix" class="catalog-card__from">{{ copy.fromPrefix }}</span>
                         <span class="catalog-card__amount">{{ formatPriceAmount(price.amount, price.kind) }}</span><span class="catalog-card__unit">{{ cardPriceUnit(price.kind, card.mode) }}</span>
+                        <span v-if="price.from && copy.fromSuffix" class="catalog-card__from">{{ copy.fromSuffix }}</span>
                       </dd>
                     </div>
                   </dl>
@@ -961,7 +974,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
           </AccordionItem>
         </AccordionRoot>
 
-        <p class="catalog-dialog__note">{{ copy.dialogNote }}</p>
+        <p v-if="dialogHasExact" class="catalog-dialog__note">{{ copy.dialogNote }}</p>
       </div>
     </BaseDialog>
   </div>

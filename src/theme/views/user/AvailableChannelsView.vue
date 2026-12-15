@@ -323,15 +323,15 @@ function groupBadges(group: UserAvailableGroup): GroupBadgeItem[] {
       label: lc('订阅', 'Subscription'),
       className: 'ch-group__tag--sub',
       description: lc(
-        '订阅分组：按订阅套餐计费，可能受周期额度限制',
-        'Subscription group: billed by subscription plan, with periodic quota limits',
+        '按订阅套餐计费，可能受周期额度限制',
+        'Billed by subscription plan, with periodic quota limits',
       ),
     })
   }
   if (groupHasPeakRate(group)) {
     badges.push({
       key: 'peak',
-      label: lc('峰值', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier),
+      label: lc('高峰', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier),
       className: 'ch-group__tag--peak',
       description: peakRateTooltip(group),
     })
@@ -343,8 +343,8 @@ function groupRateDescription(group: UserAvailableGroup): string {
   const rate = rateOf(group.id, group.rate_multiplier)
   const custom = rate !== group.rate_multiplier
   return lc(
-    '分组倍率 ×' + formatRate(rate) + '：当前价 = 原价 × 倍率' + (custom ? '（已应用你的专属倍率）' : ''),
-    'Group multiplier ×' + formatRate(rate) + ': current price = list price × multiplier' + (custom ? ' (your custom rate applied)' : ''),
+    '生效倍率 ×' + formatRate(rate) + '：当前价 = 基准价 × 倍率' + (custom ? '（已应用你的专属倍率）' : ''),
+    'Applied rate ×' + formatRate(rate) + ': your price = base price × multiplier' + (custom ? ' (your custom rate applied)' : ''),
   )
 }
 
