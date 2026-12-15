@@ -3,7 +3,7 @@ export default {
   channelMonitorV2: {
     title: '渠道监控',
     updating: '正在更新数据',
-    updatedTo: '更新至 {time}',
+    updatedTo: '更新于 {time}',
     partialCoverage: '部分历史覆盖',
     bootstrap: {
       title: '正在补齐历史监控数据',

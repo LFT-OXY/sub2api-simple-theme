@@ -476,10 +476,10 @@ export default {
     firstToken: '首 Token',
     duration: '耗时',
     latency: '延迟',
-    latencyFirstToken: '首字',
+    latencyFirstToken: '首 Token',
     latencyDuration: '总耗时',
     outputTps: '输出 TPS',
-    outputTpsHint: '输出 Token ÷ 总耗时（包含首字等待），单位 tok/s。输出 Token 可能包含推理 Token。',
+    outputTpsHint: '输出 Token ÷ 总耗时（包含首 Token 等待），单位 tok/s。输出 Token 可能包含推理 Token。',
     time: '时间',
     ws: 'WS',
     stream: '流式',
@@ -715,7 +715,7 @@ export default {
       billingModePerRequest: '按次',
       billingModeImage: '按图片',
       billingModeVideo: '按视频',
-      originalPrice: '原价',
+      originalPrice: '基准价',
       currentPrice: '当前价',
       videoPrice: '视频单价',
       unitPerSecond: '/ 秒',
@@ -759,7 +759,7 @@ export default {
     detail: {
       noModels: '该分组暂未配置模型',
       noPricing: '未配置定价',
-      peakNote: '高峰时段 {window} 计费倍率 ×{multiplier}',
+      peakNote: '高峰时段 {window} 倍率 ×{multiplier}',
       longContextDisabledNote: '该分组未启用长上下文阶梯计费，超阈值请求仍按基础档计费，官方阶梯仅供参考'
     },
     table: {
@@ -775,7 +775,7 @@ export default {
       tierHint: '按单次请求的总上下文（输入 + 缓存写入 + 缓存读取）所在档位对整单计价',
       tierHintMarginal: '仅超过阈值的部分按该档计价，输出不加价',
       reasoningMultiplierBadge: '{effort} ×{multiplier}',
-      reasoningMultiplierHint: '最终转发的思考等级为 {effort} 时，整次请求的计费与额度消耗乘以 {multiplier}；未配置的等级按 1 倍计费',
+      reasoningMultiplierHint: '最终转发的推理强度为 {effort} 时，整次请求的计费与额度消耗乘以 {multiplier}；未配置的等级按 1 倍计费',
       marginalBadge: '超出部分计价',
       timePricingRowHint: '按 {timezone} 时间，在该时段内发起的请求按本行价格计费',
       timePricingRowHintWeekdays:
@@ -783,14 +783,14 @@ export default {
       timePricingRowHintPeak: '；本行价格未含高峰倍率，与高峰时段 {window} 重叠的部分实付再乘 ×{multiplier}',
       timePricingWeekdays: '工作日',
       timePricingRateHint: '生效倍率 {rate} × 时段倍率 {multiplier}',
-      paidPrice: '实付价格(折后)',
-      officialPrice: '官方价格',
-      rate: '折扣倍率',
+      paidPrice: '当前价',
+      officialPrice: '官方参考价',
+      rate: '倍率',
       unitPerMillion: '$ / 1M token',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',
-      perRequest: '按次计费',
-      perImage: '按图片计费'
+      perRequest: '按次',
+      perImage: '按图片'
     },
     nav: {
       login: '登录',

@@ -3,7 +3,7 @@ export default {
   channelMonitorV2: {
     title: 'Channel Monitor',
     updating: 'Updating data',
-    updatedTo: 'Updated to {time}',
+    updatedTo: 'Updated {time}',
     partialCoverage: 'Partial historical coverage',
     bootstrap: {
       title: 'Building historical monitor data',

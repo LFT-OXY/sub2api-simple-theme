@@ -124,7 +124,7 @@ export default {
       outputCountOption: '{n} 张',
       referenceImage: '参考图',
       removeReferenceImage: '移除参考图',
-      limitsHint: '每条最多 {maxPerItem} 张，整组最多 {maxPerJob} 张；当前模型每条最多 {refLimit} 张参考图，参考图按生成张数重复消耗输入 token。',
+      limitsHint: '每条最多 {maxPerItem} 张，整组最多 {maxPerJob} 张；当前模型每条最多 {refLimit} 张参考图，参考图按生成张数重复消耗输入 Token。',
       referenceCount: '{n} 参考图',
       noPrompts: '还没有添加 prompt。',
       cancelNotice: '取消任务会请求上游取消；已被系统索引为成功的图片仍会按成功项结算扣费，其余冻结金额会释放。',

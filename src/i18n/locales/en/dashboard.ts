@@ -471,7 +471,7 @@ export default {
     firstToken: 'First Token',
     duration: 'Duration',
     latency: 'Latency',
-    latencyFirstToken: 'First',
+    latencyFirstToken: 'First Token',
     latencyDuration: 'Total',
     outputTps: 'Output TPS',
     outputTpsHint: 'Output tokens divided by total duration, including first-token wait, in tok/s. Output tokens may include reasoning tokens.',
@@ -710,7 +710,7 @@ export default {
       billingModePerRequest: 'Per Request',
       billingModeImage: 'Per Image',
       billingModeVideo: 'Per Video',
-      originalPrice: 'List price',
+      originalPrice: 'Base price',
       currentPrice: 'Your price',
       videoPrice: 'Video Price',
       unitPerSecond: '/ second',
@@ -754,7 +754,7 @@ export default {
     detail: {
       noModels: 'No models configured for this group',
       noPricing: 'Pricing not configured',
-      peakNote: 'Peak hours {window}: billing rate ×{multiplier}',
+      peakNote: 'Peak window {window}: rate ×{multiplier}',
       longContextDisabledNote: 'Long-context tier pricing is disabled for this group: requests above the threshold are billed at the base tier; official tiers are for reference only'
     },
     table: {
@@ -779,8 +779,8 @@ export default {
         '; prices in this row exclude the peak-hour rate — where this period overlaps the peak hours {window}, the overlapping portion is additionally multiplied by ×{multiplier}',
       timePricingWeekdays: 'Weekdays',
       timePricingRateHint: 'Effective rate {rate} × period multiplier {multiplier}',
-      paidPrice: 'Your Price (Discounted)',
-      officialPrice: 'Official Price',
+      paidPrice: 'Your price',
+      officialPrice: 'Official reference',
       rate: 'Rate',
       unitPerMillion: '$ / 1M tokens',
       perUnitRequest: '/ request',

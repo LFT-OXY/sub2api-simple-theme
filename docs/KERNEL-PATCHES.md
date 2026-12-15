@@ -26,23 +26,24 @@
 | `i18n/locales/en/admin/overview.ts` | Claude Max 模拟说明中的 `1h cache creation` 改为 `1h cache write` | 缓存 Token 文案统一为 Cache Write |
 | `i18n/locales/en/admin/resources.ts` | 使用记录缓存文案统一为 Cache Write Cost / Cache Write Tokens | 缓存 Token 文案统一为 Cache Write |
 | `i18n/locales/en/admin/settings.ts` | 补全 CC Switch 导入开关文案；缓存指标文案统一为 cache hit rate | 与用户端快捷导入名称一致；同一缓存指标使用同一表述 |
-| `i18n/locales/en/channelMonitorV2.ts` | 新增 V2 渠道卡片、列表、详情和图表快捷键文案；缓存指标统一为 Cache hit rate / Cache read share | 用户端渠道状态需要英文；同一缓存指标使用同一表述 |
+| `i18n/locales/en/channelMonitorV2.ts` | 新增 V2 渠道卡片、列表、详情和图表快捷键文案；缓存指标统一为 Cache hit rate / Cache read share；更新时间统一为 `Updated {time}` | 用户端渠道状态需要英文；同一概念使用同一表述 |
 | `i18n/locales/en/common.ts` | `auth.errors` 覆盖登录、注册、重置密码、会话、token、验证码错误 | 避免后端英文错误直接透出 |
-| `i18n/locales/en/dashboard.ts` | 新增密钥、兑换、订阅、活动、快捷导入等用户端 key；缓存 Token 与命中率文案统一为 Cache Write / Cache Hit Rate | 用户端页面文案；同一缓存概念使用同一表述 |
+| `i18n/locales/en/dashboard.ts` | 新增密钥、兑换、订阅、活动、快捷导入等用户端 key；缓存 Token 与命中率统一为 Cache Write / Cache Hit Rate；价格、首 Token 与计费模式术语统一为 Base price / Your price / Official reference / First Token / Per request / Per image；模型广场分组高峰提示精简 | 用户端页面文案；同一概念使用同一表述 |
 | `i18n/locales/en/landing.ts` | 新增 `keyUsage.errors`；keyUsage 缓存文案统一为 Cache Write | 密钥用量查询失败提示；同一缓存概念使用同一表述 |
 | `i18n/locales/en/misc.ts` | 新增 `announcements.detail` | 公告详情按钮 |
 | `i18n/locales/zh/admin/accounts.ts` | `cacheTTLOverride.hint` 术语统一为「缓存写入」 | 缓存 Token 文案统一为「缓存写入」 |
-| `i18n/locales/zh/admin/channels.ts` | 渠道定价短标签与倍率文案统一为「缓存写入 / 缓存读取」 | 移除「缓存写 / 缓存读」等同一概念的不同写法 |
+| `i18n/locales/zh/admin/channels.ts` | 渠道定价短标签与倍率文案统一为「缓存写入 / 缓存读取」；推理强度相关文案统一为「推理强度」 | 同一概念使用同一表述 |
 | `i18n/locales/zh/admin/overview.ts` | Claude Max 模拟说明中的「1h 缓存创建」改为「1h 缓存写入」 | 缓存 Token 文案统一为「缓存写入」 |
+| `i18n/locales/zh/admin/ops.ts` | `avgTokensPerSec` 统一为「平均 Token/秒」；`outputTps` 提示中的「首字」改为「首 Token」 | 术语统一为 Token / 首 Token |
 | `i18n/locales/zh/admin/resources.ts` | 使用记录缓存文案统一为「缓存写入费用 / 缓存写入 Token」 | 缓存 Token 文案统一为「缓存写入」 |
 | `i18n/locales/zh/admin/settings.ts` | 补全 CC Switch 导入开关文案；缓存指标文案统一为「缓存命中率」 | 与用户端快捷导入名称一致；同一缓存指标使用同一表述 |
-| `i18n/locales/zh/batchImage.ts` | 补 `list.selectJob` 复选框无障碍文案 | 批量任务行选择框需要可访问名称 |
+| `i18n/locales/zh/batchImage.ts` | 补 `list.selectJob` 复选框无障碍文案；参考图提示中的 Token 大小写统一 | 批量任务行选择框需要可访问名称；术语一致 |
 | `i18n/locales/en/batchImage.ts` | 补 `list.selectJob` 复选框无障碍文案 | 批量任务行选择框需要可访问名称 |
-| `i18n/locales/zh/channelMonitorV2.ts` | 新增 V2 渠道卡片、列表、详情和图表快捷键文案；缓存指标统一为「缓存命中率 / 缓存读取占比」 | 用户端渠道状态需要中文；同一缓存指标使用同一表述 |
-| `i18n/locales/zh/common.ts` | 同步 `auth.errors` 中文错误表 | 与英文 key 对应 |
-| `i18n/locales/zh/dashboard.ts` | 同步密钥、兑换、订阅、活动、快捷导入等用户端 key；缓存 Token 与命中率文案统一为「缓存写入 / 缓存命中率」 | 与英文 key 对应；同一缓存概念使用同一表述 |
-| `i18n/locales/zh/landing.ts` | 同步 `keyUsage.errors`；keyUsage 缓存文案统一为「缓存写入」 | 与英文 key 对应；同一缓存概念使用同一表述 |
-| `i18n/locales/zh/misc.ts` | 同步 `announcements.detail` | 与英文 key 对应 |
+| `i18n/locales/zh/channelMonitorV2.ts` | 新增 V2 渠道卡片、列表、详情和图表快捷键文案；缓存指标统一为「缓存命中率 / 缓存读取占比」；更新时间统一为「更新于 {time}」 | 用户端渠道状态需要中文；同一概念使用同一表述 |
+| `i18n/locales/zh/common.ts` | 同步 `auth.errors` 中文错误表；高峰图片说明中的 Token 大小写统一 | 与英文 key 对应；术语一致 |
+| `i18n/locales/zh/dashboard.ts` | 同步密钥、兑换、订阅、活动、快捷导入等用户端 key；缓存 Token 与命中率统一为「缓存写入 / 缓存命中率」；价格、推理强度、首 Token 与计费模式术语统一为「基准价 / 当前价 / 官方参考价 / 推理强度 / 首 Token / 按次 / 按图片」；模型广场分组高峰提示精简 | 与英文 key 对应；同一概念使用同一表述 |
+| `i18n/locales/zh/landing.ts` | 同步 `keyUsage.errors`；keyUsage 缓存文案统一为「缓存写入」；Token 单位统一为「Token」、计费类型统一为「计费类型」 | 与英文 key 对应；同一概念使用同一表述 |
+| `i18n/locales/zh/misc.ts` | 同步 `announcements.detail`；分组引导中的「原价计费」改为「基准价计费」 | 与英文 key 对应；价格术语统一 |
 | `stores/adminSettings.ts` | `adminAPI` 改为在 `fetch()` 内动态 import | 整棵管理端 API 不再进入首屏入口 |
 | `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()` | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知 |
 | `stores/announcements.ts` | 移除弹窗队列，只取最新一条未读公告 | 避免旧公告重复弹出 |
