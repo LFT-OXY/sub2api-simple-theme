@@ -27,6 +27,7 @@
         <span v-if="platform && m.platform !== platform" class="pz-badge" :class="platformBadgeLightClass(m.platform)">
           {{ platformLabel(m.platform) }}
         </span>
+        <span v-if="isReferenceOnly(m)" class="pz-badge" :title="referenceTitle(m)">{{ lc('参考价', 'Reference') }}</span>
         <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-badge">{{ billingModeLabel(m) }}</span>
         <span
           v-if="m.long_context_basis === 'marginal'"
@@ -122,7 +123,7 @@
         <span v-else class="pz-faint">-</span>
       </div>
 
-      <div v-if="timePeriods(m).length" class="pz-model__time">
+      <div v-if="billingMode(m) === BILLING_MODE_TOKEN && timePeriods(m).length" class="pz-model__time">
         <p v-if="m.time_pricing?.weekdays_only" class="pz-model__time-title">
           <Icon name="clock" size="xs" aria-hidden="true" />
           <span>{{ t('modelPlaza.table.timePricingWeekdays') }}</span>
@@ -135,7 +136,7 @@
         >
           <span class="pz-time__win">{{ formatTimeWindow(p) }}</span>
           <span class="pz-time__prices">
-            {{ paidPerMillion(m.pricing?.input_price, p) }} / {{ paidPerMillion(m.pricing?.output_price, p) }}
+            <span v-for="(line, lineIdx) in timePricingLines(m, p)" :key="lineIdx" class="pz-time__line">{{ line }}</span>
           </span>
           <span class="pz-time__rate">{{ periodRate(p) }}x</span>
         </div>
@@ -170,7 +171,12 @@
 
         <span class="pz-model__ratebox" :title="t('modelPlaza.table.rate')">
           <span class="pz-model__rate-k">{{ c('plaza.price.rate') }}</span>
-          <span v-if="usesIndependentMediaRate(m)" class="pz-model__rate" data-rate>{{ requestRate(m) }}x</span>
+          <span
+            v-if="isReferenceOnly(m)"
+            class="pz-model__rate pz-model__rate--muted"
+            :title="referenceTitle(m)"
+          >—</span>
+          <span v-else-if="usesIndependentMediaRate(m)" class="pz-model__rate" data-rate>{{ requestRate(m) }}x</span>
           <template v-else-if="hasCustomRate">
             <span class="pz-model__rate-old">{{ rateMultiplier }}x</span>
             <span class="pz-model__rate" data-rate>{{ effectiveRate }}x</span>
@@ -189,8 +195,16 @@ import Icon from '@/theme/components/icons/Icon.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useMiscCopy } from '@/composables/copy/misc'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { formatScaled } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import {
+  displayPeriodRate,
+  effectiveRateForMode,
+  isMediaPerRequestAmbiguous,
+  resolveIntervalPricing,
+  toRateFields,
+  type RateFields,
+} from '@/theme/utils/pricingDisplay'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -224,9 +238,22 @@ const props = defineProps<{
   peakRateMultiplier?: number | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { c } = useMiscCopy()
 const { copyToClipboard } = useClipboard()
+
+const isZh = computed(() => locale.value.toLowerCase().startsWith('zh'))
+function lc(zh: string, en: string): string {
+  return isZh.value ? zh : en
+}
+
+const rateFields = computed<RateFields>(() => toRateFields({
+  rate_multiplier: props.rateMultiplier,
+  image_rate_independent: props.imageRateIndependent === true,
+  image_rate_multiplier: props.imageRateMultiplier ?? 1,
+  video_rate_independent: props.videoRateIndependent === true,
+  video_rate_multiplier: props.videoRateMultiplier ?? 1,
+}, props.userRateMultiplier ?? null))
 
 const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 
@@ -247,23 +274,36 @@ const sortedModels = computed(() => {
   })
 })
 
-const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
+const effectiveRate = computed(() => effectiveRateForMode(rateFields.value, BILLING_MODE_TOKEN))
 const hasCustomRate = computed(
   () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
 )
+
+function isReferenceOnly(m: PlazaModel): boolean {
+  const mode = billingMode(m)
+  if (mode === BILLING_MODE_VIDEO) return true
+  return isMediaPerRequestAmbiguous(rateFields.value, mode)
+}
+
+function referenceTitle(m: PlazaModel): string {
+  return billingMode(m) === BILLING_MODE_VIDEO
+    ? lc('视频分组绝对价无法从模型广场数据确认，此处为参考价，实际以计费为准', 'Group video pricing cannot be confirmed from model plaza data. Reference price only; actual billing applies.')
+    : lc('分组开启图片/视频独立倍率，按次媒体计费的生效倍率无法确认，此处为参考价，实际以计费为准', 'The group enables independent image/video rates, so the per-request media multiplier cannot be confirmed. Reference price only; actual billing applies.')
+}
 
 function billingMode(m: PlazaModel): BillingMode {
   return (m.pricing?.billing_mode || BILLING_MODE_TOKEN) as BillingMode
 }
 
 function billingModeLabel(m: PlazaModel): string {
-  return billingMode(m) === BILLING_MODE_IMAGE
-    ? t('modelPlaza.table.perImage')
-    : t('modelPlaza.table.perRequest')
+  if (billingMode(m) === BILLING_MODE_IMAGE) return t('modelPlaza.table.perImage')
+  if (billingMode(m) === BILLING_MODE_VIDEO) return lc('按视频', 'Video')
+  return t('modelPlaza.table.perRequest')
 }
 
 function hasBadges(m: PlazaModel): boolean {
   return (
+    isReferenceOnly(m) ||
     (Boolean(props.platform) && m.platform !== props.platform) ||
     billingMode(m) !== BILLING_MODE_TOKEN ||
     m.long_context_basis === 'marginal' ||
@@ -272,12 +312,12 @@ function hasBadges(m: PlazaModel): boolean {
 }
 
 function periodRate(period: PlazaTimePricingPeriod): number {
-  return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
+  return displayPeriodRate(effectiveRate.value, period.multiplier)
 }
 
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
   if (value == null) return '-'
-  const rate = period ? periodRate(period) : effectiveRate.value
+  const rate = effectiveRate.value * (period ? period.multiplier : 1)
   return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
 }
 
@@ -287,17 +327,13 @@ function usesIndependentMediaRate(m: PlazaModel): boolean {
 }
 
 function requestRate(m: PlazaModel): number {
-  if (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true) {
-    return Math.max(0, props.videoRateMultiplier ?? 1)
-  }
-  return billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true
-    ? (props.imageRateMultiplier ?? 1)
-    : effectiveRate.value
+  return effectiveRateForMode(rateFields.value, billingMode(m))
 }
 
 function paidRequestPrice(m: PlazaModel, value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS)
+  const rate = isReferenceOnly(m) ? 1 : requestRate(m)
+  return formatScaled(value * rate, 1, MIN_DECIMALS)
 }
 
 function official(value: number | null | undefined): string {
@@ -306,9 +342,9 @@ function official(value: number | null | undefined): string {
 }
 
 function perUnitSuffix(m: PlazaModel): string {
-  return billingMode(m) === BILLING_MODE_IMAGE
-    ? t('modelPlaza.table.perUnitImage')
-    : t('modelPlaza.table.perUnitRequest')
+  if (billingMode(m) === BILLING_MODE_IMAGE) return t('modelPlaza.table.perUnitImage')
+  if (billingMode(m) === BILLING_MODE_VIDEO) return lc('/秒', '/s')
+  return t('modelPlaza.table.perUnitRequest')
 }
 
 function hasCachePricing(m: PlazaModel): boolean {
@@ -355,7 +391,42 @@ function sortByContext(intervals: UserPricingInterval[]): UserPricingInterval[] 
 }
 
 function tokenIntervals(m: PlazaModel): UserPricingInterval[] {
-  return sortByContext(m.pricing?.intervals ?? []).map((iv) => resolveIntervalPrices(iv, m.pricing!))
+  return sortByContext(m.pricing?.intervals ?? []).map((iv) => resolveIntervalPricing(iv, m.pricing!))
+}
+
+function timePricingLines(m: PlazaModel, period: PlazaTimePricingPeriod): string[] {
+  const tiers = tokenIntervals(m)
+  const cacheText = (iv: {
+    cache_write_price?: number | null
+    cache_write_1h_price?: number | null
+    cache_write_12h_price?: number | null
+    cache_read_price?: number | null
+  }): string => {
+    const parts: string[] = []
+    if (iv.cache_write_price != null) {
+      parts.push(`${t('modelPlaza.table.cacheWriteShort')} ${paidPerMillion(iv.cache_write_price, period)}`)
+    }
+    if (iv.cache_write_1h_price != null) parts.push(`(1h ${paidPerMillion(iv.cache_write_1h_price, period)})`)
+    if (iv.cache_write_12h_price != null) parts.push(`(12h ${paidPerMillion(iv.cache_write_12h_price, period)})`)
+    if (iv.cache_read_price != null) {
+      parts.push(`${t('modelPlaza.table.cacheReadShort')} ${paidPerMillion(iv.cache_read_price, period)}`)
+    }
+    return parts.length ? ` · ${parts.join(' ')}` : ''
+  }
+  if (tiers.length) {
+    return tiers.map(iv => {
+      const tier = tierLabel(iv)
+      const prefix = tier ? `${tier}: ` : ''
+      return `${prefix}${paidPerMillion(iv.input_price, period)} / ${paidPerMillion(iv.output_price, period)}${cacheText(iv)}`
+    })
+  }
+  const flat = `${paidPerMillion(m.pricing?.input_price, period)} / ${paidPerMillion(m.pricing?.output_price, period)}`
+  return [flat + cacheText({
+    cache_write_price: m.pricing?.cache_write_price,
+    cache_write_1h_price: m.pricing?.cache_write_1h_price,
+    cache_write_12h_price: m.pricing?.cache_write_12h_price,
+    cache_read_price: m.pricing?.cache_read_price,
+  })]
 }
 
 function officialIntervals(m: PlazaModel): UserPricingInterval[] {
@@ -562,9 +633,12 @@ function trimZero(n: number): string {
   font-variant-numeric: tabular-nums;
   color: var(--st-ink-2);
 }
+.pz-time + .pz-time { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--st-brand-line); }
 .pz-time__win { color: var(--st-ink); font-weight: 550; white-space: nowrap; }
-.pz-time__prices { flex: 1; }
-.pz-time__rate { color: var(--st-brand-text); font-weight: 600; }
+.pz-time__prices { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pz-time__line { line-height: 1.45; overflow-wrap: anywhere; }
+.pz-time__rate { color: var(--st-brand-text); font-weight: 600; flex: none; white-space: nowrap; }
+.pz-model__rate--muted { color: var(--st-ink-3); }
 
 .pz-model__foot {
   display: flex;

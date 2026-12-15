@@ -35,7 +35,7 @@
                   ? lc('1 个结果', '1 result')
                   : lc(`${filteredCards.length} 个结果`, `${filteredCards.length} results`) }}
               </span>
-              <span class="ch__hint">{{ lc('悬停或点击模型，查看原价与分组价', 'Hover or click a model to compare list price with your group price') }}</span>
+              <span class="ch__hint">{{ lc('悬停或点击模型，查看基准价与当前价', 'Hover or click a model to compare base price with your price') }}</span>
             </div>
             <div class="ch__tools">
               <label class="ch__search">
@@ -218,6 +218,8 @@
                     :section="card.section"
                     :group-rates="userGroupRates"
                     :groups-failed="groupRatesFailed"
+                    :rich-groups="richGroups"
+                    :plaza-groups="plazaGroups"
                   />
                   <button
                     v-if="card.section.supported_models.length > MODEL_FOLD_LIMIT"
@@ -272,13 +274,14 @@ import userChannelsAPI, {
   type UserSupportedModel,
 } from '@/api/channels'
 import userGroupsAPI from '@/api/groups'
+import { getModelPlaza, type ModelPlazaGroup } from '@/api/modelPlaza'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { displayPlatform, formatRate } from '@/theme/utils/availableChannelPlatform'
-import type { GroupPlatform } from '@/types'
+import type { Group, GroupPlatform } from '@/types'
 
 const { t, locale } = useI18n()
 const { c } = useMiscCopy()
@@ -348,6 +351,8 @@ function groupRateDescription(group: UserAvailableGroup): string {
 const channels = ref<UserAvailableChannel[]>([])
 const userGroupRates = ref<Record<number, number>>({})
 const groupRatesFailed = ref(false)
+const richGroups = ref<Record<number, Group>>({})
+const plazaGroups = ref<Record<number, ModelPlazaGroup>>({})
 const loading = ref(false)
 const loadError = ref(false)
 const searchQuery = ref('')
@@ -551,18 +556,25 @@ function visibleModels(card: CardEntry): UserSupportedModel[] {
 async function loadChannels() {
   loading.value = true
   loadError.value = false
+  groupRatesFailed.value = false
   try {
-    const [list, rates] = await Promise.all([
+    const [list, rates, groupList, plaza] = await Promise.all([
       userChannelsAPI.getAvailable(),
       userGroupsAPI.getUserGroupRates().catch((err: unknown) => {
         console.error('Failed to load user group rates:', err)
         groupRatesFailed.value = true
         return {} as Record<number, number>
       }),
+      userGroupsAPI.getAvailable().catch((err: unknown) => {
+        console.warn('Failed to load user group details:', err)
+        return [] as Group[]
+      }),
+      getModelPlaza().catch(() => null),
     ])
     channels.value = list
     userGroupRates.value = rates
-    groupRatesFailed.value = false
+    richGroups.value = Object.fromEntries(groupList.map(group => [group.id, group]))
+    plazaGroups.value = Object.fromEntries((plaza?.groups ?? []).map(group => [group.id, group]))
   } catch (err: unknown) {
     loadError.value = true
     appStore.showError(extractApiErrorMessage(err, t('common.error')))

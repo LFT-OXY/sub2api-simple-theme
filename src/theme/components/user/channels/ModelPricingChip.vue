@@ -10,13 +10,29 @@ import type {
   UserSupportedModel,
   UserSupportedModelPricing,
 } from '@/api/channels'
+import type { ModelPlazaGroup, PlazaModel } from '@/api/modelPlaza'
+import type { Group } from '@/types'
 import { useBoundaryFloating } from '@/composables/useBoundaryFloating'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
 import { platformAccentColor, platformLabel } from '@/utils/platformColors'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { formatScaled } from '@/utils/pricing'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { displayPlatform, formatRate } from '@/theme/utils/availableChannelPlatform'
+import {
+  buildPriceLines,
+  displayPeriodRate,
+  effectiveRateForMode,
+  formatTimePeriodWindow,
+  hasVideoAbsolutePricing,
+  isMediaPerRequestAmbiguous,
+  normalizePricingMode,
+  priceUnitType,
+  toRateFields,
+  type PriceLine,
+  type RateFields,
+  type RateSourceLike,
+} from '@/theme/utils/pricingDisplay'
 import {
   closeModelPricingPreview,
   isOtherModelPricingPinned,
@@ -31,9 +47,13 @@ const props = withDefaults(defineProps<{
   section: UserChannelPlatformSection
   groupRates?: Record<number, number>
   groupsFailed?: boolean
+  richGroups?: Record<number, Group>
+  plazaGroups?: Record<number, ModelPlazaGroup>
 }>(), {
   groupRates: () => ({}),
   groupsFailed: false,
+  richGroups: () => ({}),
+  plazaGroups: () => ({}),
 })
 
 const { t, locale } = useI18n()
@@ -50,25 +70,6 @@ function lc(zh: string, en: string): string {
 
 interface PricingGroupOption extends UserAvailableGroup {
   rate: number
-}
-
-interface PricingItem {
-  key: string
-  label: string
-  value: number
-  kind: 'token' | 'request'
-}
-
-interface PricingSource {
-  input_price: number | null
-  output_price: number | null
-  cache_write_price: number | null
-  cache_write_1h_price?: number | null
-  cache_write_12h_price?: number | null
-  cache_read_price: number | null
-  image_input_price?: number | null
-  image_output_price?: number | null
-  per_request_price: number | null
 }
 
 const platform = computed(() => displayPlatform(props.section))
@@ -249,24 +250,6 @@ function onDocumentKeydown(event: KeyboardEvent): void {
   if (trigger && document.activeElement === trigger) trigger.blur()
 }
 
-const pricingModeLabel = computed(() => {
-  const pricing = props.model.pricing
-  return pricing ? billingModeText(pricing.billing_mode) : ''
-})
-
-const billingModeIcon = computed(() => {
-  switch (props.model.pricing?.billing_mode) {
-    case 'image': return 'sparkles'
-    case 'video': return 'play'
-    case 'per_request': return 'calculator'
-    default: return 'cpu'
-  }
-})
-
-const pricingUnitSuffix = computed(() => (
-  props.model.pricing?.billing_mode === 'token' ? '/1M' : ''
-))
-
 function rateTone(rate: number): string {
   if (rate > 1) return 'is-up'
   if (rate < 1) return 'is-down'
@@ -283,62 +266,229 @@ const activeGroup = computed<PricingGroupOption | null>(() => (
   pricingGroups.value.find(group => group.id === pricingGroupId.value) ?? pricingGroups.value[0] ?? null
 ))
 
-const activeRate = computed(() => activeGroup.value?.rate ?? 1)
+const activeRichGroup = computed<Group | null>(() => {
+  const id = activeGroup.value?.id
+  return id != null ? props.richGroups[id] ?? null : null
+})
+
+const activePlazaGroup = computed<ModelPlazaGroup | null>(() => {
+  const id = activeGroup.value?.id
+  return id != null ? props.plazaGroups[id] ?? null : null
+})
+
+const modelPlatformKey = computed(() => (props.model.platform || props.section.platform || '').trim().toLowerCase())
+
+function findPlazaModel(group: ModelPlazaGroup | null): PlazaModel | null {
+  if (!group) return null
+  const name = props.model.name.trim().toLowerCase()
+  const named = (group.models ?? []).filter(model => model.name.trim().toLowerCase() === name)
+  if (!named.length) return null
+  const platform = modelPlatformKey.value
+  const exact = named.find(model => (model.platform || group.platform || '').trim().toLowerCase() === platform)
+  if (exact) return exact
+  if (named.length === 1 && (!named[0].platform || !platform)) return named[0]
+  return null
+}
+
+const activePlazaModel = computed<PlazaModel | null>(() => findPlazaModel(activePlazaGroup.value))
+
+/** 优先使用模型广场按分组探针得到的计费同源定价；拿不到时退回渠道参考价（只展示参考价，不算当前价）。 */
+const pricingSource = computed<UserSupportedModelPricing | null>(() => (
+  activePlazaModel.value?.pricing ?? props.model.pricing
+))
+
+const authoritative = computed(() => Boolean(activePlazaModel.value?.pricing))
+
+const displayMode = computed(() => normalizePricingMode(
+  activePlazaModel.value?.pricing?.billing_mode ?? props.model.pricing?.billing_mode,
+))
+
+function rateSourceValue<K extends keyof RateSourceLike>(
+  source: Group | ModelPlazaGroup | UserAvailableGroup | null,
+  key: K,
+): RateSourceLike[K] | undefined {
+  if (!source || !(key in source)) return undefined
+  return (source as unknown as RateSourceLike)[key]
+}
+
+const rateFields = computed<RateFields>(() => {
+  const group = activeGroup.value
+  const source = activeRichGroup.value ?? activePlazaGroup.value ?? group
+  const userRate = group && typeof props.groupRates[group.id] === 'number'
+    ? props.groupRates[group.id]
+    : (activePlazaGroup.value?.user_rate_multiplier ?? null)
+  return toRateFields({
+    rate_multiplier: group?.rate_multiplier ?? rateSourceValue(source, 'rate_multiplier'),
+    image_rate_independent: rateSourceValue(source, 'image_rate_independent'),
+    image_rate_multiplier: rateSourceValue(source, 'image_rate_multiplier'),
+    video_rate_independent: rateSourceValue(source, 'video_rate_independent'),
+    video_rate_multiplier: rateSourceValue(source, 'video_rate_multiplier'),
+  }, userRate)
+})
+
+const pricingLines = computed<PriceLine[]>(() => {
+  const pricing = pricingSource.value
+  return pricing ? buildPriceLines(pricing, displayMode.value) : []
+})
+
+const activeRate = computed(() => effectiveRateForMode(rateFields.value, displayMode.value))
 const rateToneClass = computed(() => rateTone(activeRate.value))
+
+type ReferenceReason = 'plaza-unavailable' | 'video-unverified' | 'media-rate-ambiguous' | null
+
+const referenceReason = computed<ReferenceReason>(() => {
+  if (!authoritative.value) return 'plaza-unavailable'
+  if (displayMode.value === 'video') {
+    const rich = activeRichGroup.value
+    if (!rich || hasVideoAbsolutePricing(rich)) return 'video-unverified'
+  }
+  if (isMediaPerRequestAmbiguous(rateFields.value, displayMode.value)) return 'media-rate-ambiguous'
+  return null
+})
+
+const canComputeCurrent = computed(() => (
+  authoritative.value && referenceReason.value === null && pricingLines.value.length > 0
+))
+
+const referenceWarning = computed(() => {
+  switch (referenceReason.value) {
+    case 'plaza-unavailable':
+      return lc(
+        '未获取到与计费同源的分组定价，以下为渠道参考价；当前价以实际计费为准。',
+        'Group pricing from the billing source is unavailable; prices below are channel reference prices. Actual billing applies.',
+      )
+    case 'video-unverified':
+      return lc(
+        '视频分组按秒价无法由当前数据确认（分组配置了视频绝对价或分组信息未获取），以下为参考价，实际以计费为准。',
+        'Video per-second group pricing cannot be confirmed from the current data (group video pricing is configured or group details are missing). Reference prices only; actual billing applies.',
+      )
+    case 'media-rate-ambiguous':
+      return lc(
+        '按次计费的图片/视频模型可能使用独立媒体倍率，当前无法确认生效倍率；以下为参考价，实际以计费为准。',
+        'Per-request image/video models may use an independent media multiplier and the applied rate cannot be confirmed. Reference prices only; actual billing applies.',
+      )
+    default:
+      return ''
+  }
+})
+
+const showRatesFailed = computed(() => (
+  props.groupsFailed && activePlazaGroup.value?.user_rate_multiplier == null
+))
+
+const pricingModeLabel = computed(() => (
+  pricingSource.value ? billingModeText(displayMode.value) : ''
+))
+
+const billingModeIcon = computed(() => {
+  switch (displayMode.value) {
+    case 'image': return 'sparkles'
+    case 'video': return 'play'
+    case 'per_request': return 'calculator'
+    default: return 'cpu'
+  }
+})
 
 function selectPricingGroup(id: number): void {
   pricingGroupId.value = id
 }
 
-function buildPricingItems(pricing: UserSupportedModelPricing, source: PricingSource): PricingItem[] {
-  const items: PricingItem[] = []
-  const push = (key: string, label: string, value: number | null | undefined, kind: PricingItem['kind']) => {
-    if (value == null || !Number.isFinite(value)) return
-    items.push({ key, label, value, kind })
+function fieldLabel(field: PriceLine['field']): string {
+  switch (field) {
+    case 'input': return t('availableChannels.pricing.inputPrice')
+    case 'output': return t('availableChannels.pricing.outputPrice')
+    case 'cacheWrite5m': return t('availableChannels.pricing.cacheWrite5mPrice')
+    case 'cacheWrite1h': return t('availableChannels.pricing.cacheWrite1hPrice')
+    case 'cacheWrite12h': return t('availableChannels.pricing.cacheWrite12hPrice')
+    case 'cacheRead': return t('availableChannels.pricing.cacheReadPrice')
+    case 'imageInput': return t('availableChannels.pricing.imageInputPrice')
+    case 'imageOutput': return t('availableChannels.pricing.imageOutputPrice')
+    case 'request': return t('availableChannels.pricing.perRequestPrice')
+    case 'image': return lc('按张价格', 'Per image')
+    case 'video': return lc('按秒价格', 'Per second')
+    default: return ''
   }
-  const mode = pricing.billing_mode
-  if (mode === 'image') {
-    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), source.image_output_price ?? source.per_request_price, 'request')
-    return items
-  }
-  if (mode === 'video') {
-    push('video', t('availableChannels.pricing.videoPrice'), source.per_request_price, 'request')
-    return items
-  }
-  if (mode === 'per_request') {
-    push('request', t('availableChannels.pricing.perRequestPrice'), source.per_request_price, 'request')
-    return items
-  }
-  push('input', t('availableChannels.pricing.inputPrice'), source.input_price, 'token')
-  push('output', t('availableChannels.pricing.outputPrice'), source.output_price, 'token')
-  push('cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), source.cache_write_price, 'token')
-  push('cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), source.cache_write_1h_price, 'token')
-  push('cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), source.cache_write_12h_price, 'token')
-  push('cacheRead', t('availableChannels.pricing.cacheReadPrice'), source.cache_read_price, 'token')
-  if (source.image_input_price != null && source.image_input_price > 0) {
-    push('imageInput', t('availableChannels.pricing.imageInputPrice'), source.image_input_price, 'token')
-  }
-  if (source.image_output_price != null && source.image_output_price > 0) {
-    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), source.image_output_price, 'token')
-  }
-  return items
 }
 
-const pricingItems = computed<PricingItem[]>(() => {
-  const pricing = props.model.pricing
-  if (!pricing) return []
-  if (pricing.billing_mode !== 'token') return buildPricingItems(pricing, pricing)
-  // 与模型详情页一致：Token 价格展示基础档
-  const baseTier = [...(pricing.intervals ?? [])].sort((a, b) => a.min_tokens - b.min_tokens)[0]
-  const source = baseTier ? { ...pricing, ...resolveIntervalPrices(baseTier, pricing) } : pricing
-  return buildPricingItems(pricing, source)
+function lineLabel(line: PriceLine): string {
+  const label = fieldLabel(line.field)
+  return line.tierLabel ? `${line.tierLabel} · ${label}` : label
+}
+
+function lineUnit(line: Pick<PriceLine, 'kind' | 'field'>): string {
+  switch (priceUnitType(line)) {
+    case 'perMillion': return '/1M'
+    case 'perImage': return lc('/张', '/image')
+    case 'perSecond': return lc('/秒', '/s')
+    default: return lc('/次', '/request')
+  }
+}
+
+function formatPricingLine(line: Pick<PriceLine, 'base' | 'kind'>, rate: number): string {
+  return line.kind === 'token'
+    ? formatScaled(line.base * rate, 1_000_000, 2)
+    : formatScaled(line.base * rate, 1, 2)
+}
+
+const timePricing = computed(() => {
+  if (!canComputeCurrent.value || displayMode.value !== 'token') return null
+  const time = activePlazaModel.value?.time_pricing
+  return time && time.periods?.length ? time : null
 })
 
-function formatPricingLine(item: Pick<PricingItem, 'value' | 'kind'>, rate: number): string {
-  return item.kind === 'token'
-    ? formatScaled(item.value * rate, 1_000_000, 2)
-    : formatScaled(item.value * rate, 1, 2)
-}
+const timePriceGroups = computed(() => {
+  const time = timePricing.value
+  if (!time) return []
+  const tokenLines = pricingLines.value.filter(line => line.kind === 'token')
+  if (!tokenLines.length) return []
+  return time.periods.map((period, index) => {
+    const rate = activeRate.value * period.multiplier
+    return {
+      key: `${index}-${period.start_time}-${period.end_time}`,
+      window: formatTimePeriodWindow(period.start_time, period.end_time),
+      rateText: formatRate(displayPeriodRate(activeRate.value, period.multiplier)),
+      lines: tokenLines.map(line => ({
+        key: `${index}-${line.key}`,
+        label: lineLabel(line),
+        value: formatPricingLine(line, rate),
+        unit: lineUnit(line),
+      })),
+    }
+  })
+})
+
+const peakNote = computed(() => {
+  const group = activeGroup.value
+  if (!group || !groupHasPeakRate(group)) return ''
+  const baseZh = canComputeCurrent.value ? '当前价' : '基准价'
+  const baseEn = canComputeCurrent.value ? 'the standard price' : 'the base price'
+  return lc(
+    `高峰时段（${peakRateTitle(group)}）：Token/文本计费在${baseZh}基础上另乘 ×${formatRate(group.peak_rate_multiplier)}；本面板按标准时段展示。`,
+    `Peak window (${peakRateTitle(group)}): token/text billing multiplies ${baseEn} by ×${formatRate(group.peak_rate_multiplier)}. Prices here are standard-hour prices.`,
+  )
+})
+
+const reasoningNote = computed(() => {
+  const multipliers = pricingSource.value?.reasoning_effort_multipliers
+  if (!multipliers) return ''
+  const entries = Object.entries(multipliers)
+    .filter(([, value]) => typeof value === 'number' && Number.isFinite(value) && value > 0)
+    .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
+  if (!entries.length) return ''
+  const detail = entries.map(([effort, value]) => `${effort} ×${formatRate(value)}`).join(' · ')
+  return lc(
+    `推理强度倍率：${detail}（按实际请求的推理等级另乘）。`,
+    `Reasoning effort multipliers: ${detail} (applied by the requested effort).`,
+  )
+})
+
+const scopeNote = computed(() => {
+  if (!canComputeCurrent.value) return ''
+  return lc(
+    '基准价为该分组生效定价；当前价为标准时段、标准服务档位、默认推理强度下的单价。分时见上方时段；高峰、推理强度及 Fast/Flex/Ultrafast 等按实际请求规则另计。',
+    'Base price is the effective group price; your price is the standard-hour, standard-tier, default-effort unit price. Time-based prices are listed above; peak, reasoning effort, Fast/Flex/Ultrafast follow the actual request.',
+  )
+})
 
 function billingModeText(mode: string | null | undefined): string {
   switch (mode) {
@@ -496,7 +646,7 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <template v-if="model.pricing && pricingItems.length">
+          <template v-if="pricingSource && pricingLines.length">
             <section class="ch__pricing-panel" :aria-label="lc('价格明细', 'Price breakdown')">
               <div class="ch__pricing-panel-head">
                 <span class="ch__pricing-panel-title">
@@ -510,18 +660,18 @@ onBeforeUnmount(() => {
                   <thead>
                     <tr>
                       <th scope="col">{{ lc('类型', 'Type') }}</th>
-                      <th scope="col">{{ t('availableChannels.pricing.originalPrice') }}</th>
-                      <th scope="col">{{ t('availableChannels.pricing.currentPrice') }}</th>
+                      <th scope="col">{{ canComputeCurrent ? lc('基准价', 'Base price') : lc('参考价', 'Reference price') }}</th>
+                      <th v-if="canComputeCurrent" scope="col">{{ lc('当前价', 'Your price') }}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="item in pricingItems" :key="item.key">
-                      <th scope="row" class="ch__pricing-price-k">{{ item.label }}</th>
-                      <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': activeRate !== 1 }">
-                        {{ formatPricingLine(item, 1) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
+                    <tr v-for="line in pricingLines" :key="line.key">
+                      <th scope="row" class="ch__pricing-price-k">{{ lineLabel(line) }}</th>
+                      <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': canComputeCurrent && activeRate !== 1 }">
+                        {{ formatPricingLine(line, 1) }}<span class="ch__pricing-price-unit">{{ lineUnit(line) }}</span>
                       </td>
-                      <td class="ch__pricing-price-current st-num">
-                        {{ formatPricingLine(item, activeRate) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
+                      <td v-if="canComputeCurrent" class="ch__pricing-price-current st-num">
+                        {{ formatPricingLine(line, activeRate) }}<span class="ch__pricing-price-unit">{{ lineUnit(line) }}</span>
                       </td>
                     </tr>
                   </tbody>
@@ -529,16 +679,37 @@ onBeforeUnmount(() => {
               </div>
             </section>
 
-            <p v-if="groupsFailed" class="ch__pricing-warn">
-              {{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}
+            <section v-if="timePriceGroups.length" class="ch__pricing-panel ch__pricing-time">
+              <div class="ch__pricing-panel-head">
+                <span class="ch__pricing-panel-title">
+                  <Icon name="clock" size="xs" class="ch__pricing-panel-icon" aria-hidden="true" />
+                  {{ lc('分时价格', 'Time-based prices') }}
+                </span>
+                <span class="ch__pricing-time-meta">
+                  {{ timePricing?.weekdays_only ? lc('仅工作日', 'Weekdays only') : '' }} {{ timePricing?.timezone }}
+                </span>
+              </div>
+              <div class="ch__pricing-panel-body">
+                <div v-for="group in timePriceGroups" :key="group.key" class="ch__time-group">
+                  <div class="ch__time-head">
+                    <span>{{ group.window }}</span>
+                    <b>×{{ group.rateText }}</b>
+                  </div>
+                  <div v-for="line in group.lines" :key="line.key" class="ch__time-line">
+                    <span>{{ line.label }}</span>
+                    <span class="st-num">{{ line.value }}<span class="ch__pricing-price-unit">{{ line.unit }}</span></span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <p v-if="referenceWarning" class="ch__pricing-warn">{{ referenceWarning }}</p>
+            <p v-if="showRatesFailed" class="ch__pricing-warn">
+              {{ lc('未能读取你的专属倍率，当前按分组默认倍率计算', 'Could not load your rates; the group default is used') }}
             </p>
-            <p class="ch__pricing-note">
-              {{ pricingGroups.length > 1
-                ? lc('当前价 = 原价 × 所选分组倍率；Token 价格展示基础档。', 'Your price = list price × selected group multiplier; token prices use the base tier.')
-                : pricingGroups.length === 1
-                  ? lc('当前价 = 原价 × 分组倍率；Token 价格展示基础档。', 'Your price = list price × group multiplier; token prices use the base tier.')
-                  : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
-            </p>
+            <p v-if="peakNote" class="ch__pricing-peak">{{ peakNote }}</p>
+            <p v-if="reasoningNote" class="ch__pricing-note">{{ reasoningNote }}</p>
+            <p v-if="scopeNote" class="ch__pricing-note">{{ scopeNote }}</p>
             <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
               {{ pricingPinned
                 ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
@@ -880,6 +1051,15 @@ onBeforeUnmount(() => {
   color: var(--st-ink-2);
   font-size: 0.76rem;
 }
+
+.ch__pricing-time-meta { color: var(--st-ink-3); font-size: 0.62rem; font-weight: 500; white-space: nowrap; }
+.ch__time-group + .ch__time-group { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--st-line); }
+.ch__time-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--st-ink-2); font-size: 0.7rem; font-weight: 600; }
+.ch__time-head b { color: var(--st-brand-text); font-variant-numeric: tabular-nums; }
+.ch__time-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 4px; color: var(--st-ink-2); font-size: 0.68rem; line-height: 1.45; }
+.ch__time-line > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ch__time-line > span:last-child { flex: none; color: var(--st-ink); font-weight: 600; white-space: nowrap; }
+.ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
 
 @media (max-width: 480px) {
   .ch__pricing-head { gap: 12px; padding: 12px 12px 10px; }
