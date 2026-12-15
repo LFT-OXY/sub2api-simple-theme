@@ -334,29 +334,9 @@
                   :title="groupOptionTitle(group)"
                   @click="selectPricingGroup(group.id)"
                 >
-                  <span class="ch__pricing-group-main">
-                    <span class="ch__pricing-group-name">{{ group.name }}</span>
-                    <span
-                      v-if="group.is_exclusive || group.subscription_type === 'subscription' || groupHasPeakRate(group)"
-                      class="ch__pricing-group-tags"
-                    >
-                      <span v-if="group.is_exclusive" class="ch__pricing-mini-tag ch__pricing-mini-tag--accent">
-                        {{ lc('专属', 'Exclusive') }}
-                      </span>
-                      <span v-if="group.subscription_type === 'subscription'" class="ch__pricing-mini-tag">
-                        {{ lc('订阅', 'Subscription') }}
-                      </span>
-                      <span v-if="groupHasPeakRate(group)" class="ch__pricing-mini-tag ch__pricing-mini-tag--warn">
-                        {{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}
-                      </span>
-                    </span>
-                  </span>
-                  <span class="ch__pricing-group-rate st-num">×{{ formatRate(group.rate) }}</span>
+                  <span class="ch__pricing-group-name">{{ group.name }}</span>
                 </button>
               </div>
-              <p v-if="activeGroup && groupHasPeakRate(activeGroup)" class="ch__pricing-peak">
-                {{ lc('峰值时段', 'Peak window') }}：{{ peakRateTitle(activeGroup) }}
-              </p>
             </section>
 
             <template v-if="pricingModel.model.pricing && pricingItems.length">
@@ -1409,7 +1389,7 @@ onBeforeUnmount(() => {
 .ch__pricing-copy-btn:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
 .ch__pricing-copy-btn.is-done { color: var(--st-brand-text); }
 .ch__pricing-body { display: flex; flex-direction: column; gap: 10px; padding: 11px 14px 12px; }
-.ch__pricing-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ch__pricing-section { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .ch__pricing-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ch__pricing-section-title {
   color: var(--st-ink-2);
@@ -1422,8 +1402,8 @@ onBeforeUnmount(() => {
 .ch__pricing-groups {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  max-height: 96px;
+  gap: 6px;
+  max-height: 90px;
   overflow-y: auto;
   padding: 1px;
   margin: -1px;
@@ -1431,17 +1411,18 @@ onBeforeUnmount(() => {
 .ch__pricing-group {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   width: auto;
   max-width: 100%;
-  min-height: 30px;
-  padding: 4px 8px;
+  min-height: 26px;
+  padding: 3px 10px;
   border: 1px solid var(--st-line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--st-bg);
   color: var(--st-ink-2);
   font-family: inherit;
-  font-size: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1.5;
   text-align: start;
   cursor: pointer;
   transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
@@ -1452,48 +1433,15 @@ onBeforeUnmount(() => {
 .ch__pricing-group.is-active {
   border-color: color-mix(in srgb, var(--st-brand) 55%, var(--st-line));
   background: var(--st-brand-soft);
-  color: var(--st-ink);
-}
-.ch__pricing-group-main { display: flex; flex: 0 1 auto; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.ch__pricing-group-name {
-  max-width: 170px;
-  overflow: hidden;
-  color: inherit;
-  font-size: 0.75rem;
+  color: var(--st-brand-text);
   font-weight: 600;
+}
+.ch__pricing-group-name {
+  max-width: 100%;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ch__pricing-group-tags { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.ch__pricing-mini-tag {
-  padding: 0 4px;
-  border: 1px solid var(--st-line);
-  border-radius: 4px;
-  color: var(--st-ink-2);
-  font-size: 0.58rem;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.ch__pricing-mini-tag--accent {
-  border-color: color-mix(in srgb, var(--st-brand) 45%, var(--st-line));
-  background: var(--st-brand-soft);
-  color: var(--st-brand-text);
-}
-.ch__pricing-mini-tag--warn {
-  border-color: color-mix(in srgb, var(--st-warn) 45%, var(--st-line));
-  background: var(--st-warn-soft);
-  color: var(--st-warn);
-}
-.ch__pricing-group-rate {
-  flex: none;
-  color: var(--st-ink-2);
-  font-size: 0.74rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.ch__pricing-group.is-active .ch__pricing-group-rate { color: var(--st-brand-text); }
-.ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
 /* 价格面板：与模型详情弹窗的分组卡片一致 */
 .ch__pricing-panel {
   overflow: hidden;
