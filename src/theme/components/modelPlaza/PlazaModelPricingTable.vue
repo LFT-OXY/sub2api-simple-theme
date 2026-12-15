@@ -62,7 +62,7 @@
             </span>
             <span class="pz-tier__cache">
               <template v-if="intervalHasCache(iv)">
-                <span class="pz-faint">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
+                <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>
                 {{ paidPerMillion(iv.cache_write_price, null) }}
                 <template v-if="iv.cache_write_1h_price != null"
                   ><span class="pz-faint"> (1h </span>{{ paidPerMillion(iv.cache_write_1h_price, null)
@@ -71,7 +71,7 @@
                   ><span class="pz-faint"> (12h </span>{{ paidPerMillion(iv.cache_write_12h_price, null)
                   }}<span class="pz-faint">)</span></template
                 >
-                <span class="pz-faint"> {{ t('modelPlaza.table.cacheReadShort') }}</span>
+                <span class="pz-faint"> {{ c('plaza.price.cacheRead') }}</span>
                 {{ paidPerMillion(iv.cache_read_price, null) }}
               </template>
               <span v-else class="pz-faint">-</span>
@@ -92,7 +92,7 @@
           </div>
           <p class="pz-model__unit">{{ c('plaza.unit') }}</p>
           <p v-if="hasCachePricing(m)" class="pz-model__cache">
-            <span class="pz-faint">{{ t('modelPlaza.table.cacheWrite') }}</span>
+            <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>
             {{ paidPerMillion(m.pricing?.cache_write_price, null)
             }}<template v-if="m.pricing?.cache_write_1h_price != null"
               ><span class="pz-faint"> (1h </span>{{ paidPerMillion(m.pricing.cache_write_1h_price, null)
@@ -102,7 +102,7 @@
               }}<span class="pz-faint">)</span></template
             >
             <span class="pz-model__cache-sep" aria-hidden="true">·</span>
-            <span class="pz-faint">{{ t('modelPlaza.table.cacheRead') }}</span>
+            <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>
             {{ paidPerMillion(m.pricing?.cache_read_price, null) }}
           </p>
         </template>
@@ -154,7 +154,7 @@
             </template>
             <template v-else>{{ official(m.official_pricing?.input_price) }} / {{ official(m.official_pricing?.output_price) }}</template>
             <template v-if="officialHasCache(m)">
-              <span class="pz-faint"> · {{ t('modelPlaza.table.cacheWriteShort') }}</span>
+              <span class="pz-faint"> · {{ c('plaza.price.cacheWrite') }}</span>
               {{ official(m.official_pricing?.cache_write_price)
               }}<template v-if="m.official_pricing?.cache_write_1h_price != null"
                 ><span class="pz-faint"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price)
@@ -163,7 +163,7 @@
                 ><span class="pz-faint"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price)
                 }}<span class="pz-faint">)</span></template
               >
-              <span class="pz-faint"> {{ t('modelPlaza.table.cacheReadShort') }}</span>
+              <span class="pz-faint"> {{ c('plaza.price.cacheRead') }}</span>
               {{ official(m.official_pricing?.cache_read_price) }}
             </template>
           </span>
@@ -404,12 +404,12 @@ function timePricingLines(m: PlazaModel, period: PlazaTimePricingPeriod): string
   }): string => {
     const parts: string[] = []
     if (iv.cache_write_price != null) {
-      parts.push(`${t('modelPlaza.table.cacheWriteShort')} ${paidPerMillion(iv.cache_write_price, period)}`)
+      parts.push(`${c('plaza.price.cacheWrite')} ${paidPerMillion(iv.cache_write_price, period)}`)
     }
     if (iv.cache_write_1h_price != null) parts.push(`(1h ${paidPerMillion(iv.cache_write_1h_price, period)})`)
     if (iv.cache_write_12h_price != null) parts.push(`(12h ${paidPerMillion(iv.cache_write_12h_price, period)})`)
     if (iv.cache_read_price != null) {
-      parts.push(`${t('modelPlaza.table.cacheReadShort')} ${paidPerMillion(iv.cache_read_price, period)}`)
+      parts.push(`${c('plaza.price.cacheRead')} ${paidPerMillion(iv.cache_read_price, period)}`)
     }
     return parts.length ? ` · ${parts.join(' ')}` : ''
   }

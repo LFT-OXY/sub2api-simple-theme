@@ -1185,7 +1185,7 @@ export default {
         },
         cacheTTLOverride: {
           label: 'Cache TTL Override',
-          hint: 'Force all cache creation tokens to be billed as the selected TTL tier (5m or 1h)',
+          hint: 'Force all cache write tokens to be billed as the selected TTL tier (5m or 1h)',
           target: 'Target TTL',
           targetHint: 'Select the TTL tier for billing'
         },

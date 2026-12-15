@@ -1057,7 +1057,7 @@ const exportToCSV = async () => {
       'Input Tokens',
       'Output Tokens',
       'Cache Read Tokens',
-      'Cache Creation Tokens',
+      'Cache Write Tokens',
       'Rate Multiplier',
       'Billed Cost',
       'Original Cost',

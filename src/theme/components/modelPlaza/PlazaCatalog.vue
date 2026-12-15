@@ -590,14 +590,14 @@ function officialSummary(offers: Offer[]): string {
   }
   push(t('modelPlaza.table.input'), official.input_price)
   push(t('modelPlaza.table.output'), official.output_price)
-  push(t('modelPlaza.table.cacheWriteShort'), official.cache_write_price)
+  push(c('plaza.price.cacheWrite'), official.cache_write_price)
   if (official.cache_write_1h_price != null) {
-    push(t('modelPlaza.table.cacheWriteShort') + ' 1h', official.cache_write_1h_price)
+    push(c('plaza.price.cacheWrite') + ' 1h', official.cache_write_1h_price)
   }
   if (official.cache_write_12h_price != null) {
-    push(t('modelPlaza.table.cacheWriteShort') + ' 12h', official.cache_write_12h_price)
+    push(c('plaza.price.cacheWrite') + ' 12h', official.cache_write_12h_price)
   }
-  push(t('modelPlaza.table.cacheReadShort'), official.cache_read_price)
+  push(c('plaza.price.cacheRead'), official.cache_read_price)
   return parts.length ? `${parts.join(' · ')}${copy.value.unitToken}` : ''
 }
 
