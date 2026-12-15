@@ -131,6 +131,9 @@ const zh: Dict = {
   'status.statChannels': '渠道',
   'status.statOk': '正常',
   'status.statLatency': '平均延迟',
+  'status.detailOverall': '整体状态',
+  'status.detailLatestLatency': '最新延迟',
+  'status.detailAvgLatency': '7 天平均延迟',
 
   // ── 可用渠道 ─────────────────────────────────────
   'ch.eyebrow': '可用渠道',
@@ -303,6 +306,9 @@ const en: Dict = {
   'status.statChannels': 'Channels',
   'status.statOk': 'Operational',
   'status.statLatency': 'Avg latency',
+  'status.detailOverall': 'Overall status',
+  'status.detailLatestLatency': 'Latest latency',
+  'status.detailAvgLatency': '7d avg latency',
 
   'ch.eyebrow': 'Available channels',
   'ch.title': 'Routes you can take',
