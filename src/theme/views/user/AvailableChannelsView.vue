@@ -342,48 +342,53 @@
             </section>
 
             <template v-if="pricingModel.model.pricing && pricingItems.length">
-              <section class="ch__pricing-section" :aria-label="lc('价格明细', 'Price breakdown')">
-                <div v-if="pricingGroups.length > 1" class="ch__pricing-section-head">
-                  <span class="ch__pricing-section-title">{{ lc('价格明细', 'Price breakdown') }}</span>
+              <section class="ch__pricing-panel" :aria-label="lc('价格明细', 'Price breakdown')">
+                <div class="ch__pricing-panel-head">
+                  <span class="ch__pricing-panel-title">
+                    <Icon name="grid" size="xs" class="ch__pricing-panel-icon" aria-hidden="true" />
+                    {{ lc('价格明细', 'Price breakdown') }}
+                  </span>
+                  <span class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(activeRate) }}</span>
                 </div>
-
-                <table class="ch__pricing-prices">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ lc('类型', 'Type') }}</th>
-                      <th scope="col">{{ t('availableChannels.pricing.originalPrice') }}</th>
-                      <th scope="col">{{ t('availableChannels.pricing.currentPrice') }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="item in pricingItems" :key="item.key">
-                      <th scope="row" class="ch__pricing-price-k">{{ item.label }}</th>
-                      <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': activeRate !== 1 }">
-                        {{ formatPricingLine(item, 1) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
-                      </td>
-                      <td class="ch__pricing-price-current st-num">
-                        {{ formatPricingLine(item, activeRate) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                <p v-if="groupRatesFailed" class="ch__pricing-warn">
-                  {{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}
-                </p>
-                <p class="ch__pricing-note">
-                  {{ pricingGroups.length > 1
-                    ? lc('当前价 = 原价 × 所选分组倍率；Token 价格展示基础档。', 'Your price = list price × selected group multiplier; token prices use the base tier.')
-                    : pricingGroups.length === 1
-                      ? lc('当前价 = 原价 × 分组倍率；Token 价格展示基础档。', 'Your price = list price × group multiplier; token prices use the base tier.')
-                      : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
-                </p>
-                <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
-                  {{ pricingPinned
-                    ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
-                    : lc('点击「复制 ID」复制模型名；点击模型固定', 'Use Copy ID to copy the model name; click the model to pin') }}
-                </p>
+                <div class="ch__pricing-panel-body">
+                  <table class="ch__pricing-prices">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ lc('类型', 'Type') }}</th>
+                        <th scope="col">{{ t('availableChannels.pricing.originalPrice') }}</th>
+                        <th scope="col">{{ t('availableChannels.pricing.currentPrice') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="item in pricingItems" :key="item.key">
+                        <th scope="row" class="ch__pricing-price-k">{{ item.label }}</th>
+                        <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': activeRate !== 1 }">
+                          {{ formatPricingLine(item, 1) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
+                        </td>
+                        <td class="ch__pricing-price-current st-num">
+                          {{ formatPricingLine(item, activeRate) }}<span v-if="pricingUnitSuffix" class="ch__pricing-price-unit">{{ pricingUnitSuffix }}</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </section>
+
+              <p v-if="groupRatesFailed" class="ch__pricing-warn">
+                {{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}
+              </p>
+              <p class="ch__pricing-note">
+                {{ pricingGroups.length > 1
+                  ? lc('当前价 = 原价 × 所选分组倍率；Token 价格展示基础档。', 'Your price = list price × selected group multiplier; token prices use the base tier.')
+                  : pricingGroups.length === 1
+                    ? lc('当前价 = 原价 × 分组倍率；Token 价格展示基础档。', 'Your price = list price × group multiplier; token prices use the base tier.')
+                    : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
+              </p>
+              <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
+                {{ pricingPinned
+                  ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
+                  : lc('点击「复制 ID」复制模型名；点击模型固定', 'Use Copy ID to copy the model name; click the model to pin') }}
+              </p>
             </template>
             <div v-else class="ch__pricing-empty">
               <Icon name="exclamationCircle" size="sm" aria-hidden="true" />
@@ -623,6 +628,12 @@ const billingModeIcon = computed(() => {
 const pricingUnitSuffix = computed(() => (
   pricingModel.value?.model.pricing?.billing_mode === 'token' ? '/1M' : ''
 ))
+
+const rateToneClass = computed(() => {
+  if (activeRate.value > 1) return 'is-up'
+  if (activeRate.value < 1) return 'is-down'
+  return ''
+})
 
 const pricingGroups = computed<PricingGroupOption[]>(() => {
   const section = pricingModel.value?.section
@@ -1444,6 +1455,61 @@ onBeforeUnmount(() => {
 .ch__pricing-group.is-active .ch__pricing-group-rate { color: var(--st-brand-text); }
 .ch__pricing-group-check { flex: none; color: var(--st-brand-text); }
 .ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
+/* 价格面板：与模型详情弹窗的分组卡片一致 */
+.ch__pricing-panel {
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+}
+.dark .ch__pricing-panel { background: var(--st-bg-soft); }
+.ch__pricing-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-bg-soft);
+}
+.dark .ch__pricing-panel-head { background: var(--st-bg-sink); }
+.ch__pricing-panel-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--st-ink);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.ch__pricing-panel-icon { flex: none; color: var(--st-brand-text); }
+.ch__pricing-rate {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.ch__pricing-rate.is-down {
+  border-color: color-mix(in srgb, var(--st-ok) 45%, transparent);
+  background: var(--st-ok-soft);
+  color: var(--st-ok);
+}
+.ch__pricing-rate.is-up {
+  border-color: color-mix(in srgb, var(--st-warn) 45%, transparent);
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
+.ch__pricing-panel-body { padding: 8px 14px 13px; }
+
 /* 费用：与模型详情弹窗同一套表格（类型 / 原价 / 当前价） */
 .ch__pricing-prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ch__pricing-prices thead th {
