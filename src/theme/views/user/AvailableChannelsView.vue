@@ -251,7 +251,20 @@
               <ModelIcon :model="pricingModel.model.name" size="17px" />
             </span>
             <div class="ch__pricing-title">
-              <span class="ch__pricing-name" :title="pricingModel.model.name">{{ pricingModel.model.name }}</span>
+              <div class="ch__pricing-name-row">
+                <span class="ch__pricing-name" :title="pricingModel.model.name">{{ pricingModel.model.name }}</span>
+                <button
+                  type="button"
+                  class="ch__pricing-copy-btn"
+                  :class="{ 'is-done': pricingCopied }"
+                  :title="pricingCopied ? lc('已复制', 'Copied') : lc('复制模型 ID', 'Copy model ID')"
+                  :aria-label="pricingCopied ? lc('已复制', 'Copied') : lc('复制模型 ID ' + pricingModel.model.name, 'Copy model ID ' + pricingModel.model.name)"
+                  @click.stop="copyPricingName"
+                >
+                  <Icon :name="pricingCopied ? 'check' : 'copy'" size="xs" aria-hidden="true" />
+                  <span>{{ pricingCopied ? lc('已复制', 'Copied') : lc('复制 ID', 'Copy ID') }}</span>
+                </button>
+              </div>
               <div class="ch__pricing-tags">
               <span
                 class="ch__pricing-tag ch__pricing-tag--platform"
@@ -271,16 +284,6 @@
               </span>
             </div>
             </div>
-            <button
-              type="button"
-              class="ch__pricing-copy-btn st-icon-btn"
-              :class="{ 'is-done': pricingCopied }"
-              :title="pricingCopied ? lc('已复制', 'Copied') : lc('复制模型名', 'Copy model name')"
-              :aria-label="pricingCopied ? lc('已复制', 'Copied') : lc('复制模型名 ' + pricingModel.model.name, 'Copy model name ' + pricingModel.model.name)"
-              @click.stop="copyPricingName"
-            >
-              <Icon :name="pricingCopied ? 'check' : 'copy'" size="sm" aria-hidden="true" />
-            </button>
           </div>
           <div class="ch__pricing-body">
             <section
@@ -411,7 +414,7 @@
                 <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
                   {{ pricingPinned
                     ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
-                    : lc('点击右上角复制模型名；点击模型固定', 'Click the copy icon to copy the model name; click the model to pin') }}
+                    : lc('点击「复制 ID」复制模型名；点击模型固定', 'Use Copy ID to copy the model name; click the model to pin') }}
                 </p>
               </section>
             </template>
@@ -1431,8 +1434,9 @@ onBeforeUnmount(() => {
   color: var(--st-ink-2);
 }
 .ch__pricing-tag-glyph { font-size: 0.6rem; font-weight: 700; }
+.ch__pricing-name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ch__pricing-name {
-  display: block;
+  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -1445,7 +1449,27 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ch__pricing-copy-btn { flex: none; margin: -2px -4px 0 0; }
+.ch__pricing-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--st-r-xs);
+  background: none;
+  color: var(--st-ink-3);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease);
+}
+.ch__pricing-copy-btn:hover { background: var(--st-bg-soft); color: var(--st-ink); }
+.ch__pricing-copy-btn:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
 .ch__pricing-copy-btn.is-done { color: var(--st-brand-text); }
 .ch__pricing-body { display: flex; flex-direction: column; gap: 10px; padding: 11px 14px 12px; }
 .ch__pricing-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
