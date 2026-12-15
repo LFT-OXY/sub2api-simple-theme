@@ -188,16 +188,49 @@ function recentLogs(days: number) {
   return state.usageLogs.filter((log) => log.created_at.slice(0, 10) >= from)
 }
 
+interface DemoCatalogModel {
+  name: string
+  platform: string
+  /** 输入 / 输出价：美元 / 百万 token */
+  input: number
+  output: number
+  /** 可选：1h / 12h 缓存写入价（美元 / 百万 token） */
+  cacheWrite1h?: number
+  cacheWrite12h?: number
+}
+
+const DEMO_CATALOG_MODELS: DemoCatalogModel[] = [
+  { name: 'gpt-4o', platform: 'openai', input: 2.5, output: 10, cacheWrite12h: 5 },
+  { name: 'gpt-4.1', platform: 'openai', input: 2, output: 8, cacheWrite12h: 4 },
+  { name: 'claude-sonnet-4-5', platform: 'anthropic', input: 3, output: 15, cacheWrite1h: 6 },
+  { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4, cacheWrite1h: 1.6 },
+  { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
+  { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4, cacheWrite12h: 2.2 },
+]
+
+const perMillionToPerToken = (pricePerMillion: number) => pricePerMillion / 1_000_000
+
+/** 按 Token 计费的演示定价：缓存写入 1.25x、缓存读取 0.1x，支持按模型补充 1h / 12h 缓存写入价 */
+function demoTokenPricing(model: DemoCatalogModel) {
+  const input = perMillionToPerToken(model.input)
+  return {
+    billing_mode: BILLING_MODE_TOKEN,
+    input_price: input,
+    output_price: perMillionToPerToken(model.output),
+    cache_write_price: input * 1.25,
+    cache_write_1h_price: model.cacheWrite1h == null ? null : perMillionToPerToken(model.cacheWrite1h),
+    cache_write_12h_price: model.cacheWrite12h == null ? null : perMillionToPerToken(model.cacheWrite12h),
+    cache_read_price: input * 0.1,
+    image_input_price: null,
+    image_output_price: null,
+    per_request_price: null,
+    intervals: [],
+  }
+}
+
 /** 演示模型广场数据 */
 function modelPlaza() {
-  const models = [
-    { name: 'gpt-4o', platform: 'openai', input: 2.5, output: 10 },
-    { name: 'gpt-4.1', platform: 'openai', input: 2, output: 8 },
-    { name: 'claude-sonnet-4-5', platform: 'anthropic', input: 3, output: 15 },
-    { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4 },
-    { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
-    { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4 },
-  ]
+  const models = DEMO_CATALOG_MODELS
   return {
     description: '演示数据：价格为「每百万 token 的美元价」，仅用于展示排版。',
     groups: DEMO_GROUPS.filter((g) => g.subscription_type === 'standard').map((group) => ({
@@ -251,11 +284,24 @@ function availableChannels() {
     groups: DEMO_GROUPS.map((g) => ({
       id: g.id,
       name: g.name,
+      platform: g.platform,
       description: g.description ?? '',
       rate_multiplier: g.rate_multiplier,
       subscription_type: g.subscription_type,
+      peak_rate_enabled: g.peak_rate_enabled,
+      peak_start: g.peak_start,
+      peak_end: g.peak_end,
+      peak_rate_multiplier: g.peak_rate_multiplier,
+      is_exclusive: g.is_exclusive,
     })),
-    supported_models: models.map((m) => ({ name: m, platform: name, pricing: null })),
+    supported_models: models.map((modelName) => {
+      const model = DEMO_CATALOG_MODELS.find((item) => item.name === modelName)
+      return {
+        name: modelName,
+        platform: model?.platform ?? name,
+        pricing: model ? demoTokenPricing(model) : null,
+      }
+    }),
   })
   return [
     {
