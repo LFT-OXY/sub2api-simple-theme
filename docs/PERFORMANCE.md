@@ -9,12 +9,13 @@
 
 | chunk | 原始 | gzip | 说明 |
 | --- | ---: | ---: | --- |
-| `AccountsView-*.js` | 855 KB | 178 KB | 上游管理端账户页；**路由懒加载** |
-| `index-*.js`（用户端入口） | 749 KB | 252 KB | kernel + App + 外壳 + 路由表 |
-| `vendor-xlsx-*.js` | 488 KB | 159 KB | 报表导出库；只在导出时加载 |
+| `AccountsView-*.js` | 863 KB | 180 KB | 上游管理端账户页；**路由懒加载** |
+| `vendor-echarts-*.js` | 528 KB | 184 KB | 图表库；进入含图表的页面再加载 |
+| `vendor-xlsx-*.js` | 488 KB | 160 KB | 报表导出库；只在导出时加载 |
 | `SettingsView-*.js` | 443 KB | 89 KB | 上游管理端设置页；懒加载 |
-| `index-*.js`（管理端入口） | 437 KB | 149 KB | 管理端相关 |
-| `vendor-calendar` / `vendor-chart` / `vendor-vue` | 176 / 176 / 160 KB | 51 / 60 / 54 KB | 已按依赖拆分 |
+| `index-*.js`（用户端入口） | 376 KB | 132 KB | kernel + App + 外壳 + 路由表 |
+| `vendor-calendar` / `vendor-chart` / `vendor-vue` | 199 / 176 / 161 KB | 57 / 61 / 54 KB | 已按依赖拆分 |
+| 管理端语言包（zh / en） | 311 / 325 KB | 108 / 101 KB | 进入管理端路由后按需加载，不进用户端首屏 |
 
 `vite.config.ts` 已配置 `manualChunks`：`vendor-vue`、`vendor-ui`（@vueuse）、`vendor-chart`、
 `vendor-xlsx`、`vendor-i18n`、`vendor-stripe`、`vendor-calendar`（reka-ui + @internationalized/date）、
@@ -22,10 +23,11 @@
 
 ### 结论
 
-- **用户端首屏**：入口 chunk 约 252 KB（gzip）+ vendor-vue 54 KB + 首屏视图与样式，
-  无阻塞式大依赖；i18n 语言包独立成块，未整包进入口。
-- **管理端大 chunk**：体积来自上游页面自身的静态导入。`src/upstream/**` 是生成目录、
-  管理端冻结，**不能在本仓库手工拆分**；要优化得在上游把大表格 / 弹窗改成异步组件。
+- **用户端首屏**：入口 chunk 约 132 KB（gzip），按语言预载基础语言包约 40–42 KB，
+  加上运行时依赖（vendor-vue 54 KB、vendor-calendar 57 KB 等），无阻塞式大依赖；
+  管理端全量语言包与页面模块都按路由懒加载。
+- **管理端大 chunk**：体积来自上游页面自身的静态导入与完整管理端文案。`src/upstream/**` 是生成目录、
+  管理端页面结构保持上游原样，**不能在本仓库手工拆分**；要优化得在上游把大表格 / 弹窗改成异步组件。
 - **长列表**：密钥页是无限滚动，使用记录 / 渠道监控是分页表格；当前没有需要虚拟滚动的证据。
 
 ## 二、首屏与滚动性能约定

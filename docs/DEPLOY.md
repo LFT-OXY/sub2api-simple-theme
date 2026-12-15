@@ -97,13 +97,13 @@ curl https://your-domain/version.json
 {
   "name": "sub2api-web-simple-theme",
   "versionScheme": "upstream-date",
-  "frontendVersion": "0.2.28-2026.12.08",
+  "frontendVersion": "0.2.29-2026.12.16",
   "release": true,
   "commit": "66878c8",
   "branch": "main",
-  "buildTime": "2026-12-08T10:00:00.000Z",
-  "upstreamVersion": "0.2.28",
-  "upstreamRef": "aa5d53fe",
+  "buildTime": "2026-12-16T10:00:00.000Z",
+  "upstreamVersion": "0.2.29",
+  "upstreamRef": "b0d97176",
   "license": "LGPL-3.0-or-later"
 }
 ```

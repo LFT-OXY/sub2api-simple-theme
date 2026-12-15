@@ -21,11 +21,12 @@ Tech stack: Vue 3 + TypeScript + Vite 7 + Pinia + Tailwind CSS + Reka UI + Bun 1
 
 ## Features
 
-- **Admin console untouched**: end users see the Simple Theme implemented by this project; the admin console stays
-  pixel-identical to upstream, with nothing trimmed.
+- **Admin console stays upstream**: end users see the Simple Theme implemented by this project; admin page
+  structure and interactions stay consistent with upstream, with nothing trimmed (only shared kernel copy is
+  normalized through registered patches).
 - **Frontend only**: no backend business logic, no proxying, no database — it only consumes `/api/v1`.
 - **Independently deployable**: the build output is static files; any static server plus a reverse proxy is enough.
-- **Traceable upstream**: versions look like `0.2.28-2026.12.08`, so you can tell at a glance which sub2api release it is based on.
+- **Traceable upstream**: versions look like `0.2.29-2026.12.16`, so you can tell at a glance which sub2api release it is based on.
 - **Accounts & keys**: one key calls every model the gateway exposes; keys support card / table views, groups,
   status filters, batch actions and quick import (Magpie / CC Switch); shareable usage-query links per key.
 - **Usage & observability**: dashboard (balance, today / total usage, model distribution, token trend, recent calls,
@@ -169,9 +170,9 @@ include any backend service. It is not affiliated with, or endorsed by, the
 
 ## Version & License
 
-- Versions are "**upstream version + date**": `0.2.28-2026.12.08` means "based on upstream sub2api v0.2.28,
-  released on 2026-12-08"; a second release on the same day becomes `0.2.28-2026.12.08.1`, and dev builds
-  are `0.2.28-2026.12.08+dev`.
+- Versions are "**upstream version + date**": `0.2.29-2026.12.16` means "based on upstream sub2api v0.2.29,
+  released on 2026-12-16"; a second release on the same day becomes `0.2.29-2026.12.16.1`, and dev builds
+  are `0.2.29-2026.12.16+dev`.
 - Merging into `main` triggers an automatic release via
   [.github/workflows/release.yml](.github/workflows/release.yml); commit titles containing `[no-release]`
   are built but not released. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for details.
