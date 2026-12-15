@@ -177,7 +177,7 @@
                               :side-offset="5"
                               :collision-padding="12"
                             >
-                              {{ groupDescription(group) }}
+                              {{ badge.description }}
                               <TooltipArrow class="ch__group-tip-arrow" :width="10" :height="5" />
                             </TooltipContent>
                           </TooltipPortal>
@@ -194,7 +194,7 @@
                             :side-offset="5"
                             :collision-padding="12"
                           >
-                            {{ groupDescription(group) }}
+                            {{ groupRateDescription(group) }}
                             <TooltipArrow class="ch__group-tip-arrow" :width="10" :height="5" />
                           </TooltipContent>
                         </TooltipPortal>
@@ -275,7 +275,7 @@ import userGroupsAPI from '@/api/groups'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
-import { hasPeakRate as groupHasPeakRate } from '@/utils/peak-rate'
+import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { displayPlatform, formatRate } from '@/theme/utils/availableChannelPlatform'
 import type { GroupPlatform } from '@/types'
@@ -292,36 +292,57 @@ function lc(zh: string, en: string): string {
   return isZh.value ? zh : en
 }
 
-/** 可用渠道分组会附带展示用 description；API 类型尚未登记该可选字段 */
-type AvailableGroup = UserAvailableGroup & { description?: string }
-
-function groupDescription(group: UserAvailableGroup): string {
-  const description = (group as AvailableGroup).description?.trim()
-  return description || lc('暂无分组描述', 'No group description')
-}
-
 interface GroupBadgeItem {
   key: string
   label: string
   className: string
+  description: string
+}
+
+function peakRateTooltip(group: UserAvailableGroup): string {
+  const window = formatPeakRateWindow(group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
+  return t('common.peakRateTooltip', { window })
 }
 
 function groupBadges(group: UserAvailableGroup): GroupBadgeItem[] {
   const badges: GroupBadgeItem[] = []
   if (group.is_exclusive) {
-    badges.push({ key: 'exclusive', label: lc('专属', 'Exclusive'), className: 'ch-group__tag--exclusive' })
+    badges.push({
+      key: 'exclusive',
+      label: lc('专属', 'Exclusive'),
+      className: 'ch-group__tag--exclusive',
+      description: t('availableChannels.exclusiveTooltip'),
+    })
   }
   if (group.subscription_type === 'subscription') {
-    badges.push({ key: 'sub', label: lc('订阅', 'Subscription'), className: 'ch-group__tag--sub' })
+    badges.push({
+      key: 'sub',
+      label: lc('订阅', 'Subscription'),
+      className: 'ch-group__tag--sub',
+      description: lc(
+        '订阅分组：按订阅套餐计费，可能受周期额度限制',
+        'Subscription group: billed by subscription plan, with periodic quota limits',
+      ),
+    })
   }
   if (groupHasPeakRate(group)) {
     badges.push({
       key: 'peak',
       label: lc('峰值', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier),
       className: 'ch-group__tag--peak',
+      description: peakRateTooltip(group),
     })
   }
   return badges
+}
+
+function groupRateDescription(group: UserAvailableGroup): string {
+  const rate = rateOf(group.id, group.rate_multiplier)
+  const custom = rate !== group.rate_multiplier
+  return lc(
+    '分组倍率 ×' + formatRate(rate) + '：当前价 = 原价 × 倍率' + (custom ? '（已应用你的专属倍率）' : ''),
+    'Group multiplier ×' + formatRate(rate) + ': current price = list price × multiplier' + (custom ? ' (your custom rate applied)' : ''),
+  )
 }
 
 const channels = ref<UserAvailableChannel[]>([])
@@ -763,6 +784,7 @@ onMounted(() => {
   font-weight: 600;
   line-height: 1.6;
   white-space: nowrap;
+  cursor: help;
   transition: box-shadow var(--st-t-fast) var(--st-ease);
 }
 .ch-group__tag--exclusive {
@@ -788,6 +810,7 @@ onMounted(() => {
   color: var(--accent);
   font-size: 0.66rem;
   font-weight: 700;
+  cursor: help;
   transition: box-shadow var(--st-t-fast) var(--st-ease);
 }
 .ch-group__tag:hover,
