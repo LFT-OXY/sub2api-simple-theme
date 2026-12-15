@@ -155,25 +155,24 @@
                 <div v-if="card.section.groups.length" class="ch-card__groups">
                   <TooltipProvider :delay-duration="120" :skip-delay-duration="50">
                     <TooltipRoot v-for="group in sortedGroups(card.section.groups)" :key="group.id">
-                      <TooltipTrigger as-child>
-                        <span
-                          class="ch-group"
-                          :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
-                          tabindex="0"
-                        >
-                          <i class="ch-group__dot" aria-hidden="true"></i>
-                          <span class="ch-group__name">{{ group.name }}</span>
-                          <span v-if="group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">{{ lc('专属', 'Exclusive') }}</span>
-                          <span v-if="group.subscription_type === 'subscription'" class="ch-group__tag ch-group__tag--sub">{{ lc('订阅', 'Subscription') }}</span>
-                          <span v-if="groupHasPeakRate(group)" class="ch-group__tag ch-group__tag--peak">{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
-                          <b class="ch-group__rate st-num">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
-                        </span>
-                      </TooltipTrigger>
+                      <span
+                        class="ch-group"
+                        :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }"
+                      >
+                        <i class="ch-group__dot" aria-hidden="true"></i>
+                        <TooltipTrigger as-child>
+                          <span class="ch-group__name" tabindex="0">{{ group.name }}</span>
+                        </TooltipTrigger>
+                        <span v-if="group.is_exclusive" class="ch-group__tag ch-group__tag--exclusive">{{ lc('专属', 'Exclusive') }}</span>
+                        <span v-if="group.subscription_type === 'subscription'" class="ch-group__tag ch-group__tag--sub">{{ lc('订阅', 'Subscription') }}</span>
+                        <span v-if="groupHasPeakRate(group)" class="ch-group__tag ch-group__tag--peak">{{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}</span>
+                        <b class="ch-group__rate st-num">{{ formatRate(rateOf(group.id, group.rate_multiplier)) }}x</b>
+                      </span>
                       <TooltipPortal>
                         <TooltipContent
                           class="ch__group-tip"
                           side="bottom"
-                          :side-offset="8"
+                          :side-offset="5"
                           :collision-padding="12"
                         >
                           {{ groupDescription(group) }}
@@ -708,16 +707,16 @@ onMounted(() => {
     color var(--st-t-fast) var(--st-ease);
 }
 .ch-group:hover,
-.ch-group:focus-visible,
-.ch-group[data-state='delayed-open'],
-.ch-group[data-state='instant-open'] {
+.ch-group:has(.ch-group__name[data-state='delayed-open']),
+.ch-group:has(.ch-group__name[data-state='instant-open']) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--st-line));
   background: color-mix(in srgb, var(--accent) 12%, var(--st-bg-soft));
   color: var(--st-ink);
 }
-.ch-group:focus-visible {
+.ch-group__name:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
+  border-radius: 3px;
 }
 .ch-group__dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .ch-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
