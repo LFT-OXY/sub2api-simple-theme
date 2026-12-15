@@ -485,8 +485,8 @@ const reasoningNote = computed(() => {
 const scopeNote = computed(() => {
   if (!canComputeCurrent.value) return ''
   return lc(
-    '基准价为该分组生效定价；当前价为标准时段、标准服务档位、默认推理强度下的单价。分时见上方时段；高峰、推理强度及 Fast/Flex/Ultrafast 等按实际请求规则另计。',
-    'Base price is the effective group price; your price is the standard-hour, standard-tier, default-effort unit price. Time-based prices are listed above; peak, reasoning effort, Fast/Flex/Ultrafast follow the actual request.',
+    '基准价为该分组生效定价；当前价为标准时段、标准服务档位、默认推理强度下的单价。分时倍率（若有）见上方时段行；高峰、推理强度及 Fast/Flex/Ultrafast 等按实际请求规则另计。',
+    'Base price is the effective group price; your price is the standard-hour, standard-tier, default-effort unit price. Time-based rates (when configured) are listed above; peak, reasoning effort, Fast/Flex/Ultrafast follow the actual request.',
   )
 })
 
@@ -653,7 +653,8 @@ onBeforeUnmount(() => {
                   <Icon name="grid" size="xs" class="ch__pricing-panel-icon" aria-hidden="true" />
                   {{ lc('价格明细', 'Price breakdown') }}
                 </span>
-                <span class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(activeRate) }}</span>
+                <span v-if="canComputeCurrent" class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(activeRate) }}</span>
+                <span v-else class="ch__pricing-rate" :title="referenceWarning" aria-label="rate not applied">—</span>
               </div>
               <div class="ch__pricing-panel-body">
                 <table class="ch__pricing-prices">

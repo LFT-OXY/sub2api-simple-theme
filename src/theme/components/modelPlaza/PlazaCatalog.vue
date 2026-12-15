@@ -27,7 +27,9 @@ import { platformAccentColor, platformLabel } from '@/utils/platformColors'
 import { formatScaled } from '@/utils/pricing'
 import {
   buildPriceLines,
+  displayPeriodRate,
   effectiveRateForMode,
+  formatTimePeriodWindow,
   hasVideoAbsolutePricing,
   isMediaPerRequestAmbiguous,
   normalizePricingMode,
@@ -107,6 +109,9 @@ const zh = {
   peak: (multiplier: string) => '峰值 ×' + multiplier,
   dialogNote: '基准价为该分组生效定价（分组模型价 / 渠道价 / 官方目录）；当前价 = 基准价 × 生效倍率。Token 展开各上下文档，按标准时段、标准服务档位、默认推理强度展示；分时、高峰、推理强度及媒体独立倍率等按实际计费规则另计。',
   referenceOnlyNote: '该分组当前无法确认唯一生效倍率或视频分组价，以上仅为参考价，实际扣费以计费规则为准。',
+  officialReference: '官方参考价（不乘倍率）',
+  timePricing: '分时价格',
+  weekdaysOnly: '仅工作日',
   pricingNotes: '价格说明',
   noModels: '暂时没有可用模型。',
   dialogTitle: '模型详情',
@@ -153,6 +158,9 @@ const en: typeof zh = {
   peak: (multiplier: string) => 'Peak ×' + multiplier,
   dialogNote: 'Base price is the effective group price (group model price / channel price / official catalog); your price = base price × applied multiplier. Token tiers are shown by context with standard hours, standard service tier and default reasoning effort; time-based, peak, reasoning and media rates follow actual billing.',
   referenceOnlyNote: 'The applied multiplier or group video pricing cannot be confirmed for this group. The values above are reference only; actual billing applies.',
+  officialReference: 'Official reference (not multiplied)',
+  timePricing: 'Time-based prices',
+  weekdaysOnly: 'Weekdays only',
   pricingNotes: 'Pricing notes',
   noModels: 'No models are available yet.',
   dialogTitle: 'Model details',
@@ -333,12 +341,34 @@ interface DialogPriceLine {
   unit: string
 }
 
+interface DialogTimeLine {
+  key: string
+  label: string
+  value: number
+  kind: 'token' | 'request'
+  unit: string
+}
+
+interface DialogTimePeriod {
+  key: string
+  window: string
+  rateText: string
+  lines: DialogTimeLine[]
+}
+
+interface DialogTimePricing {
+  timezone: string
+  weekdaysOnly: boolean
+  periods: DialogTimePeriod[]
+}
+
 interface DialogOffer {
   offer: Offer
   rate: number
   referenceOnly: boolean
   isBest: boolean
   lines: DialogPriceLine[]
+  timePricing: DialogTimePricing | null
 }
 
 const dialogOffers = computed<DialogOffer[]>(() => {
@@ -351,6 +381,7 @@ const dialogOffers = computed<DialogOffer[]>(() => {
         rate: effectiveRate(offer),
         referenceOnly: isOfferReferenceOnly(offer),
         lines,
+        timePricing: buildOfferTimePricing(offer),
       }
     })
     .sort((a, b) => a.rate - b.rate || a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
@@ -398,6 +429,37 @@ function isOfferReferenceOnly(offer: Offer): boolean {
     if (!groupDetailsLoaded.value || !detail || hasVideoAbsolutePricing(detail)) return true
   }
   return isMediaPerRequestAmbiguous(rateFieldsOfOffer(offer), mode)
+}
+
+function buildOfferTimePricing(offer: Offer): DialogTimePricing | null {
+  if (isOfferReferenceOnly(offer)) return null
+  const mode = offerMode(offer)
+  if (mode !== BILLING_MODE_TOKEN) return null
+  const pricing = offer.model.pricing
+  const time = offer.model.time_pricing
+  if (!pricing || !time?.periods?.length) return null
+  const rate = effectiveRate(offer)
+  const tokenLines = buildPriceLines(pricing, mode).filter(line => line.kind === 'token')
+  if (!tokenLines.length) return null
+  return {
+    timezone: time.timezone,
+    weekdaysOnly: time.weekdays_only === true,
+    periods: time.periods.map((period, index) => {
+      const periodRate = rate * period.multiplier
+      return {
+        key: `${index}-${period.start_time}-${period.end_time}`,
+        window: formatTimePeriodWindow(period.start_time, period.end_time),
+        rateText: formatRateValue(displayPeriodRate(rate, period.multiplier)),
+        lines: tokenLines.map(line => ({
+          key: `${index}-${line.key}`,
+          label: line.tierLabel ? `${line.tierLabel} · ${dialogFieldLabel(line.field)}` : dialogFieldLabel(line.field),
+          value: line.base * periodRate,
+          kind: line.kind,
+          unit: dialogLineUnit(line),
+        })),
+      }
+    }),
+  }
 }
 
 function dialogFieldLabel(field: PriceLine['field']): string {
@@ -514,6 +576,29 @@ function formatRatePill(minRate: number, rateVaries: boolean): string {
 
 function formatRateValue(rate: number): string {
   return Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100)
+}
+
+function officialSummary(offers: Offer[]): string {
+  const official = offers
+    .map(offer => offer.model.official_pricing)
+    .find((value): value is NonNullable<typeof value> => Boolean(value))
+  if (!official) return ''
+  const parts: string[] = []
+  const push = (label: string, value: number | null | undefined): void => {
+    if (value == null || !Number.isFinite(value)) return
+    parts.push(`${label} ${formatScaled(value, 1_000_000, 2)}`)
+  }
+  push(t('modelPlaza.table.input'), official.input_price)
+  push(t('modelPlaza.table.output'), official.output_price)
+  push(t('modelPlaza.table.cacheWriteShort'), official.cache_write_price)
+  if (official.cache_write_1h_price != null) {
+    push(t('modelPlaza.table.cacheWriteShort') + ' 1h', official.cache_write_1h_price)
+  }
+  if (official.cache_write_12h_price != null) {
+    push(t('modelPlaza.table.cacheWriteShort') + ' 12h', official.cache_write_12h_price)
+  }
+  push(t('modelPlaza.table.cacheReadShort'), official.cache_read_price)
+  return parts.length ? `${parts.join(' · ')}${copy.value.unitToken}` : ''
 }
 
 function formatDialogValue(value: number, kind: 'token' | 'request'): string {
@@ -709,6 +794,9 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                 <p v-else class="catalog-card__no-price">
                   {{ card.mixed ? copy.mixed : t('modelPlaza.detail.noPricing') }}
                 </p>
+                <p v-if="officialSummary(card.offers)" class="catalog-card__official">
+                  {{ copy.officialReference }}：{{ officialSummary(card.offers) }}
+                </p>
               </div>
 
               <footer class="catalog-card__footer">
@@ -786,6 +874,10 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
           </div>
         </div>
 
+        <p v-if="officialSummary(activeCard.offers)" class="catalog-dialog__official">
+          {{ copy.officialReference }}：{{ officialSummary(activeCard.offers) }}
+        </p>
+
         <!-- 分组定价：默认全部展开，reka 的 Accordion 负责键盘操作与高度动画 -->
         <AccordionRoot
           :key="activeCard.key"
@@ -847,6 +939,23 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                 </table>
                 <p v-else class="catalog-dialog__no-price">{{ t('modelPlaza.detail.noPricing') }}</p>
                 <p v-if="row.referenceOnly" class="catalog-dialog__ref-note">{{ copy.referenceOnlyNote }}</p>
+
+                <div v-if="row.timePricing" class="catalog-dialog__time">
+                  <div class="catalog-dialog__time-head">
+                    <span>{{ copy.timePricing }}</span>
+                    <span>{{ row.timePricing.weekdaysOnly ? copy.weekdaysOnly + ' · ' : '' }}{{ row.timePricing.timezone }}</span>
+                  </div>
+                  <div v-for="period in row.timePricing.periods" :key="period.key" class="catalog-dialog__time-period">
+                    <div class="catalog-dialog__time-title">
+                      <b>{{ period.window }}</b>
+                      <span>×{{ period.rateText }}</span>
+                    </div>
+                    <div v-for="line in period.lines" :key="line.key" class="catalog-dialog__time-line">
+                      <span>{{ line.label }}</span>
+                      <span class="st-num">{{ formatDialogValue(line.value, line.kind) }}<span class="catalog-dialog__price-unit-inline">{{ line.unit }}</span></span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </AccordionContent>
           </AccordionItem>
@@ -1374,4 +1483,59 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   font-size: 0.72rem;
   line-height: 1.5;
 }
+.catalog-card__official {
+  margin: 6px 0 0;
+  color: var(--st-ink-3);
+  font-size: 0.66rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.catalog-dialog__official {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.catalog-dialog__time {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-soft);
+}
+.catalog-dialog__time-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-ink-2);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.catalog-dialog__time-period {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--st-line);
+}
+.catalog-dialog__time-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-brand-text);
+  font-size: 0.7rem;
+}
+.catalog-dialog__time-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 3px;
+  color: var(--st-ink-2);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+.catalog-dialog__time-line > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.catalog-dialog__time-line > span:last-child { flex: none; color: var(--st-ink); font-weight: 600; white-space: nowrap; }
 </style>
