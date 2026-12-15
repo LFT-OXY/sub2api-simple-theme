@@ -248,7 +248,7 @@
               :style="{ '--accent': platformAccentColor(displayPlatform(pricingModel.section)) }"
               aria-hidden="true"
             >
-              <ModelIcon :model="pricingModel.model.name" size="16px" />
+              <ModelIcon :model="pricingModel.model.name" size="17px" />
             </span>
             <div class="ch__pricing-title">
             <button
@@ -285,61 +285,150 @@
                 <span v-else class="ch__pricing-tag-glyph" aria-hidden="true">国</span>
                 {{ displayPlatformLabel(pricingModel.section) }}
               </span>
-              <span v-if="pricingModeLabel" class="ch__pricing-tag">{{ pricingModeLabel }}</span>
+              <span v-if="pricingModeLabel" class="ch__pricing-tag ch__pricing-tag--mode">
+                <Icon :name="billingModeIcon" size="xs" aria-hidden="true" />
+                {{ pricingModeLabel }}
+              </span>
             </div>
             </div>
           </div>
           <div class="ch__pricing-body">
-            <template v-if="pricingModel.model.pricing && pricingLines.length">
-              <div
-                v-if="hasMultipleRates"
-                class="ch__pricing-rates"
-                role="group"
-                :aria-label="lc('切换倍率', 'Switch multiplier')"
-              >
-                <button
-                  v-for="entry in pricingRates"
-                  :key="entry.rate"
-                  type="button"
-                  class="ch__pricing-rate-chip"
-                  :class="{ 'is-active': entry.rate === activeRate }"
-                  :aria-pressed="entry.rate === activeRate"
-                  :title="rateGroupsLabel(entry)"
-                  @click="selectRate(entry.rate)"
-                >×{{ formatRate(entry.rate) }}</button>
+            <section
+              v-if="pricingGroups.length"
+              class="ch__pricing-section"
+              :aria-label="lc('适用分组', 'Available groups')"
+            >
+              <div class="ch__pricing-section-head">
+                <span class="ch__pricing-section-title">{{ lc('适用分组', 'Available groups') }}</span>
+                <span class="ch__pricing-section-note">
+                  {{ pricingGroups.length === 1
+                    ? lc('1 个分组', '1 group')
+                    : lc(`${pricingGroups.length} 个分组`, `${pricingGroups.length} groups`) }}
+                </span>
               </div>
-              <table class="ch__pricing-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ lc('类型', 'Type') }}</th>
-                    <th scope="col" class="ch__pricing-col--num">{{ t('availableChannels.pricing.originalPrice') }}</th>
-                    <th scope="col">
-                      {{ t('availableChannels.pricing.currentPrice') }}
-                      <em v-if="activeRate !== 1" class="ch__pricing-table-rate">×{{ formatRate(activeRate) }}</em>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="line in pricingLines" :key="line.key">
-                    <th scope="row" class="ch__pricing-label">{{ line.label }}</th>
-                    <td class="ch__pricing-original" :class="{ 'is-marked': activeRate !== 1 }">
-                      {{ formatPricingLine(line, 1) }}<span class="ch__pricing-unit-inline">{{ priceUnitSuffix(line) }}</span>
-                    </td>
-                    <td class="ch__pricing-current">
-                      {{ formatPricingLine(line, activeRate) }}<span class="ch__pricing-unit-inline">{{ priceUnitSuffix(line) }}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <p v-if="groupRatesFailed" class="ch__pricing-warn">{{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}</p>
-              <p v-if="activeRate !== 1" class="ch__pricing-hint">{{ lc('当前价 = 原价 × 你的倍率', 'Current price = list × your multiplier') }}</p>
-              <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
-                {{ pricingPinned
-                  ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
-                  : lc('点击名称复制；点击模型固定', 'Click the name to copy; click the model to pin') }}
+              <div class="ch__pricing-groups" role="group" :aria-label="lc('选择分组', 'Choose a group')">
+                <button
+                  v-for="group in pricingGroups"
+                  :key="group.id"
+                  type="button"
+                  class="ch__pricing-group"
+                  :class="{ 'is-active': activeGroup?.id === group.id }"
+                  :aria-pressed="activeGroup?.id === group.id"
+                  :title="groupOptionTitle(group)"
+                  @click="selectPricingGroup(group.id)"
+                >
+                  <span class="ch__pricing-group-main">
+                    <span class="ch__pricing-group-name">{{ group.name }}</span>
+                    <span
+                      v-if="group.is_exclusive || group.subscription_type === 'subscription' || groupHasPeakRate(group)"
+                      class="ch__pricing-group-tags"
+                    >
+                      <span v-if="group.is_exclusive" class="ch__pricing-mini-tag ch__pricing-mini-tag--accent">
+                        {{ lc('专属', 'Exclusive') }}
+                      </span>
+                      <span v-if="group.subscription_type === 'subscription'" class="ch__pricing-mini-tag">
+                        {{ lc('订阅', 'Subscription') }}
+                      </span>
+                      <span v-if="groupHasPeakRate(group)" class="ch__pricing-mini-tag ch__pricing-mini-tag--warn">
+                        {{ lc('峰值', 'Peak') }} ×{{ formatRate(group.peak_rate_multiplier) }}
+                      </span>
+                    </span>
+                  </span>
+                  <span class="ch__pricing-group-rate st-num">×{{ formatRate(group.rate) }}</span>
+                  <Icon
+                    v-if="activeGroup?.id === group.id"
+                    name="check"
+                    size="xs"
+                    class="ch__pricing-group-check"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+              <p v-if="activeGroup && groupHasPeakRate(activeGroup)" class="ch__pricing-peak">
+                {{ lc('峰值时段', 'Peak window') }}：{{ peakRateTitle(activeGroup) }}
               </p>
+            </section>
+
+            <template v-if="pricingModel.model.pricing && pricingBlocks.length">
+              <section class="ch__pricing-section" :aria-label="lc('价格明细', 'Price breakdown')">
+                <div class="ch__pricing-section-head">
+                  <span class="ch__pricing-section-title">{{ lc('价格明细', 'Price breakdown') }}</span>
+                  <span class="ch__pricing-unit">{{ pricingUnit }}</span>
+                </div>
+
+                <div
+                  v-if="pricingBlocks.length > 1"
+                  class="ch__pricing-tiers"
+                  role="group"
+                  :aria-label="lc('切换阶梯', 'Switch pricing tier')"
+                >
+                  <button
+                    v-for="block in pricingBlocks"
+                    :key="block.key"
+                    type="button"
+                    class="ch__pricing-tier-chip"
+                    :class="{ 'is-active': activePricingBlock?.key === block.key }"
+                    :aria-pressed="activePricingBlock?.key === block.key"
+                    @click="selectPricingTier(block.key)"
+                  >{{ block.title ?? lc('基础档', 'Base') }}</button>
+                </div>
+                <div v-if="activePricingBlock" :key="activePricingBlock.key" class="ch__pricing-block">
+                  <div v-if="activePricingBlock.title && pricingBlocks.length === 1" class="ch__pricing-block-head">
+                    <span class="ch__pricing-tier">{{ activePricingBlock.title }}</span>
+                  </div>
+                  <div
+                    v-if="activePricingBlock.primary.length"
+                    class="ch__pricing-primary"
+                    :class="{ 'ch__pricing-primary--single': activePricingBlock.primary.length === 1 }"
+                  >
+                    <div v-for="item in activePricingBlock.primary" :key="item.key" class="ch__pricing-tile">
+                      <span class="ch__pricing-tile-label">{{ item.label }}</span>
+                      <span class="ch__pricing-tile-now st-num">{{ formatPricingLine(item, activeRate) }}</span>
+                      <span v-if="activeRate !== 1" class="ch__pricing-tile-was st-num">
+                        {{ t('availableChannels.pricing.originalPrice') }} {{ formatPricingLine(item, 1) }}
+                      </span>
+                    </div>
+                  </div>
+                  <dl v-if="activePricingBlock.secondary.length" class="ch__pricing-list">
+                    <div v-for="item in activePricingBlock.secondary" :key="item.key" class="ch__pricing-row">
+                      <dt class="ch__pricing-row-label">{{ item.label }}</dt>
+                      <dd class="ch__pricing-row-values st-num">
+                        <span v-if="activeRate !== 1" class="ch__pricing-row-was">{{ formatPricingLine(item, 1) }}</span>
+                        <span class="ch__pricing-row-now">{{ formatPricingLine(item, activeRate) }}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div v-if="reasoningMultipliers.length" class="ch__pricing-effort">
+                  <span class="ch__pricing-section-title">{{ lc('推理强度倍率', 'Reasoning effort multipliers') }}</span>
+                  <div class="ch__pricing-effort-list">
+                    <span v-for="[effort, multiplier] in reasoningMultipliers" :key="effort" class="ch__pricing-effort-chip">
+                      <span>{{ effort }}</span>
+                      <b class="st-num">×{{ formatRate(multiplier) }}</b>
+                    </span>
+                  </div>
+                </div>
+
+                <p v-if="groupRatesFailed" class="ch__pricing-warn">
+                  {{ lc('未能读取你的专属倍率，当前价按分组默认倍率计算', 'Could not load your rates; current price uses the group default') }}
+                </p>
+                <p class="ch__pricing-note">
+                  {{ activeGroup
+                    ? lc('当前价 = 原价 × 所选分组倍率；默认展示最低倍率。', 'Your price = list price × selected group multiplier; lowest multiplier shown by default.')
+                    : lc('当前价 = 原价；未绑定可用分组时按默认倍率计算。', 'Your price = list price; the default multiplier applies when no group is bound.') }}
+                </p>
+                <p class="ch__pricing-pin" :class="{ 'is-pinned': pricingPinned }">
+                  {{ pricingPinned
+                    ? lc('已固定 · 点击空白处或按 Esc 关闭', 'Pinned · click outside or press Esc')
+                    : lc('点击名称复制；点击模型固定', 'Click the name to copy; click the model to pin') }}
+                </p>
+              </section>
             </template>
-            <p v-else class="ch__pricing-empty">{{ lc('暂无定价信息', 'No pricing info') }}</p>
+            <div v-else class="ch__pricing-empty">
+              <Icon name="exclamationCircle" size="sm" aria-hidden="true" />
+              <span>{{ lc('该模型暂无定价信息', 'No pricing info for this model') }}</span>
+            </div>
           </div>
         </template>
       </div>
@@ -362,15 +451,18 @@ import userChannelsAPI, {
   type UserAvailableChannel,
   type UserAvailableGroup,
   type UserChannelPlatformSection,
+  type UserPricingInterval,
   type UserSupportedModel,
+  type UserSupportedModelPricing,
 } from '@/api/channels'
 import { useBoundaryFloating } from '@/composables/useBoundaryFloating'
 import userGroupsAPI from '@/api/groups'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
-import { formatScaled } from '@/utils/pricing'
+import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { getPlatformSpec } from '@/constants/platformCatalog'
+import { REASONING_EFFORT_LEVELS } from '@/constants/channel'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { useClipboard } from '@/composables/useClipboard'
@@ -390,16 +482,34 @@ function lc(zh: string, en: string): string {
 }
 
 /* ---- 模型价格：hover / focus 预览，点击固定 ---- */
-interface PricingRateEntry {
+interface PricingGroupOption extends UserAvailableGroup {
   rate: number
-  groupNames: string[]
 }
 
-interface PricingLine {
+interface PricingItem {
   key: string
   label: string
   value: number
   kind: 'token' | 'request'
+}
+
+interface PricingBlock {
+  key: string
+  title?: string
+  primary: PricingItem[]
+  secondary: PricingItem[]
+}
+
+interface PricingSource {
+  input_price: number | null
+  output_price: number | null
+  cache_write_price: number | null
+  cache_write_1h_price?: number | null
+  cache_write_12h_price?: number | null
+  cache_read_price: number | null
+  image_input_price?: number | null
+  image_output_price?: number | null
+  per_request_price: number | null
 }
 
 const pricingModel = ref<{ model: UserSupportedModel; section: UserChannelPlatformSection } | null>(null)
@@ -408,6 +518,10 @@ const pricingPinned = ref(false)
 const pricingOpenKey = ref('')
 const pricingHovered = ref(false)
 const pricingCopied = ref(false)
+/** 浮层里选中的分组；null 表示默认展示最低倍率的分组 */
+const pricingGroupId = ref<number | null>(null)
+/** 浮层里选中的阶梯；null 表示默认第一档 */
+const pricingTierKey = ref<string | null>(null)
 let pricingHideTimer: ReturnType<typeof setTimeout> | null = null
 let pricingCopiedTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -442,7 +556,8 @@ function showPricing(event: Event, card: CardEntry, model: UserSupportedModel) {
   pricingTrigger.value = event.currentTarget as HTMLElement | null
   pricingModel.value = { model, section: card.section }
   pricingOpenKey.value = pricingKey(card, model)
-  pricingRate.value = null
+  pricingGroupId.value = null
+  pricingTierKey.value = null
   pricingCopied.value = false
   if (pricingCopiedTimer) {
     clearTimeout(pricingCopiedTimer)
@@ -457,7 +572,8 @@ function hidePricing() {
   pricingTrigger.value = null
   pricingPinned.value = false
   pricingOpenKey.value = ''
-  pricingRate.value = null
+  pricingGroupId.value = null
+  pricingTierKey.value = null
   pricingCopied.value = false
   if (pricingCopiedTimer) {
     clearTimeout(pricingCopiedTimer)
@@ -547,82 +663,154 @@ const pricingModeLabel = computed(() => {
   return pricing ? billingModeText(pricing.billing_mode) : ''
 })
 
-const pricingLines = computed<PricingLine[]>(() => {
+const billingModeIcon = computed(() => {
+  switch (pricingModel.value?.model.pricing?.billing_mode) {
+    case 'image': return 'sparkles'
+    case 'video': return 'play'
+    case 'per_request': return 'calculator'
+    default: return 'cpu'
+  }
+})
+
+const pricingUnit = computed(() => {
+  switch (pricingModel.value?.model.pricing?.billing_mode) {
+    case 'video': return t('availableChannels.pricing.unitPerSecond')
+    case 'image': return lc('/ 张', '/ image')
+    case 'per_request': return t('availableChannels.pricing.unitPerRequest')
+    default: return t('availableChannels.pricing.unitPerMillion')
+  }
+})
+
+const pricingGroups = computed<PricingGroupOption[]>(() => {
+  const section = pricingModel.value?.section
+  if (!section) return []
+  return [...section.groups]
+    .map(group => ({ ...group, rate: rateOf(group.id, group.rate_multiplier) }))
+    .sort((a, b) => a.rate - b.rate || a.name.localeCompare(b.name, isZh.value ? 'zh-CN' : 'en'))
+})
+
+const activeGroup = computed<PricingGroupOption | null>(() => (
+  pricingGroups.value.find(group => group.id === pricingGroupId.value) ?? pricingGroups.value[0] ?? null
+))
+
+const activeRate = computed(() => activeGroup.value?.rate ?? 1)
+
+function selectPricingGroup(id: number) {
+  pricingGroupId.value = id
+}
+
+function groupOptionTitle(group: PricingGroupOption): string {
+  const parts = [`${group.name} · ×${formatRate(group.rate)}`]
+  if (group.is_exclusive) parts.push(lc('专属分组', 'Exclusive group'))
+  if (group.subscription_type === 'subscription') parts.push(lc('订阅分组', 'Subscription group'))
+  if (groupHasPeakRate(group)) {
+    parts.push(`${lc('峰值', 'Peak')} ×${formatRate(group.peak_rate_multiplier)} · ${peakRateTitle(group)}`)
+  }
+  return parts.join(' · ')
+}
+
+function formatCount(n: number): string {
+  if (n >= 1_000_000) return `${Math.round(n / 10_000) / 100}M`
+  if (n >= 1_000) return `${Math.round(n / 10) / 100}K`
+  return String(n)
+}
+
+function tierLabel(iv: UserPricingInterval): string {
+  if (iv.tier_label) return iv.tier_label
+  if (iv.min_tokens <= 0) return iv.max_tokens == null ? lc('全部上下文', 'All context') : `≤${formatCount(iv.max_tokens)}`
+  if (iv.max_tokens == null) return `>${formatCount(iv.min_tokens)}`
+  return `${formatCount(iv.min_tokens)}–${formatCount(iv.max_tokens)}`
+}
+
+function buildPricingItems(pricing: UserSupportedModelPricing, source: PricingSource): Pick<PricingBlock, 'primary' | 'secondary'> {
+  const primary: PricingItem[] = []
+  const secondary: PricingItem[] = []
+  const push = (target: PricingItem[], key: string, label: string, value: number | null | undefined, kind: PricingItem['kind']) => {
+    if (value == null || !Number.isFinite(value)) return
+    target.push({ key, label, value, kind })
+  }
+  const mode = pricing.billing_mode
+  if (mode === 'image') {
+    push(primary, 'imageOutput', t('availableChannels.pricing.imageOutputPrice'), source.image_output_price ?? source.per_request_price, 'request')
+    return { primary, secondary }
+  }
+  if (mode === 'video') {
+    push(primary, 'video', t('availableChannels.pricing.videoPrice'), source.per_request_price, 'request')
+    return { primary, secondary }
+  }
+  if (mode === 'per_request') {
+    push(primary, 'request', t('availableChannels.pricing.perRequestPrice'), source.per_request_price, 'request')
+    return { primary, secondary }
+  }
+  push(primary, 'input', t('availableChannels.pricing.inputPrice'), source.input_price, 'token')
+  push(primary, 'output', t('availableChannels.pricing.outputPrice'), source.output_price, 'token')
+  push(secondary, 'cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), source.cache_write_price, 'token')
+  push(secondary, 'cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), source.cache_write_1h_price, 'token')
+  push(secondary, 'cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), source.cache_write_12h_price, 'token')
+  push(secondary, 'cacheRead', t('availableChannels.pricing.cacheReadPrice'), source.cache_read_price, 'token')
+  if (source.image_input_price != null && source.image_input_price > 0) {
+    push(secondary, 'imageInput', t('availableChannels.pricing.imageInputPrice'), source.image_input_price, 'token')
+  }
+  if (source.image_output_price != null && source.image_output_price > 0) {
+    push(secondary, 'imageOutput', t('availableChannels.pricing.imageOutputPrice'), source.image_output_price, 'token')
+  }
+  return { primary, secondary }
+}
+
+const pricingBlocks = computed<PricingBlock[]>(() => {
   const pricing = pricingModel.value?.model.pricing
   if (!pricing) return []
-  const lines: PricingLine[] = []
-  const push = (key: string, label: string, value: number | null | undefined, kind: PricingLine['kind']) => {
-    if (value == null) return
-    lines.push({ key, label, value, kind })
+  const mode = pricing.billing_mode
+  const intervals = [...(pricing.intervals ?? [])].sort((a, b) => a.min_tokens - b.min_tokens)
+  if (mode === 'token') {
+    if (intervals.length) {
+      return intervals.flatMap((iv, index) => {
+        const tier = { ...pricing, ...resolveIntervalPrices(iv, pricing) }
+        const content = buildPricingItems(pricing, tier)
+        if (!content.primary.length && !content.secondary.length) return []
+        return [{ key: `tier-${index}`, title: tierLabel(iv), ...content }]
+      })
+    }
+    const content = buildPricingItems(pricing, pricing)
+    return content.primary.length || content.secondary.length ? [{ key: 'base', ...content }] : []
   }
-  if (pricing.billing_mode === 'image') {
-    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price ?? pricing.per_request_price, 'request')
-    return lines
+  const tieredRequests = intervals.filter(iv => iv.per_request_price != null)
+  if (tieredRequests.length) {
+    return tieredRequests
+      .map((iv, index) => {
+        const tier = { ...pricing, ...resolveIntervalPrices(iv, pricing) }
+        const content = buildPricingItems(pricing, tier)
+        return { key: `tier-${index}`, title: tierLabel(iv), ...content }
+      })
+      .filter(block => block.primary.length || block.secondary.length)
   }
-  if (pricing.billing_mode === 'video') {
-    push('video', t('availableChannels.pricing.videoPrice'), pricing.per_request_price, 'request')
-    return lines
-  }
-  if (pricing.billing_mode === 'per_request') {
-    push('request', t('availableChannels.pricing.perRequestPrice'), pricing.per_request_price, 'request')
-    return lines
-  }
-  push('input', t('availableChannels.pricing.inputPrice'), pricing.input_price, 'token')
-  push('output', t('availableChannels.pricing.outputPrice'), pricing.output_price, 'token')
-  push('cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), pricing.cache_write_price, 'token')
-  push('cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), pricing.cache_write_1h_price, 'token')
-  push('cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), pricing.cache_write_12h_price, 'token')
-  push('cacheRead', t('availableChannels.pricing.cacheReadPrice'), pricing.cache_read_price, 'token')
-  if (pricing.image_input_price != null && pricing.image_input_price > 0) {
-    push('imageInput', t('availableChannels.pricing.imageInputPrice'), pricing.image_input_price, 'token')
-  }
-  if (pricing.image_output_price != null && pricing.image_output_price > 0) {
-    push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price, 'token')
-  }
-  return lines
+  const content = buildPricingItems(pricing, pricing)
+  return content.primary.length || content.secondary.length ? [{ key: 'base', ...content }] : []
 })
 
-const pricingRates = computed<PricingRateEntry[]>(() => {
-  const section = pricingModel.value?.section
-  const map = new Map<number, string[]>()
-  for (const group of section?.groups ?? []) {
-    const rate = Math.round(rateOf(group.id, group.rate_multiplier) * 1000) / 1000
-    map.set(rate, [...(map.get(rate) ?? []), group.name])
+const activePricingBlock = computed<PricingBlock | null>(() => (
+  pricingBlocks.value.find(block => block.key === pricingTierKey.value) ?? pricingBlocks.value[0] ?? null
+))
+
+function selectPricingTier(key: string) {
+  pricingTierKey.value = key
+}
+
+const reasoningMultipliers = computed<Array<[string, number]>>(() => {
+  const map = pricingModel.value?.model.pricing?.reasoning_effort_multipliers
+  if (!map) return []
+  const result: Array<[string, number]> = []
+  for (const effort of REASONING_EFFORT_LEVELS) {
+    const multiplier = map[effort]
+    if (typeof multiplier === 'number' && Number.isFinite(multiplier) && multiplier > 0) {
+      result.push([effort, multiplier])
+    }
   }
-  if (!map.size) return [{ rate: 1, groupNames: [] }]
-  return [...map.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([rate, groupNames]) => ({ rate, groupNames }))
+  return result
 })
 
-/** 浮层里选中的倍率；null 表示回到该渠道的最低倍率。 */
-const pricingRate = ref<number | null>(null)
-
-const activeRateEntry = computed<PricingRateEntry | null>(() => {
-  const list = pricingRates.value
-  if (!list.length) return null
-  return list.find(entry => entry.rate === pricingRate.value) ?? list[0]
-})
-
-const activeRate = computed(() => activeRateEntry.value?.rate ?? 1)
-
-const hasMultipleRates = computed(() => pricingRates.value.length > 1)
-
-function selectRate(rate: number) {
-  pricingRate.value = rate
-}
-
-function rateGroupsLabel(entry: PricingRateEntry): string {
-  return entry.groupNames.length ? entry.groupNames.join(' / ') : lc('未绑定分组', 'No group')
-}
-
-function formatPricingLine(line: PricingLine, rate: number): string {
-  return line.kind === 'token' ? formatPrice(line.value * rate) : formatScaled(line.value * rate, 1)
-}
-
-/** 价格单位跟着数字走：只有 Token 价需要补 /1M，按次 / 媒体价的标签已说明单位。 */
-function priceUnitSuffix(line: PricingLine): string {
-  return line.kind === 'token' ? '/1M' : ''
+function formatPricingLine(item: Pick<PricingItem, 'value' | 'kind'>, rate: number): string {
+  return item.kind === 'token' ? formatPrice(item.value * rate) : formatScaled(item.value * rate, 1)
 }
 
 const PRICE_SCALE = 1_000_000
@@ -1201,20 +1389,21 @@ onBeforeUnmount(() => {
 /* ---- 模型价格浮层（hover / click） ---- */
 .ch__pricing {
   z-index: 100000030;
-  width: 340px;
-  max-width: 340px;
+  width: 360px;
+  max-width: calc(100vw - 16px);
   border: 1px solid var(--st-line);
   border-radius: var(--st-r-md);
   background: var(--st-bg);
   box-shadow: var(--st-shadow-3);
   overflow: hidden;
+  overscroll-behavior: contain;
   pointer-events: auto;
 }
 .ch__pricing-head {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--st-line);
   background: var(--st-bg-soft);
 }
@@ -1222,13 +1411,13 @@ onBeforeUnmount(() => {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--st-line));
-  border-radius: 9px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 10%, var(--st-bg));
 }
-.ch__pricing-title { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+.ch__pricing-title { display: flex; flex: 1 1 auto; flex-direction: column; gap: 5px; min-width: 0; }
 .ch__pricing-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .ch__pricing-tag {
   display: inline-flex;
@@ -1246,6 +1435,10 @@ onBeforeUnmount(() => {
 .ch__pricing-tag--platform {
   background: color-mix(in srgb, var(--accent) 10%, var(--st-bg));
   color: var(--accent);
+}
+.ch__pricing-tag--mode {
+  background: color-mix(in srgb, var(--st-ink) 6%, var(--st-bg));
+  color: var(--st-ink-2);
 }
 .ch__pricing-tag-glyph { font-size: 0.6rem; font-weight: 700; }
 .ch__pricing-name {
@@ -1302,81 +1495,198 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   pointer-events: none;
 }
-.ch__pricing-body { display: flex; flex-direction: column; gap: 9px; padding: 10px 14px 12px; }
-.ch__pricing-rates { display: flex; flex-wrap: wrap; gap: 5px; }
-.ch__pricing-rate-chip {
-  min-height: 24px;
-  padding: 0 8px;
+.ch__pricing-body { display: flex; flex-direction: column; gap: 10px; padding: 11px 14px 12px; }
+.ch__pricing-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ch__pricing-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ch__pricing-section-title {
+  color: var(--st-ink-2);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ch__pricing-section-note,
+.ch__pricing-unit { color: var(--st-ink-3); font-size: 0.64rem; font-weight: 500; white-space: nowrap; }
+.ch__pricing-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 96px;
+  overflow-y: auto;
+  padding: 1px;
+  margin: -1px;
+}
+.ch__pricing-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
   border: 1px solid var(--st-line);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--st-bg);
   color: var(--st-ink-2);
-  font-size: 0.7rem;
-  font-weight: 650;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
+    color var(--st-t-fast) var(--st-ease);
+}
+.ch__pricing-group:hover { border-color: var(--st-line-2); color: var(--st-ink); }
+.ch__pricing-group:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
+.ch__pricing-group.is-active {
+  border-color: color-mix(in srgb, var(--st-brand) 55%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-ink);
+}
+.ch__pricing-group-main { display: flex; flex: 0 1 auto; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ch__pricing-group-name {
+  max-width: 170px;
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch__pricing-group-tags { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.ch__pricing-mini-tag {
+  padding: 0 4px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  color: var(--st-ink-2);
+  font-size: 0.58rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ch__pricing-mini-tag--accent {
+  border-color: color-mix(in srgb, var(--st-brand) 45%, var(--st-line));
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+}
+.ch__pricing-mini-tag--warn {
+  border-color: color-mix(in srgb, var(--st-warn) 45%, var(--st-line));
+  background: var(--st-warn-soft);
+  color: var(--st-warn);
+}
+.ch__pricing-group-rate {
+  flex: none;
+  color: var(--st-ink-2);
+  font-size: 0.74rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.ch__pricing-group.is-active .ch__pricing-group-rate { color: var(--st-brand-text); }
+.ch__pricing-group-check { flex: none; color: var(--st-brand-text); }
+.ch__pricing-peak { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
+.ch__pricing-tiers { display: flex; flex-wrap: wrap; gap: 5px; }
+.ch__pricing-tier-chip {
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg);
+  color: var(--st-ink-2);
+  font-family: inherit;
+  font-size: 0.66rem;
+  font-weight: 650;
+  line-height: 1.5;
   cursor: pointer;
   transition: color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease),
     background-color var(--st-t-fast) var(--st-ease);
 }
-.ch__pricing-rate-chip:hover { color: var(--st-ink); border-color: var(--st-line-2); }
-.ch__pricing-rate-chip:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
-.ch__pricing-rate-chip.is-active {
-  border-color: color-mix(in srgb, var(--st-brand) 42%, var(--st-line));
+.ch__pricing-tier-chip:hover { color: var(--st-ink); border-color: var(--st-line-2); }
+.ch__pricing-tier-chip:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 1px; }
+.ch__pricing-tier-chip.is-active {
+  border-color: color-mix(in srgb, var(--st-brand) 55%, var(--st-line));
   background: var(--st-brand-soft);
   color: var(--st-brand-text);
 }
-.ch__pricing-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ch__pricing-table thead th {
-  padding: 0 0 6px;
-  border-bottom: 1px solid var(--st-line);
-  color: var(--st-ink-3);
+.ch__pricing-block { display: flex; flex-direction: column; gap: 6px; }
+.ch__pricing-block-head { display: flex; align-items: center; gap: 6px; }
+.ch__pricing-tier {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
   font-size: 0.62rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-align: right;
-  text-transform: uppercase;
-  white-space: nowrap;
+  font-weight: 650;
+  line-height: 1.5;
 }
-.ch__pricing-table thead th:first-child { text-align: left; }
-.ch__pricing-table thead th:not(:first-child),
-.ch__pricing-table tbody td { padding-inline-start: 14px; }
-.ch__pricing-table tbody th { font-weight: 500; text-align: left; }
-.ch__pricing-table tbody th,
-.ch__pricing-table tbody td {
-  padding-top: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 60%, transparent);
+.ch__pricing-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.ch__pricing-primary--single { grid-template-columns: minmax(0, 1fr); }
+.ch__pricing-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-bg-soft);
 }
-.ch__pricing-table tbody tr:last-child th,
-.ch__pricing-table tbody tr:last-child td { border-bottom: 0; }
-.ch__pricing-table-rate {
-  margin-inline-start: 3px;
+.ch__pricing-tile-label { color: var(--st-ink-2); font-size: 0.68rem; font-weight: 600; }
+.ch__pricing-tile-now {
   color: var(--st-brand-text);
-  font-style: normal;
+  font-size: 1.05rem;
   font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.ch__pricing-label { color: var(--st-ink-2); font-size: 0.74rem; }
-.ch__pricing-original { color: var(--st-ink-2); font-size: 0.74rem; text-align: right; }
-.ch__pricing-original.is-marked {
-  color: var(--st-ink-3);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--st-ink-3) 70%, transparent);
-}
-.ch__pricing-current { color: var(--st-brand-text); font-size: 0.78rem; font-weight: 700; text-align: right; }
-.ch__pricing-unit-inline {
-  margin-inline-start: 4px;
-  color: var(--st-ink-3);
-  font-size: 0.62rem;
-  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
 }
+.ch__pricing-tile-was {
+  color: var(--st-ink-3);
+  font-size: 0.64rem;
+  line-height: 1.4;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--st-ink-3) 60%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.ch__pricing-list { display: flex; flex-direction: column; margin: 0; }
+.ch__pricing-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 1px;
+  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 55%, transparent);
+}
+.ch__pricing-row:last-child { border-bottom: 0; }
+.ch__pricing-row-label { margin: 0; color: var(--st-ink-2); font-size: 0.72rem; font-weight: 500; }
+.ch__pricing-row-values { display: inline-flex; align-items: baseline; gap: 6px; margin: 0; }
+.ch__pricing-row-was {
+  color: var(--st-ink-3);
+  font-size: 0.64rem;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--st-ink-3) 60%, transparent);
+}
+.ch__pricing-row-now { color: var(--st-ink); font-size: 0.75rem; font-weight: 650; }
+.ch__pricing-effort { display: flex; flex-direction: column; gap: 5px; padding-top: 2px; }
+.ch__pricing-effort-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.ch__pricing-effort-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  font-size: 0.64rem;
+  line-height: 1.55;
+}
+.ch__pricing-effort-chip b { color: var(--st-ink); font-weight: 650; }
 .ch__pricing-warn { margin: 0; color: var(--st-warn); font-size: 0.66rem; line-height: 1.45; }
-.ch__pricing-hint { margin: 0; color: var(--st-ink-2); font-size: 0.66rem; line-height: 1.45; }
+.ch__pricing-note { margin: 0; color: var(--st-ink-3); font-size: 0.66rem; line-height: 1.55; }
 .ch__pricing-pin {
-  margin: 2px 0 0;
+  margin: 0;
   padding-top: 8px;
   border-top: 1px dashed var(--st-line);
   color: var(--st-ink-3);
@@ -1385,7 +1695,17 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 .ch__pricing-pin.is-pinned { color: var(--st-brand-text); font-weight: 600; }
-.ch__pricing-empty { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
+.ch__pricing-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 14px 10px;
+  border: 1px dashed var(--st-line);
+  border-radius: 10px;
+  color: var(--st-ink-2);
+  font-size: 0.76rem;
+}
 
 @media (max-width: 1100px) {
   .ch__layout { grid-template-columns: 238px minmax(0, 1fr); gap: 14px; }

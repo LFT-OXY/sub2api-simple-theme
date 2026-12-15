@@ -188,6 +188,17 @@ function recentLogs(days: number) {
   return state.usageLogs.filter((log) => log.created_at.slice(0, 10) >= from)
 }
 
+interface DemoCatalogInterval {
+  label: string
+  minTokens: number
+  maxTokens: number | null
+  input: number
+  output: number
+  cacheWrite: number
+  cacheWrite1h?: number
+  cacheRead: number
+}
+
 interface DemoCatalogModel {
   name: string
   platform: string
@@ -197,20 +208,41 @@ interface DemoCatalogModel {
   /** 可选：1h / 12h 缓存写入价（美元 / 百万 token） */
   cacheWrite1h?: number
   cacheWrite12h?: number
+  /** 可选：长上下文阶梯定价 */
+  intervals?: DemoCatalogInterval[]
+  /** 可选：推理强度倍率 */
+  reasoningEffortMultipliers?: Record<string, number> | null
 }
 
 const DEMO_CATALOG_MODELS: DemoCatalogModel[] = [
   { name: 'gpt-4o', platform: 'openai', input: 2.5, output: 10, cacheWrite12h: 5 },
   { name: 'gpt-4.1', platform: 'openai', input: 2, output: 8, cacheWrite12h: 4 },
-  { name: 'claude-sonnet-4-5', platform: 'anthropic', input: 3, output: 15, cacheWrite1h: 6 },
+  {
+    name: 'claude-sonnet-4-5',
+    platform: 'anthropic',
+    input: 3,
+    output: 15,
+    cacheWrite1h: 6,
+    intervals: [
+      { label: '≤200K', minTokens: 0, maxTokens: 200_000, input: 3, output: 15, cacheWrite: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
+      { label: '>200K', minTokens: 200_000, maxTokens: null, input: 6, output: 22.5, cacheWrite: 7.5, cacheWrite1h: 12, cacheRead: 0.6 },
+    ],
+  },
   { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4, cacheWrite1h: 1.6 },
   { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
-  { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4, cacheWrite12h: 2.2 },
+  {
+    name: 'o3-mini',
+    platform: 'openai',
+    input: 1.1,
+    output: 4.4,
+    cacheWrite12h: 2.2,
+    reasoningEffortMultipliers: { low: 0.8, medium: 1, high: 1.5 },
+  },
 ]
 
 const perMillionToPerToken = (pricePerMillion: number) => pricePerMillion / 1_000_000
 
-/** 按 Token 计费的演示定价：缓存写入 1.25x、缓存读取 0.1x，支持按模型补充 1h / 12h 缓存写入价 */
+/** 按 Token 计费的演示定价：缓存写入 1.25x、缓存读取 0.1x，支持按模型补充 1h / 12h 缓存写入价与阶梯价 */
 function demoTokenPricing(model: DemoCatalogModel) {
   const input = perMillionToPerToken(model.input)
   return {
@@ -224,7 +256,19 @@ function demoTokenPricing(model: DemoCatalogModel) {
     image_input_price: null,
     image_output_price: null,
     per_request_price: null,
-    intervals: [],
+    intervals: (model.intervals ?? []).map((tier) => ({
+      min_tokens: tier.minTokens,
+      max_tokens: tier.maxTokens,
+      tier_label: tier.label,
+      input_price: perMillionToPerToken(tier.input),
+      output_price: perMillionToPerToken(tier.output),
+      cache_write_price: perMillionToPerToken(tier.cacheWrite),
+      cache_write_1h_price: tier.cacheWrite1h == null ? null : perMillionToPerToken(tier.cacheWrite1h),
+      cache_write_12h_price: null,
+      cache_read_price: perMillionToPerToken(tier.cacheRead),
+      per_request_price: null,
+    })),
+    reasoning_effort_multipliers: model.reasoningEffortMultipliers ?? null,
   }
 }
 
@@ -281,7 +325,8 @@ function modelPlaza() {
 function availableChannels() {
   const platform = (name: string, models: string[]) => ({
     platform: name,
-    groups: DEMO_GROUPS.map((g) => ({
+    // 默认分组（id 1）标注为全平台通用；其他分组只出现在自己的平台下
+    groups: DEMO_GROUPS.filter((g) => g.id === 1 || g.platform === name).map((g) => ({
       id: g.id,
       name: g.name,
       platform: g.platform,
