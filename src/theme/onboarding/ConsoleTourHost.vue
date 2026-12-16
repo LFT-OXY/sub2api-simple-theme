@@ -1,4 +1,9 @@
 <template>
+  <ConsoleTourPrompt
+    v-if="promptVisible"
+    @accept="onPromptAccept"
+    @decline="onPromptDecline"
+  />
   <ConsoleTourOverlay
     v-if="active && currentStep"
     :step="currentStep"
@@ -17,12 +22,13 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAnnouncementStore, useAuthStore, useSubscriptionStore } from '@/stores'
 import type { User, UserAnnouncement, UserSubscription } from '@/types'
 import { installTourSandbox, uninstallTourSandbox } from '@/composables/tourSandboxBridge'
 import ConsoleTourOverlay from './ConsoleTourOverlay.vue'
+import ConsoleTourPrompt from './ConsoleTourPrompt.vue'
 import { useConsoleTour } from './useConsoleTour'
 import {
   enterTourSandbox,
@@ -41,6 +47,7 @@ const authStore = useAuthStore()
 const announcementStore = useAnnouncementStore()
 const subscriptionStore = useSubscriptionStore()
 
+const promptVisible = ref(false)
 let previousStatus: TourStatus | null = null
 let autoTimer: ReturnType<typeof setTimeout> | null = null
 let autoAttempted = false
@@ -198,6 +205,7 @@ async function enterSandboxAndStart(): Promise<void> {
 
 function startTour(): void {
   if (active.value || transitioning || exiting) return
+  promptVisible.value = false
   if (!isTourSandboxActive()) {
     void enterSandboxAndStart()
     return
@@ -205,21 +213,41 @@ function startTour(): void {
   void startTourNow()
 }
 
-async function checkAutoStart(): Promise<void> {
-  if (autoAttempted || autoDisposed || active.value) return
+function onPromptAccept(): void {
+  if (!promptVisible.value) return
+  promptVisible.value = false
+  void enterSandboxAndStart()
+}
+
+function onPromptDecline(): void {
+  if (!promptVisible.value) return
+  promptVisible.value = false
+  const userId = ownerUserId()
+  if (userId != null) writeTourStatus(userId, 'skipped')
+}
+
+/** 首次进入仪表盘时只询问一次，用户明确同意后才进入沙箱引导；拒绝后不再自动询问。 */
+async function checkFirstVisit(): Promise<void> {
+  if (autoAttempted || autoDisposed || active.value || promptVisible.value) return
   if (route.path !== '/dashboard' || !authStore.isAuthenticated) return
   const user = authStore.user
   if (!user || user.role === 'admin') return
   if (readTourStatus(user.id) !== null) return
   autoAttempted = true
   const deadline = Date.now() + 20000
-  while (Date.now() < deadline && !autoDisposed && !active.value) {
+  while (Date.now() < deadline && !autoDisposed && !active.value && !promptVisible.value) {
     if (route.path !== '/dashboard') return
     if (!hasOpenDialog()) {
       await sleep(300)
-      if (route.path === '/dashboard' && !hasOpenDialog() && !autoDisposed && !active.value) {
-        if (!isTourSandboxActive()) await enterSandboxAndStart()
-        else await startTourNow()
+      if (
+        route.path === '/dashboard'
+        && !hasOpenDialog()
+        && !autoDisposed
+        && !active.value
+        && authStore.isAuthenticated
+        && readTourStatus(user.id) === null
+      ) {
+        promptVisible.value = true
       }
       return
     }
@@ -232,7 +260,7 @@ function scheduleAutoCheck(): void {
   if (autoTimer) clearTimeout(autoTimer)
   autoTimer = setTimeout(() => {
     autoTimer = null
-    void checkAutoStart()
+    void checkFirstVisit()
   }, 3600)
 }
 
@@ -249,6 +277,7 @@ onMounted(() => {
   stopRouteWatch = watch(
     () => route.path,
     (path) => {
+      if (promptVisible.value && path !== '/dashboard') promptVisible.value = false
       if (path === '/dashboard' && !autoAttempted && !autoTimer && !isTourSandboxActive()) scheduleAutoCheck()
     },
   )
@@ -256,6 +285,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   autoDisposed = true
+  promptVisible.value = false
   if (autoTimer) {
     clearTimeout(autoTimer)
     autoTimer = null

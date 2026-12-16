@@ -16,6 +16,10 @@ const zh: Dict = {
   'tour.done': '完成',
   'tour.menu': '新手引导',
   'tour.exampleKeyName': '示例密钥',
+  'tour.prompt.title': '要体验一下新手引导吗？',
+  'tour.prompt.body': '约 1 分钟，全程使用演示数据，不影响你的真实密钥。',
+  'tour.prompt.accept': '开始引导',
+  'tour.prompt.decline': '暂不',
 
   'tour.gotoKeys.title': '进入 API 密钥',
   'tour.gotoKeys.body': '点这个快捷入口进入密钥页，随后会自动演示创建密钥和快捷导入。',
@@ -40,6 +44,10 @@ const en: Dict = {
   'tour.done': 'Done',
   'tour.menu': 'Getting started',
   'tour.exampleKeyName': 'Demo key',
+  'tour.prompt.title': 'Want a quick tour?',
+  'tour.prompt.body': 'About a minute, using demo data only — your real keys stay untouched.',
+  'tour.prompt.accept': 'Start tour',
+  'tour.prompt.decline': 'Not now',
 
   'tour.gotoKeys.title': 'Open API keys',
   'tour.gotoKeys.body': 'Click this shortcut to open the keys page. We’ll then demo creating a key and importing it.',
