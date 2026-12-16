@@ -7,6 +7,7 @@
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Column } from '@/theme/components/common/types'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 export function useKeyColumns() {
   const { t } = useI18n()
@@ -30,8 +31,8 @@ export function useKeyColumns() {
   const ALWAYS_VISIBLE_COLUMNS = new Set(['name', 'actions'])
   /** 默认全部勾选：卡片上所有字段一开始都应可见 */
   const DEFAULT_HIDDEN_COLUMNS: string[] = []
-  const HIDDEN_COLUMNS_KEY = 'api-key-hidden-columns'
-  const COLUMN_SETTINGS_VERSION_KEY = 'api-key-column-settings-version'
+  const HIDDEN_COLUMNS_KEY = STORAGE_KEYS.apiKeyHiddenColumns
+  const COLUMN_SETTINGS_VERSION_KEY = STORAGE_KEYS.apiKeyColumnSettingsVersion
   /** v4：把此前版本默认隐藏的 id / rate_limit / last_used_at / last_used_ip 恢复为可见 */
   const COLUMN_SETTINGS_VERSION = 4
   const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {

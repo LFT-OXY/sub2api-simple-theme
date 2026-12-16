@@ -216,6 +216,7 @@ import { useContextMenu } from '@/theme/composables/useUserContextMenu'
 import type { UserContextMenuItem } from '@/theme/composables/useUserContextMenu'
 import { useClipboard } from '@/composables/useClipboard'
 import { parseContactInfo } from '@/theme/utils/contactChannels'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 // 告诉页面里的 UserShell：外壳已经在 App 层，别再渲染一遍导航
 provide('consoleShellActive', true)
@@ -250,7 +251,7 @@ function isActive(to: string) {
 }
 
 // 桌面折叠状态与移动端抽屉状态独立，跨断点时保留桌面偏好。
-const railCollapsed = useLocalStorage('st-console-rail-collapsed', false)
+const railCollapsed = useLocalStorage(STORAGE_KEYS.railCollapsed, false)
 const railToggleLabel = computed(() => c(railCollapsed.value ? 'console.expand' : 'console.collapse'))
 
 const mcpEnabled = computed(() => appStore.cachedPublicSettings?.mcp_enabled === true)

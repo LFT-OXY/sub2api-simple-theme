@@ -35,7 +35,6 @@ import {
   exitTourSandbox,
   isTourSandboxActive,
   readTourStatus,
-  tourOwnerUserId,
   tourSandboxEpoch,
   writeTourStatus,
   type TourStatus,
@@ -58,17 +57,10 @@ let preSandboxUser: User | null = null
 let preSandboxAnnouncements: UserAnnouncement[] | null = null
 let preSandboxSubscriptions: UserSubscription[] | null = null
 
-function ownerUserId(): number | string | null {
-  return tourOwnerUserId() ?? authStore.user?.id ?? null
-}
-
 const tour = useConsoleTour({
   onClose: ({ completed }) => {
-    const userId = ownerUserId()
-    if (userId != null) {
-      if (completed) writeTourStatus(userId, 'completed')
-      else if (previousStatus !== 'completed') writeTourStatus(userId, 'skipped')
-    }
+    if (completed) writeTourStatus('completed')
+    else if (previousStatus !== 'completed') writeTourStatus('skipped')
     previousStatus = null
     // 点击「完成」或「跳过」的那一刻立即回到用户真实页面（关闭演示弹窗、卸载沙箱、原地重挂当前页）
     if (isTourSandboxActive()) {
@@ -144,11 +136,9 @@ async function exitSandboxInPlace(options: { closeModals?: boolean } = {}): Prom
 
 async function startTourNow(): Promise<void> {
   if (active.value) return
-  const userId = ownerUserId()
-  if (userId == null) return
-  const prev = readTourStatus(userId)
+  const prev = readTourStatus()
   previousStatus = prev
-  if (prev !== 'completed') writeTourStatus(userId, 'started')
+  if (prev !== 'completed') writeTourStatus('started')
   await start()
 }
 
@@ -166,7 +156,7 @@ async function enterSandboxAndStart(): Promise<void> {
   preSandboxAnnouncements = announcementStore.announcements.map((item) => ({ ...item }))
   preSandboxSubscriptions = subscriptionStore.activeSubscriptions.map((item) => ({ ...item }))
   try {
-    enterTourSandbox(userId)
+    enterTourSandbox()
     const installed = await installTourSandbox()
     if (!installed) {
       exitTourSandbox()
@@ -222,8 +212,7 @@ function onPromptAccept(): void {
 function onPromptDecline(): void {
   if (!promptVisible.value) return
   promptVisible.value = false
-  const userId = ownerUserId()
-  if (userId != null) writeTourStatus(userId, 'skipped')
+  writeTourStatus('skipped')
 }
 
 /** 首次进入仪表盘时只询问一次，用户明确同意后才进入沙箱引导；拒绝后不再自动询问。 */
@@ -232,7 +221,7 @@ async function checkFirstVisit(): Promise<void> {
   if (route.path !== '/dashboard' || !authStore.isAuthenticated) return
   const user = authStore.user
   if (!user || user.role === 'admin') return
-  if (readTourStatus(user.id) !== null) return
+  if (readTourStatus() !== null) return
   autoAttempted = true
   const deadline = Date.now() + 20000
   while (Date.now() < deadline && !autoDisposed && !active.value && !promptVisible.value) {
@@ -245,7 +234,7 @@ async function checkFirstVisit(): Promise<void> {
         && !autoDisposed
         && !active.value
         && authStore.isAuthenticated
-        && readTourStatus(user.id) === null
+        && readTourStatus() === null
       ) {
         promptVisible.value = true
       }

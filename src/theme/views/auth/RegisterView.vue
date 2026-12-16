@@ -311,6 +311,7 @@ import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import RegistrationClosedArt from '@/theme/components/auth/RegistrationClosedArt.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 import LinuxDoOAuthSection from '@/theme/components/auth/LinuxDoOAuthSection.vue'
 import OidcOAuthSection from '@/theme/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
@@ -344,7 +345,7 @@ import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
 const { c } = useAuthCopy()
-const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
+const LOGIN_AGREEMENT_STORAGE_KEY = STORAGE_KEYS.loginAgreement
 
 // ==================== Router & Stores ====================
 

@@ -1,24 +1,15 @@
 import { ref } from 'vue'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 export type TourStatus = 'started' | 'completed' | 'skipped'
-
-const PREFIX = 'st-console-tour-demo-v1'
-const SANDBOX_KEY = 'st-console-tour-sandbox-v1'
-const ORIG_USER_KEY = 'st-console-tour-orig-user-v1'
-const ORIG_AUTH_KEY = 'st-console-tour-orig-auth-v1'
-const ORIG_KEYS_VIEW_KEY = '{{SECRET_7g7d3ibc}}'
-const KEYS_VIEW_KEY = 'st-keys-view'
 
 /** 页面视图重挂载信号：沙箱进入/退出时递增，原地刷新数据而不整页刷新。 */
 export const tourSandboxEpoch = ref(0)
 
-export function tourStatusKey(userId: number | string): string {
-  return PREFIX + ':' + String(userId)
-}
-
-export function readTourStatus(userId: number | string): TourStatus | null {
+/** 引导进度按浏览器维度记录：同一浏览器切换账号也不会重复询问或自动进入。 */
+export function readTourStatus(): TourStatus | null {
   try {
-    const value = localStorage.getItem(tourStatusKey(userId))
+    const value = localStorage.getItem(STORAGE_KEYS.tourStatus)
     if (value === 'started' || value === 'completed' || value === 'skipped') return value
     return null
   } catch {
@@ -26,9 +17,9 @@ export function readTourStatus(userId: number | string): TourStatus | null {
   }
 }
 
-export function writeTourStatus(userId: number | string, status: TourStatus): void {
+export function writeTourStatus(status: TourStatus): void {
   try {
-    localStorage.setItem(tourStatusKey(userId), status)
+    localStorage.setItem(STORAGE_KEYS.tourStatus, status)
   } catch {
     /* localStorage 不可用时忽略 */
   }
@@ -37,44 +28,32 @@ export function writeTourStatus(userId: number | string, status: TourStatus): vo
 /** 引导沙箱是否开启：开启后页面使用假数据，退出时恢复真实数据。 */
 export function isTourSandboxActive(): boolean {
   try {
-    return sessionStorage.getItem(SANDBOX_KEY) === '1'
+    return sessionStorage.getItem(STORAGE_KEYS.tourSandbox) === '1'
   } catch {
     return false
   }
 }
 
-/** 进入引导沙箱：记录原用户信息与页面偏好，不刷新页面。 */
-export function enterTourSandbox(userId: number | string): void {
+/** 进入引导沙箱：记录原始 auth_user 与页面偏好，不刷新页面。 */
+export function enterTourSandbox(): void {
   try {
-    if (sessionStorage.getItem(SANDBOX_KEY) === '1') return
+    if (sessionStorage.getItem(STORAGE_KEYS.tourSandbox) === '1') return
     const authRaw = localStorage.getItem('auth_user')
-    sessionStorage.setItem(ORIG_AUTH_KEY, JSON.stringify({ present: authRaw !== null, value: authRaw ?? '' }))
-    sessionStorage.setItem(ORIG_USER_KEY, String(userId))
+    sessionStorage.setItem(STORAGE_KEYS.tourOrigAuth, JSON.stringify({ present: authRaw !== null, value: authRaw ?? '' }))
     // 沙箱内固定用卡片视图，确保引导能高亮卡片上的「快捷导入」；退出时恢复用户偏好
-    const keysView = localStorage.getItem(KEYS_VIEW_KEY)
-    sessionStorage.setItem(ORIG_KEYS_VIEW_KEY, JSON.stringify({ present: keysView !== null, value: keysView ?? '' }))
-    localStorage.removeItem(KEYS_VIEW_KEY)
-    sessionStorage.setItem(SANDBOX_KEY, '1')
+    const keysView = localStorage.getItem(STORAGE_KEYS.keysView)
+    sessionStorage.setItem(STORAGE_KEYS.tourOrigKeysView, JSON.stringify({ present: keysView !== null, value: keysView ?? '' }))
+    localStorage.removeItem(STORAGE_KEYS.keysView)
+    sessionStorage.setItem(STORAGE_KEYS.tourSandbox, '1')
   } catch {
     /* sessionStorage 不可用时忽略 */
-  }
-}
-
-/** 沙箱期间记录的真实用户 id（沙箱里的假用户 id 不参与引导进度存储）。 */
-export function tourOwnerUserId(): number | null {
-  try {
-    const raw = sessionStorage.getItem(ORIG_USER_KEY)
-    const id = raw ? Number(raw) : NaN
-    return Number.isFinite(id) ? id : null
-  } catch {
-    return null
   }
 }
 
 /** 退出引导沙箱并恢复进入前的 auth_user 缓存与页面偏好。 */
 export function exitTourSandbox(): void {
   try {
-    const raw = sessionStorage.getItem(ORIG_AUTH_KEY)
+    const raw = sessionStorage.getItem(STORAGE_KEYS.tourOrigAuth)
     if (raw) {
       const parsed = JSON.parse(raw) as { present?: boolean; value?: string }
       if (parsed.present && typeof parsed.value === 'string') {
@@ -87,23 +66,22 @@ export function exitTourSandbox(): void {
     /* ignore */
   }
   try {
-    const rawView = sessionStorage.getItem(ORIG_KEYS_VIEW_KEY)
+    const rawView = sessionStorage.getItem(STORAGE_KEYS.tourOrigKeysView)
     if (rawView) {
       const parsedView = JSON.parse(rawView) as { present?: boolean; value?: string }
       if (parsedView.present && typeof parsedView.value === 'string') {
-        localStorage.setItem(KEYS_VIEW_KEY, parsedView.value)
+        localStorage.setItem(STORAGE_KEYS.keysView, parsedView.value)
       } else {
-        localStorage.removeItem(KEYS_VIEW_KEY)
+        localStorage.removeItem(STORAGE_KEYS.keysView)
       }
     }
   } catch {
     /* ignore */
   }
   try {
-    sessionStorage.removeItem(ORIG_AUTH_KEY)
-    sessionStorage.removeItem(ORIG_USER_KEY)
-    sessionStorage.removeItem(ORIG_KEYS_VIEW_KEY)
-    sessionStorage.removeItem(SANDBOX_KEY)
+    sessionStorage.removeItem(STORAGE_KEYS.tourOrigAuth)
+    sessionStorage.removeItem(STORAGE_KEYS.tourOrigKeysView)
+    sessionStorage.removeItem(STORAGE_KEYS.tourSandbox)
   } catch {
     /* ignore */
   }

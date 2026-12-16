@@ -369,6 +369,7 @@ import Icon from '@/theme/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/theme/components/user/UserErrorRequestsTable.vue'
 import UsageLogsTable from '@/theme/components/user/usage/UsageLogsTable.vue'
 import { getUserTablePageSize, USER_TABLE_DEFAULT_PAGE_SIZE } from '@/theme/utils/tablePageSize'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 import { formatReasoningEffort } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode as resolveDisplayBillingMode } from '@/utils/billingMode'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
@@ -1106,8 +1107,8 @@ const exportToCSV = async () => {
 const ALWAYS_VISIBLE = ['created_at']
 /* 端点和 User-Agent 默认收起，用户可在「显示字段」中开启。 */
 const DEFAULT_HIDDEN_COLUMNS = ['user_agent', 'endpoint']
-/* key 带版本号：默认值调整后老用户的本地缓存不该继续生效 */
-const HIDDEN_COLUMNS_KEY = ['user', 'usage', 'hidden', 'columns', 'v4'].join('-')
+/* 用户端列设置独立存储，与管理端分开 */
+const HIDDEN_COLUMNS_KEY = STORAGE_KEYS.usageHiddenColumns
 
 /* 费用列固定在表格最右侧（横向滚动时始终可见），因此不参与「显示字段」开关。 */
 const PINNED_COLUMNS = ['cost']
@@ -1155,7 +1156,7 @@ const loadSavedColumns = () => {
 // 错误请求 tab 独立列设置(机制同用量列设置,存储互不影响)
 const ERR_ALWAYS_VISIBLE = ['status', 'created_at']
 const ERR_DEFAULT_HIDDEN_COLUMNS = ['endpoint', 'user_agent']
-const ERR_HIDDEN_COLUMNS_KEY = 'user-usage-error-hidden-columns-v2-test'
+const ERR_HIDDEN_COLUMNS_KEY = STORAGE_KEYS.usageErrorHiddenColumns
 
 // key 须与 UserErrorRequestsTable 的 allColumns 一致
 const errAllColumns = computed<Column[]>(() => [

@@ -655,6 +655,7 @@
 	import { useOnboardingStore } from '@/stores/onboarding'
 	import { useClipboard } from '@/composables/useClipboard'
 import { getUserTablePageSize } from '@/theme/utils/tablePageSize'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 import Pagination from '@/theme/components/common/Pagination.vue'
 import LoadingOverlay from '@/theme/components/common/LoadingOverlay.vue'
 import { useKeyColumns } from '@/theme/composables/useKeyColumns'
@@ -734,7 +735,7 @@ const { allColumns, toggleableColumns, columns, isColumnVisible, toggleColumn, l
  * - 卡片默认全部显示；表格参考原版默认（隐藏速率限制 / 最近使用 / 最近 IP）；
  * - 表格里 ID 固定第一列且始终显示。
  */
-const TABLE_HIDDEN_KEY = 'st-keys-table-hidden-columns'
+const TABLE_HIDDEN_KEY = STORAGE_KEYS.keysTableHiddenColumns
 const TABLE_DEFAULT_HIDDEN = ['rate_limit', 'last_used_at', 'last_used_ip']
 const TABLE_LOCKED_COLUMNS = new Set(['id', 'name', 'actions'])
 const tableHiddenColumns = ref<Set<string>>(new Set(TABLE_DEFAULT_HIDDEN))
@@ -1924,7 +1925,7 @@ const onSortSelect = (value: string | number | boolean | null) => {
 }
 
 /** 视图模式：默认卡片，可切换表格；记住上次选择 */
-const VIEW_MODE_KEY = 'st-keys-view'
+const VIEW_MODE_KEY = STORAGE_KEYS.keysView
 const viewMode = ref<'cards' | 'table'>(readStoredViewMode())
 function readStoredViewMode(): 'cards' | 'table' {
   try {

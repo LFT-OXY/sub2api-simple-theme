@@ -1,13 +1,13 @@
 import { watch } from 'vue'
 import { createGlobalState, useLocalStorage } from '@vueuse/core'
 import { applyPaletteChange } from '@/utils/theme-transition'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 export const paletteOptions = ['blue', 'lime', 'iris'] as const
 export type UserPalette = typeof paletteOptions[number]
 
 export const useUserPalette = createGlobalState(() => {
-  // Keep preferences saved by the original console picker.
-  const palette = useLocalStorage<UserPalette>('st-console-palette', 'blue', {
+  const palette = useLocalStorage<UserPalette>(STORAGE_KEYS.palette, 'blue', {
     writeDefaults: false,
     serializer: {
       read: (value) => value === 'lime' || value === 'iris' ? value : 'blue',

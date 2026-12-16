@@ -210,10 +210,11 @@ import type {
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { clearAllAffiliateReferralCodes } from '@/utils/oauthAffiliate'
 import { readDemoLoginCredentials } from '@/theme/utils/demoLogin'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 const { t } = useI18n()
 const { c } = useAuthCopy()
-const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
+const LOGIN_AGREEMENT_STORAGE_KEY = STORAGE_KEYS.loginAgreement
 
 // ==================== Router & Stores ====================
 
@@ -291,7 +292,7 @@ const formData = reactive({
 })
 
 /** 记住账号：只存邮箱，绝不存密码；默认不勾选。 */
-const REMEMBER_EMAIL_KEY = 'st-login-remember-email'
+const REMEMBER_EMAIL_KEY = STORAGE_KEYS.loginRememberEmail
 const rememberAccount = ref(false)
 
 /**
