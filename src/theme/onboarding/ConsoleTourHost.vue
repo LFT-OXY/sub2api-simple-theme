@@ -1,8 +1,10 @@
 <template>
   <ConsoleTourPrompt
     v-if="promptVisible"
+    :duration-ms="PROMPT_COUNTDOWN_MS"
     @accept="onPromptAccept"
     @decline="onPromptDecline"
+    @expire="onPromptDecline"
   />
   <ConsoleTourOverlay
     v-if="active && currentStep"
@@ -46,6 +48,7 @@ const authStore = useAuthStore()
 const announcementStore = useAnnouncementStore()
 const subscriptionStore = useSubscriptionStore()
 
+const PROMPT_COUNTDOWN_MS = 15_000
 const promptVisible = ref(false)
 let previousStatus: TourStatus | null = null
 let autoTimer: ReturnType<typeof setTimeout> | null = null
@@ -215,22 +218,20 @@ function onPromptDecline(): void {
   writeTourStatus('skipped')
 }
 
-/** 首次进入仪表盘时只询问一次，用户明确同意后才进入沙箱引导；拒绝后不再自动询问。 */
+/** 首次进入控制台时只询问一次：同意后才进入沙箱引导，拒绝或倒计时结束都不再自动询问。 */
 async function checkFirstVisit(): Promise<void> {
   if (autoAttempted || autoDisposed || active.value || promptVisible.value) return
-  if (route.path !== '/dashboard' || !authStore.isAuthenticated) return
+  if (!authStore.isAuthenticated) return
   const user = authStore.user
   if (!user || user.role === 'admin') return
   if (readTourStatus() !== null) return
   autoAttempted = true
   const deadline = Date.now() + 20000
   while (Date.now() < deadline && !autoDisposed && !active.value && !promptVisible.value) {
-    if (route.path !== '/dashboard') return
-    if (!hasOpenDialog()) {
+    if (authStore.isAuthenticated && !hasOpenDialog()) {
       await sleep(300)
       if (
-        route.path === '/dashboard'
-        && !hasOpenDialog()
+        !hasOpenDialog()
         && !autoDisposed
         && !active.value
         && authStore.isAuthenticated
@@ -253,7 +254,7 @@ function scheduleAutoCheck(): void {
   }, 3600)
 }
 
-let stopRouteWatch: (() => void) | null = null
+let stopAuthWatch: (() => void) | null = null
 
 onMounted(() => {
   if (isTourSandboxActive()) {
@@ -263,11 +264,19 @@ onMounted(() => {
   } else {
     scheduleAutoCheck()
   }
-  stopRouteWatch = watch(
-    () => route.path,
-    (path) => {
-      if (promptVisible.value && path !== '/dashboard') promptVisible.value = false
-      if (path === '/dashboard' && !autoAttempted && !autoTimer && !isTourSandboxActive()) scheduleAutoCheck()
+  stopAuthWatch = watch(
+    () => authStore.user?.id,
+    (id) => {
+      if (
+        id != null
+        && !promptVisible.value
+        && !autoAttempted
+        && !autoTimer
+        && !isTourSandboxActive()
+        && readTourStatus() === null
+      ) {
+        scheduleAutoCheck()
+      }
     },
   )
 })
@@ -279,7 +288,7 @@ onBeforeUnmount(() => {
     clearTimeout(autoTimer)
     autoTimer = null
   }
-  stopRouteWatch?.()
+  stopAuthWatch?.()
   stopSilently()
   if (isTourSandboxActive()) {
     void uninstallTourSandbox()
