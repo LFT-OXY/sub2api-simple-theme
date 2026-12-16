@@ -259,6 +259,13 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     }
   }
 
+  async function openCreateModal(): Promise<void> {
+    const btn = queryVisible('[data-tour="keys-create-btn"]')
+    if (!btn) return
+    btn.click()
+    await sleep(320)
+  }
+
   async function openQuickImportModal(): Promise<void> {
     const btn = queryVisible('[data-tour="keys-list"] .keys__quick-import')
     if (!btn) return
@@ -267,9 +274,15 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   }
 
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
-    const needsImportDialog = step.target === '[data-tour="quick-import-options"]'
+    const target = step.target ?? ''
+    const needsCreateForm = target.includes('key-form-')
+    const needsImportDialog = target === '[data-tour="quick-import-options"]'
     if (needsImportDialog) {
+      if (isModalOpen() && !isQuickImportOpen()) await closeOpenModal()
       if (!isQuickImportOpen()) await openQuickImportModal()
+    } else if (needsCreateForm) {
+      if (isQuickImportOpen()) await closeOpenModal()
+      if (!isModalOpen()) await openCreateModal()
     } else if (isModalOpen()) {
       await closeOpenModal()
     }
@@ -290,6 +303,24 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       if (!isCurrent(token)) return
       el.click()
       await sleep(140)
+      return
+    }
+
+    if (action === 'open-create-modal') {
+      const el = queryVisible('[data-tour="keys-create-btn"]')
+      if (!el) return
+      const p = centerOf(el)
+      await moveCursorTo(p.x, p.y, token)
+      if (!isCurrent(token)) return
+      await pressAt(p.x, p.y, token)
+      if (!isCurrent(token)) return
+      el.click()
+      await sleep(320)
+      return
+    }
+
+    if (action === 'close-create-modal') {
+      await closeOpenModal()
       return
     }
 
@@ -373,6 +404,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   function closeTour(completed: boolean, restoreFocus = true, notify = true): void {
     if (!active.value) return
     active.value = false
+    document.body.classList.remove('st-tour-active')
     actionToken += 1
     busy.value = false
     ready.value = false
@@ -396,6 +428,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     if (active.value) return
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     active.value = true
+    document.body.classList.add('st-tour-active')
     index.value = 0
     ready.value = false
     busy.value = false

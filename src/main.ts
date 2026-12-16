@@ -9,6 +9,7 @@ import { installAttribution } from '@/utils/attribution'
 import { isIOSDevice } from '@/utils/device'
 import { initializeTheme, syncStoredThemePreference } from '@/utils/theme-transition'
 import { installChartFeedbackSync } from '@/theme/composables/useChartFeedbackSync'
+import { isTourSandboxActive } from '@/theme/onboarding/guideState'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/space-grotesk'
 import '@fontsource-variable/jetbrains-mono'
@@ -49,6 +50,13 @@ async function bootstrap() {
   // 演示环境的公开配置由 installDemo() 注入，必须早于 initFromInjectedConfig()。
   // 上面已经和语言包并行下载，这里只等它落地。
   await demoReady
+
+  // 新手引导沙箱：仅在引导会话标记存在时加载，为真实页面提供隔离的假数据。
+  // 演示站先安装 demo adapter，沙箱随后只接管用户数据相关接口。
+  if (isTourSandboxActive()) {
+    const { installTourSandbox } = await import('@/upstream-ext/demo/tourSandbox')
+    installTourSandbox()
+  }
 
   // 隐形版权信息：window 只读归属对象 + 控制台启动 banner（源码仓库 / 许可证 / 上游署名）
   installAttribution()

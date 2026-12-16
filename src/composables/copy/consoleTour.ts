@@ -20,7 +20,7 @@ const zh: Dict = {
   'tour.previewBalance': '可用余额',
   'tour.previewCreate': '创建 API 密钥',
   'tour.previewKeyName': '示例密钥',
-  'tour.previewGroup': '示例分组',
+  'tour.previewGroup': '演示分组 B',
   'tour.previewSubmit': '创建',
   'tour.previewQuickImport': '快捷导入',
 
@@ -59,7 +59,7 @@ const en: Dict = {
   'tour.previewBalance': 'Balance',
   'tour.previewCreate': 'Create API key',
   'tour.previewKeyName': 'Demo key',
-  'tour.previewGroup': 'Demo group',
+  'tour.previewGroup': 'Demo group B',
   'tour.previewSubmit': 'Create',
   'tour.previewQuickImport': 'Quick import',
 

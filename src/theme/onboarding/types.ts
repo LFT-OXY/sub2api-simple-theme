@@ -7,7 +7,11 @@ export interface TourRect {
 
 export type TourPlacement = 'top' | 'bottom' | 'left' | 'right'
 
-export type TourActionType = 'navigate-keys' | 'open-quick-import'
+export type TourActionType =
+  | 'navigate-keys'
+  | 'open-create-modal'
+  | 'close-create-modal'
+  | 'open-quick-import'
 
 export type TourPreviewKind =
   | 'welcome'

@@ -1,6 +1,7 @@
 <template>
-  <div class="pv" :class="'pv--' + kind" aria-hidden="true">
-    <div class="pv-window">
+  <div ref="fitRef" class="pv-fit" :style="{ height: fitHeight + 'px' }" aria-hidden="true">
+    <div class="pv" :class="'pv--' + kind" :style="{ transform: 'scale(' + scale + ')' }">
+      <div class="pv-window">
       <aside class="pv-side">
         <span class="pv-logo"></span>
         <span class="pv-nav pv-nav--on"></span>
@@ -155,15 +156,16 @@
       </div>
     </div>
 
-    <svg class="pv-cursor" viewBox="0 0 24 24" width="18" height="18">
-      <path d="M4.5 3.2 19 11.2l-6.4 1.6-3.1 6.1z" fill="var(--st-ink)" stroke="var(--st-ink-inv)" stroke-width="1.5" stroke-linejoin="round" />
-    </svg>
-    <span class="pv-ripple"></span>
+      <svg class="pv-cursor" viewBox="0 0 24 24" width="18" height="18">
+        <path d="M4.5 3.2 19 11.2l-6.4 1.6-3.1 6.1z" fill="var(--st-ink)" stroke="var(--st-ink-inv)" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+      <span class="pv-ripple"></span>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
 import type { TourPreviewKind } from './types'
 
@@ -172,29 +174,67 @@ const { c } = useConsoleTourCopy()
 
 const showDash = computed(() => props.kind === 'welcome' || props.kind === 'goto-keys')
 const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'create')
+
+// 预览按原稿尺寸绘制，再随卡片宽度整体放大，保证桌面端与移动端都清晰可读。
+const DESIGN_WIDTH = 288
+const DESIGN_HEIGHT = 164
+const fitRef = ref<HTMLElement | null>(null)
+const scale = ref(1)
+const fitHeight = computed(() => Math.round(DESIGN_HEIGHT * scale.value))
+let resizeObserver: ResizeObserver | null = null
+
+function measurePreview(): void {
+  const width = fitRef.value?.clientWidth ?? 0
+  if (width > 0) scale.value = width / DESIGN_WIDTH
+}
+
+onMounted(() => {
+  measurePreview()
+  if (typeof ResizeObserver !== 'undefined' && fitRef.value) {
+    resizeObserver = new ResizeObserver(() => measurePreview())
+    resizeObserver.observe(fitRef.value)
+  } else {
+    window.addEventListener('resize', measurePreview)
+  }
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  resizeObserver = null
+  window.removeEventListener('resize', measurePreview)
+})
 </script>
 
 <style scoped>
-.pv {
+.pv-fit {
   position: relative;
-  height: 152px;
+  width: 100%;
+}
+
+.pv {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 288px;
+  height: 164px;
   overflow: hidden;
   border: 1px solid var(--st-line);
   border-radius: var(--st-r-sm);
   background: var(--st-bg-soft);
   color: var(--st-ink);
   font-family: var(--st-font-body);
+  transform-origin: top left;
 }
 
-.pv--welcome { --pv-dur: 2.4s; --to-x: 30%; --to-y: 38%; }
-.pv--goto-keys { --pv-dur: 3.2s; --to-x: 32%; --to-y: 58%; }
-.pv--create { --pv-dur: 2.8s; --to-x: 83%; --to-y: 28%; }
-.pv--input { --pv-dur: 2.6s; --to-x: 56%; --to-y: 45%; }
-.pv--provider { --pv-dur: 2.4s; --to-x: 58%; --to-y: 46%; }
-.pv--select { --pv-dur: 2.6s; --to-x: 56%; --to-y: 44%; }
-.pv--submit { --pv-dur: 2.2s; --to-x: 81%; --to-y: 78%; }
-.pv--import-card { --pv-dur: 2.5s; --to-x: 32%; --to-y: 76%; }
-.pv--import-pick { --pv-dur: 2.4s; --to-x: 44%; --to-y: 50%; }
+.pv--welcome { --pv-dur: 2.4s; --to-x: 32%; --to-y: 34%; }
+.pv--goto-keys { --pv-dur: 3.2s; --to-x: 32%; --to-y: 54%; }
+.pv--create { --pv-dur: 2.8s; --to-x: 83%; --to-y: 26%; }
+.pv--input { --pv-dur: 2.6s; --to-x: 56%; --to-y: 42%; }
+.pv--provider { --pv-dur: 2.4s; --to-x: 58%; --to-y: 43%; }
+.pv--select { --pv-dur: 2.6s; --to-x: 56%; --to-y: 42%; }
+.pv--submit { --pv-dur: 2.2s; --to-x: 81%; --to-y: 79%; }
+.pv--import-card { --pv-dur: 2.5s; --to-x: 32%; --to-y: 78%; }
+.pv--import-pick { --pv-dur: 2.4s; --to-x: 44%; --to-y: 42%; }
 
 .pv-window {
   position: absolute;
@@ -310,13 +350,13 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
 
 .pv-label {
   color: var(--st-ink-3);
-  font-size: 0.5rem;
-  line-height: 1.1;
+  font-size: 0.6rem;
+  line-height: 1.15;
 }
 
 .pv-amount {
   font-family: var(--st-font-display);
-  font-size: 0.92rem;
+  font-size: 1.04rem;
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.15;
@@ -363,7 +403,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
   border-color: var(--st-brand);
   background: var(--st-brand);
   color: var(--st-brand-ink);
-  font-size: 0.52rem;
+  font-size: 0.62rem;
   font-weight: 650;
   white-space: nowrap;
   transform-origin: center;
@@ -426,7 +466,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
   border-radius: 5px;
   background: var(--st-brand);
   color: var(--st-brand-ink);
-  font-size: 0.52rem;
+  font-size: 0.62rem;
   font-weight: 650;
   white-space: nowrap;
   transform-origin: center;
@@ -515,7 +555,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
   border-radius: 4px;
   background: var(--st-brand);
   color: var(--st-brand-ink);
-  font-size: 0.46rem;
+  font-size: 0.56rem;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -585,7 +625,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
 .pv-type-text {
   display: inline-block;
   color: var(--st-ink);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   font-weight: 550;
   line-height: 1;
   animation: pv-form-type var(--pv-dur) var(--st-ease) both;
@@ -615,7 +655,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
   border-radius: 4px;
   background: var(--st-brand);
   color: var(--st-brand-ink);
-  font-size: 0.46rem;
+  font-size: 0.56rem;
   font-weight: 650;
   line-height: 1;
 }
@@ -658,7 +698,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
 .pv-field__value {
   overflow: hidden;
   color: var(--st-ink);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   font-weight: 550;
   line-height: 1;
   text-overflow: ellipsis;
@@ -786,7 +826,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
   border-radius: 5px;
   background: var(--st-brand-soft);
   color: var(--st-brand-text);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   font-weight: 650;
   white-space: nowrap;
   transform-origin: center;
@@ -856,7 +896,7 @@ const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'cr
 
 .pv-pick-copy b {
   color: var(--st-ink);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   font-weight: 650;
   line-height: 1;
 }

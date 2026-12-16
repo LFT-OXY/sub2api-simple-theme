@@ -192,12 +192,12 @@ function updateCardPosition(): void {
   const card = cardRef.value
   const rect = props.targetRect
   if (isMobile.value) {
-    const cardH = card?.offsetHeight || 348
+    const cardH = card?.offsetHeight || 420
     const bottomTop = window.innerHeight - 12 - cardH
     const topBottom = 12 + cardH
-    const overlapsBottom = !!rect && rect.y + rect.height > bottomTop - 6
-    const overlapsTop = !!rect && rect.y < topBottom + 6
-    mobileAtTop.value = overlapsBottom && !overlapsTop
+    const bottomOverlap = rect ? Math.max(0, rect.y + rect.height - bottomTop) : 0
+    const topOverlap = rect ? Math.max(0, topBottom - rect.y) : 0
+    mobileAtTop.value = bottomOverlap > 0 && (topOverlap <= 0 || topOverlap < bottomOverlap)
     cardStyle.value = {}
     return
   }
@@ -208,8 +208,8 @@ function updateCardPosition(): void {
   }
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const cardW = card.offsetWidth || 344
-  const cardH = card.offsetHeight || 320
+  const cardW = card.offsetWidth || 456
+  const cardH = card.offsetHeight || 430
   const gap = 18
   const margin = 12
 
@@ -223,11 +223,21 @@ function updateCardPosition(): void {
   push('bottom')
   push('top')
 
+  const modalEl = Array.from(document.querySelectorAll<HTMLElement>('.modal-content')).find((el) => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0
+  })
+  const modalRect = modalEl?.getBoundingClientRect()
+  const inModal = !!modalRect
+    && rect.x >= modalRect.left - 2 && rect.y >= modalRect.top - 2
+    && rect.x + rect.width <= modalRect.right + 2 && rect.y + rect.height <= modalRect.bottom + 2
+  const anchor = inModal && modalRect ? modalRect : rect
+
   const positions: Record<TourPlacement, { left: number; top: number }> = {
-    right: { left: rect.x + rect.width + gap, top: rect.y + rect.height / 2 - cardH / 2 },
-    left: { left: rect.x - cardW - gap, top: rect.y + rect.height / 2 - cardH / 2 },
-    bottom: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y + rect.height + gap },
-    top: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y - cardH - gap },
+    right: { left: anchor.x + anchor.width + gap, top: rect.y + rect.height / 2 - cardH / 2 },
+    left: { left: anchor.x - cardW - gap, top: rect.y + rect.height / 2 - cardH / 2 },
+    bottom: { left: rect.x + rect.width / 2 - cardW / 2, top: anchor.y + anchor.height + gap },
+    top: { left: rect.x + rect.width / 2 - cardW / 2, top: anchor.y - cardH - gap },
   }
 
   let chosen: { left: number; top: number } | null = null
@@ -236,6 +246,27 @@ function updateCardPosition(): void {
     if (pos.left >= margin && pos.left + cardW <= vw - margin && pos.top >= margin && pos.top + cardH <= vh - margin) {
       chosen = pos
       break
+    }
+  }
+  if (!chosen) {
+    // 第二优先：主轴方向能放到目标/弹窗旁边时，允许把另一轴夹到视口内
+    for (const side of candidates) {
+      const pos = positions[side]
+      if (side === 'right' || side === 'left') {
+        if (pos.left < margin || pos.left + cardW > vw - margin) continue
+        const top = clamp(pos.top, margin, Math.max(margin, vh - cardH - margin))
+        if (top + cardH <= vh - margin) {
+          chosen = { left: pos.left, top }
+          break
+        }
+      } else {
+        if (pos.top < margin || pos.top + cardH > vh - margin) continue
+        const left = clamp(pos.left, margin, Math.max(margin, vw - cardW - margin))
+        if (left + cardW <= vw - margin) {
+          chosen = { left, top: pos.top }
+          break
+        }
+      }
     }
   }
 

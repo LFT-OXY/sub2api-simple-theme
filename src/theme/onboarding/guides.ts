@@ -1,6 +1,6 @@
 import type { TourStep } from './types'
 
-/** 单条新手引导：首页进入 API 密钥，用示例动画了解创建表单，再一路走到快捷导入，由用户自行选择 Agent。 */
+/** 单条新手引导：在真实页面上配合假数据完成建密钥并走到快捷导入，由用户自行选择 Agent。 */
 export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
   return [
     {
@@ -28,10 +28,13 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       title: c('tour.keys.create.title'),
       body: c('tour.keys.create.body'),
       preview: 'create',
+      nextAction: 'open-create-modal',
     },
     {
       id: 'keys-name',
       route: '/keys',
+      target: '[data-tour="key-form-name"]',
+      placement: 'right',
       title: c('tour.keys.name.title'),
       body: c('tour.keys.name.body'),
       preview: 'input',
@@ -39,6 +42,8 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
     {
       id: 'keys-provider',
       route: '/keys',
+      target: '[data-tour="key-form-provider"]',
+      placement: 'right',
       title: c('tour.keys.provider.title'),
       body: c('tour.keys.provider.body'),
       preview: 'provider',
@@ -46,6 +51,8 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
     {
       id: 'keys-group',
       route: '/keys',
+      target: '[data-tour="key-form-group"]',
+      placement: 'right',
       title: c('tour.keys.group.title'),
       body: c('tour.keys.group.body'),
       preview: 'select',
@@ -53,9 +60,12 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
     {
       id: 'keys-submit',
       route: '/keys',
+      target: '[data-tour="key-form-submit"]',
+      placement: 'right',
       title: c('tour.keys.submit.title'),
       body: c('tour.keys.submit.body'),
       preview: 'submit',
+      nextAction: 'close-create-modal',
     },
     {
       id: 'keys-quick-import',
