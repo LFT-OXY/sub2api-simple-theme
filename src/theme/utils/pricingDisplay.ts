@@ -310,6 +310,51 @@ export function buildPriceLines(
   return lines
 }
 
+export interface PriceTierGroup {
+  key: string
+  label: string
+  lines: PriceLine[]
+}
+
+/** 把展开后的价格行按区间/质量档位分组；无档位标签的行留在 base。 */
+export function splitPriceLinesByTier(lines: PriceLine[]): { tiers: PriceTierGroup[]; base: PriceLine[] } {
+  const tiers = new Map<string, PriceTierGroup>()
+  const base: PriceLine[] = []
+  for (const line of lines) {
+    if (!line.tierLabel) {
+      base.push(line)
+      continue
+    }
+    let group = tiers.get(line.tierLabel)
+    if (!group) {
+      group = { key: line.tierLabel, label: line.tierLabel, lines: [] }
+      tiers.set(line.tierLabel, group)
+    }
+    group.lines.push(line)
+  }
+  return { tiers: [...tiers.values()], base }
+}
+
+/** 推理强度默认选中倍率为 1 的档位；没有则取第一个已配置档位。 */
+export function defaultReasoningEffort(entries: Array<[string, number]>): string | null {
+  if (!entries.length) return null
+  return (entries.find(([, multiplier]) => multiplier === 1) ?? entries[0])[0]
+}
+
+/** 按档位标签选择区间；标签不匹配时按索引回退，再回退首档。 */
+export function pickIntervalByTier<T extends Pick<UserPricingInterval, 'tier_label' | 'min_tokens' | 'max_tokens'>>(
+  intervals: T[],
+  tierKey: string | null | undefined,
+  fallbackIndex?: number | null,
+): T | null {
+  if (!intervals.length) return null
+  if (!tierKey) return intervals[0]
+  const byLabel = intervals.find((iv) => tierLabelOfInterval(iv) === tierKey)
+  if (byLabel) return byLabel
+  if (fallbackIndex != null && fallbackIndex >= 0 && fallbackIndex < intervals.length) return intervals[fallbackIndex]
+  return intervals[0]
+}
+
 export type PriceUnitType = 'perMillion' | 'perImage' | 'perSecond' | 'perRequest'
 
 export function priceUnitType(line: Pick<PriceLine, 'kind' | 'field'>): PriceUnitType {

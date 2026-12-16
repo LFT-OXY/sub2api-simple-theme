@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
+import PricingTierSwitch from '@/theme/components/common/PricingTierSwitch.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ProviderIcon from '@/theme/components/icons/ProviderIcon.vue'
 import type {
@@ -21,6 +22,7 @@ import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLa
 import { displayPlatform, formatRate } from '@/theme/utils/availableChannelPlatform'
 import {
   buildPriceLines,
+  defaultReasoningEffort,
   displayPeriodRate,
   effectiveRateForMode,
   formatTimePeriodWindow,
@@ -28,6 +30,8 @@ import {
   isMediaPerRequestAmbiguous,
   normalizePricingMode,
   priceUnitType,
+  reasoningEffortEntries,
+  splitPriceLinesByTier,
   toRateFields,
   type PriceLine,
   type RateFields,
@@ -107,6 +111,8 @@ const pricingTrigger = ref<HTMLElement | null>(null)
 const pricingHovered = ref(false)
 const pricingCopied = ref(false)
 const pricingGroupId = ref<number | null>(null)
+const selectedTierKey = ref<string | null>(null)
+const selectedEffortKey = ref<string | null>(null)
 let pricingHideTimer: ReturnType<typeof setTimeout> | null = null
 let pricingCopiedTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -138,6 +144,8 @@ function cancelScheduledHide(): void {
 
 function resetTransientState(): void {
   pricingGroupId.value = null
+  selectedTierKey.value = null
+  selectedEffortKey.value = null
   pricingCopied.value = false
   if (pricingCopiedTimer) {
     clearTimeout(pricingCopiedTimer)
@@ -332,8 +340,50 @@ const pricingLines = computed<PriceLine[]>(() => {
   return pricing ? buildPriceLines(pricing, displayMode.value) : []
 })
 
+const priceLineSplit = computed(() => splitPriceLinesByTier(pricingLines.value))
+const tierOptions = computed(() => priceLineSplit.value.tiers.map(tier => ({ value: tier.key, label: tier.label })))
+const selectedTier = computed(() => {
+  const options = tierOptions.value
+  if (!options.length) return null
+  return options.find(option => option.value === selectedTierKey.value)?.value ?? options[0].value
+})
+const showTierSwitch = computed(() => tierOptions.value.length > 1)
+const activePricingLines = computed<PriceLine[]>(() => {
+  const split = priceLineSplit.value
+  if (split.tiers.length <= 1) return pricingLines.value
+  const active = split.tiers.find(tier => tier.key === selectedTier.value) ?? split.tiers[0]
+  return [
+    ...active.lines.map(line => ({ ...line, tierLabel: undefined })),
+    ...split.base,
+  ]
+})
+
 const activeRate = computed(() => effectiveRateForMode(rateFields.value, displayMode.value))
-const rateToneClass = computed(() => rateTone(activeRate.value))
+const effortEntries = computed(() => (
+  displayMode.value === 'token'
+    ? reasoningEffortEntries(pricingSource.value?.reasoning_effort_multipliers)
+    : []
+))
+const effortOptions = computed(() => effortEntries.value.map(([effort, multiplier]) => {
+  const meta = '×' + formatRate(multiplier)
+  return {
+    value: effort,
+    label: effort,
+    meta,
+    hint: t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier: formatRate(multiplier) }),
+  }
+}))
+const selectedEffort = computed(() => {
+  const entries = effortEntries.value
+  if (!entries.length) return null
+  return entries.some(([effort]) => effort === selectedEffortKey.value)
+    ? selectedEffortKey.value
+    : defaultReasoningEffort(entries)
+})
+const activeEffort = computed(() => effortEntries.value.find(([effort]) => effort === selectedEffort.value) ?? null)
+const effortMultiplier = computed(() => activeEffort.value?.[1] ?? 1)
+const displayRate = computed(() => activeRate.value * effortMultiplier.value)
+const rateToneClass = computed(() => rateTone(displayRate.value))
 
 type ReferenceReason = 'plaza-unavailable' | 'video-unverified' | 'media-rate-ambiguous' | null
 
@@ -350,6 +400,7 @@ const referenceReason = computed<ReferenceReason>(() => {
 const canComputeCurrent = computed(() => (
   authoritative.value && referenceReason.value === null && pricingLines.value.length > 0
 ))
+const showEffortSwitch = computed(() => canComputeCurrent.value && effortEntries.value.length > 1)
 
 const referenceWarning = computed(() => {
   switch (referenceReason.value) {
@@ -442,14 +493,14 @@ const timePricing = computed(() => {
 const timePriceGroups = computed(() => {
   const time = timePricing.value
   if (!time) return []
-  const tokenLines = pricingLines.value.filter(line => line.kind === 'token')
+  const tokenLines = activePricingLines.value.filter(line => line.kind === 'token')
   if (!tokenLines.length) return []
   return time.periods.map((period, index) => {
-    const rate = activeRate.value * period.multiplier
+    const rate = displayRate.value * period.multiplier
     return {
       key: `${index}-${period.start_time}-${period.end_time}`,
       window: formatTimePeriodWindow(period.start_time, period.end_time),
-      rateText: formatRate(displayPeriodRate(activeRate.value, period.multiplier)),
+      rateText: formatRate(displayPeriodRate(displayRate.value, period.multiplier)),
       lines: tokenLines.map(line => ({
         key: `${index}-${line.key}`,
         label: lineLabel(line),
@@ -470,26 +521,21 @@ const peakNote = computed(() => {
 })
 
 const reasoningNote = computed(() => {
-  if (displayMode.value !== 'token') return ''
-  const multipliers = pricingSource.value?.reasoning_effort_multipliers
-  if (!multipliers) return ''
-  const entries = Object.entries(multipliers)
-    .filter(([, value]) => typeof value === 'number' && Number.isFinite(value) && value > 0)
-    .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
-  if (!entries.length) return ''
-  const detail = entries.map(([effort, value]) => `${effort} ×${formatRate(value)}`).join(' · ')
-  return lc(
-    `推理强度倍率：${detail}`,
-    `Reasoning effort multipliers: ${detail}`,
-  )
+  const active = activeEffort.value
+  if (!active) return ''
+  const [effort, multiplier] = active
+  return t('modelPlaza.table.reasoningMultiplierHint', {
+    effort,
+    multiplier: formatRate(multiplier),
+  })
 })
 
 const scopeNote = computed(() => {
   if (!canComputeCurrent.value) return ''
   if (displayMode.value === 'token') {
     return lc(
-      '当前价按标准时段、标准服务档位与默认推理强度计算；分时、高峰及附加倍率按实际请求计费。',
-      'Shown at standard hours, standard service tier and default reasoning effort; time-based, peak and extra rates follow the actual request.',
+      '当前价按所选档位与推理强度计算（标准时段）；分时、高峰及附加倍率按实际请求计费。',
+      'Shown for the selected tier and reasoning effort at standard hours; time-based, peak and extra rates follow the actual request.',
     )
   }
   if (displayMode.value === 'image') {
@@ -675,10 +721,30 @@ onBeforeUnmount(() => {
                     <Icon name="infoCircle" size="xs" aria-hidden="true" />
                   </span>
                 </span>
-                <span v-if="canComputeCurrent" class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(activeRate) }}</span>
+                <span v-if="canComputeCurrent" class="ch__pricing-rate st-num" :class="rateToneClass">×{{ formatRate(displayRate) }}</span>
                 <span v-else class="ch__pricing-rate" :title="referenceWarning" aria-label="rate not applied">—</span>
               </div>
               <div class="ch__pricing-panel-body">
+                <div v-if="showTierSwitch || showEffortSwitch" class="ch__pricing-controls">
+                  <PricingTierSwitch
+                    v-if="showTierSwitch"
+                    :model-value="selectedTier ?? ''"
+                    :options="tierOptions"
+                    :label="lc('选择价格档位', 'Choose pricing tier')"
+                    :caption="lc('档位', 'Tier')"
+                    size="sm"
+                    @update:model-value="selectedTierKey = $event"
+                  />
+                  <PricingTierSwitch
+                    v-if="showEffortSwitch"
+                    :model-value="selectedEffort ?? ''"
+                    :options="effortOptions"
+                    :label="lc('选择推理强度', 'Choose reasoning effort')"
+                    :caption="lc('推理强度', 'Effort')"
+                    size="sm"
+                    @update:model-value="selectedEffortKey = $event"
+                  />
+                </div>
                 <table class="ch__pricing-prices">
                   <thead>
                     <tr>
@@ -688,13 +754,13 @@ onBeforeUnmount(() => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="line in pricingLines" :key="line.key">
+                    <tr v-for="line in activePricingLines" :key="line.key">
                       <th scope="row" class="ch__pricing-price-k">{{ lineLabel(line) }}</th>
-                      <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': canComputeCurrent && activeRate !== 1 }">
+                      <td class="ch__pricing-price-original st-num" :class="{ 'is-marked': canComputeCurrent && displayRate !== 1 }">
                         {{ formatPricingLine(line, 1) }}<span class="ch__pricing-price-unit">{{ lineUnit(line) }}</span>
                       </td>
                       <td v-if="canComputeCurrent" class="ch__pricing-price-current st-num">
-                        {{ formatPricingLine(line, activeRate) }}<span class="ch__pricing-price-unit">{{ lineUnit(line) }}</span>
+                        {{ formatPricingLine(line, displayRate) }}<span class="ch__pricing-price-unit">{{ lineUnit(line) }}</span>
                       </td>
                     </tr>
                   </tbody>
@@ -1024,6 +1090,7 @@ onBeforeUnmount(() => {
   color: var(--st-warn);
 }
 .ch__pricing-panel-body { padding: 8px 14px 13px; }
+.ch__pricing-controls { display: flex; flex-direction: column; gap: 6px; margin-bottom: 9px; }
 
 /* 费用：与模型详情弹窗同一套表格（类型 / 基准价 / 当前价） */
 .ch__pricing-prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
