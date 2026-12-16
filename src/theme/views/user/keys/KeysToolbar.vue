@@ -47,7 +47,7 @@
       </template>
       <span v-else class="keys__count">{{ vm.c('usercore.keys.countLabel', { count: vm.total }) }}</span>
     </div>
-    <div class="keys__search">
+    <div class="keys__search" data-tour="keys-search">
       <SearchInput
         :model-value="vm.filterSearch"
         :placeholder="vm.c('usercore.keys.search')"
@@ -139,6 +139,7 @@
 
   <div class="keys__links">
     <EndpointPopover
+      data-tour="keys-endpoint"
       :api-base-url="vm.endpointBaseUrl"
       :custom-endpoints="vm.customEndpoints || []"
     />

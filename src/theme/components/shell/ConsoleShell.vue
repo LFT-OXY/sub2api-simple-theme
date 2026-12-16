@@ -123,9 +123,11 @@
                     <div class="cc__user-card">
                       <UserAccountCard
                         :palette="palette"
+                        show-tour
                         @select-palette="palette = $event"
                         @navigate="menuOpen = false"
                         @logout="signOut"
+                        @start-tour="startTourFromMenu"
                       />
                     </div>
                   </PopoverContent>
@@ -180,6 +182,7 @@
 
     </div>
     <UserContextMenu />
+    <ConsoleTourHost ref="tourHostRef" />
   </div>
 </template>
 
@@ -208,6 +211,7 @@ import { SLIDE_DURATION, useSlidingIndicator } from '@/theme/composables/useSlid
 import { sanitizeSvg } from '@/utils/sanitize'
 import { provideUserShell } from '@/composables/useUserShell'
 import UserContextMenu from './UserContextMenu.vue'
+import ConsoleTourHost from '@/theme/onboarding/ConsoleTourHost.vue'
 import { useContextMenu } from '@/theme/composables/useUserContextMenu'
 import type { UserContextMenuItem } from '@/theme/composables/useUserContextMenu'
 import { useClipboard } from '@/composables/useClipboard'
@@ -459,6 +463,12 @@ watch(
 
 /* ---- 头像卡片 ---- */
 const menuOpen = ref(false)
+const tourHostRef = ref<InstanceType<typeof ConsoleTourHost> | null>(null)
+
+function startTourFromMenu() {
+  menuOpen.value = false
+  void nextTick().then(() => tourHostRef.value?.startTour())
+}
 const palette = useUserPalette()
 
 function closeDrawerOnEsc(e: KeyboardEvent) {

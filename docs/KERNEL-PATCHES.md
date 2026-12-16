@@ -58,7 +58,7 @@
 
 以下文件上游没有，不计入补丁：
 
-- `composables/copy/{auth,billing,misc,userCore}.ts`
+- `composables/copy/{auth,billing,misc,userCore,consoleTour}.ts`
 - `i18n/locales/{zh,en}/admin/base.ts`（用户端引用的管理端文案子集）
 - `i18n/localeKey.ts`（语言偏好存储键，i18n 与构建期预载脚本共用）
 - `composables/{useBoundaryFloating,useNavLinks,useSimpleCopy,useTabBarNav,useUserShell}.ts`

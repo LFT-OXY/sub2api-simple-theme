@@ -1,0 +1,255 @@
+<template>
+  <Teleport to="body">
+    <div class="st-tour-layer">
+      <div
+        class="st-tour-blocker"
+        :class="{ 'is-clear': !!targetRect }"
+        aria-hidden="true"
+        @pointerdown.prevent.stop
+        @click.prevent.stop
+      ></div>
+
+      <div v-if="targetRect" class="st-tour-hole" :style="holeStyle" aria-hidden="true"></div>
+
+      <div
+        v-if="cursor.visible"
+        class="st-tour-cursor"
+        :class="{ 'is-pressing': cursor.pressing }"
+        :style="cursorStyle"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24">
+          <path
+            d="M4.5 3.2 19 11.2l-6.4 1.6-3.1 6.1z"
+            fill="var(--st-ink)"
+            stroke="var(--st-ink-inv)"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <span
+        v-if="ripple"
+        :key="ripple.id"
+        class="st-tour-ripple"
+        :style="{ left: ripple.x + 'px', top: ripple.y + 'px' }"
+        aria-hidden="true"
+      ></span>
+
+      <span
+        v-if="actionHint"
+        :key="actionHint.id"
+        class="st-tour-hint"
+        :style="{ left: actionHint.x + 'px', top: actionHint.y + 'px' }"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M3 8.5l3.2 3.2L13 5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        {{ actionHint.text }}
+      </span>
+
+      <section
+        v-if="ready"
+        ref="cardRef"
+        class="st-tour-card"
+        :data-step="step.id"
+        :class="{ 'st-tour-card--center': !targetRect }"
+        :style="cardStyle"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="st-tour-title"
+        aria-describedby="st-tour-body"
+        tabindex="-1"
+      >
+        <header class="st-tour-head">
+          <span class="st-tour-eyebrow">{{ c('tour.eyebrow') }}</span>
+          <span class="st-tour-count st-num">{{ index + 1 }} / {{ total }}</span>
+        </header>
+
+        <div class="st-tour-bars" aria-hidden="true">
+          <span v-for="n in total" :key="n" :class="{ 'is-on': n <= index + 1 }"></span>
+        </div>
+
+        <h2 id="st-tour-title" class="st-tour-title">{{ step.title }}</h2>
+        <p id="st-tour-body" class="st-tour-body">{{ step.body }}</p>
+
+        <footer class="st-tour-foot">
+          <button type="button" class="st-tour-skip" @click="emit('skip')">
+            {{ c('tour.skip') }}
+          </button>
+          <div class="st-tour-actions">
+            <button
+              v-if="index > 0"
+              type="button"
+              class="st-btn st-btn--quiet st-btn--sm"
+              :disabled="busy"
+              @click="emit('prev')"
+            >
+              {{ c('tour.prev') }}
+            </button>
+            <button
+              type="button"
+              class="st-btn st-btn--primary st-btn--sm"
+              data-tour-primary
+              :disabled="busy"
+              @click="emit('next')"
+            >
+              {{ primaryLabel }}
+            </button>
+          </div>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
+import type { ActionHintState, CursorState, RippleState, TourPlacement, TourRect, TourStep } from './useConsoleTour'
+
+const props = defineProps<{
+  step: TourStep
+  index: number
+  total: number
+  ready: boolean
+  busy: boolean
+  targetRect: TourRect | null
+  cursor: CursorState
+  ripple: RippleState | null
+  actionHint: ActionHintState | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'next'): void
+  (e: 'prev'): void
+  (e: 'skip'): void
+}>()
+
+const { c } = useConsoleTourCopy()
+const cardRef = ref<HTMLElement | null>(null)
+const isMobile = ref(false)
+const cardStyle = ref<Record<string, string>>({})
+
+const holeStyle = computed<Record<string, string>>((): Record<string, string> => {
+  const rect = props.targetRect
+  if (!rect) return {}
+  const pad = 6
+  return {
+    left: rect.x - pad + 'px',
+    top: rect.y - pad + 'px',
+    width: rect.width + pad * 2 + 'px',
+    height: rect.height + pad * 2 + 'px',
+  }
+})
+
+const cursorStyle = computed<Record<string, string>>(() => ({
+  transform: `translate3d(${props.cursor.x}px, ${props.cursor.y}px, 0)`,
+}))
+
+const primaryLabel = computed(() => {
+  if (props.index === 0) return c('tour.start')
+  if (props.index >= props.total - 1) return c('tour.done')
+  return c('tour.next')
+})
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}
+
+function updateMedia(): void {
+  isMobile.value = window.innerWidth < 640
+}
+
+function updateCardPosition(): void {
+  const card = cardRef.value
+  const rect = props.targetRect
+  if (!card || !rect || isMobile.value) {
+    cardStyle.value = {}
+    return
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const cardW = card.offsetWidth || 352
+  const cardH = card.offsetHeight || 180
+  const gap = 18
+  const margin = 12
+
+  const candidates: TourPlacement[] = []
+  const push = (value: TourPlacement | undefined) => {
+    if (value && !candidates.includes(value)) candidates.push(value)
+  }
+  push(props.step.placement)
+  push('bottom')
+  push('top')
+  push('right')
+  push('left')
+
+  const positions: Record<TourPlacement, { left: number; top: number }> = {
+    bottom: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y + rect.height + gap },
+    top: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y - cardH - gap },
+    right: { left: rect.x + rect.width + gap, top: rect.y + rect.height / 2 - cardH / 2 },
+    left: { left: rect.x - cardW - gap, top: rect.y + rect.height / 2 - cardH / 2 },
+  }
+
+  let chosen = positions.bottom
+  for (const side of candidates) {
+    const pos = positions[side]
+    if (pos.left >= margin && pos.left + cardW <= vw - margin && pos.top >= margin && pos.top + cardH <= vh - margin) {
+      chosen = pos
+      break
+    }
+  }
+
+  cardStyle.value = {
+    left: clamp(chosen.left, margin, Math.max(margin, vw - cardW - margin)) + 'px',
+    top: clamp(chosen.top, margin, Math.max(margin, vh - cardH - margin)) + 'px',
+  }
+}
+
+function focusCard(): void {
+  if (!props.ready) return
+  void nextTick().then(() => {
+    const card = cardRef.value
+    const primary = card?.querySelector<HTMLElement>('[data-tour-primary]') ?? card
+    primary?.focus({ preventScroll: true })
+  })
+}
+
+watch(
+  [() => props.ready, () => props.step.id],
+  async () => {
+    await nextTick()
+    updateCardPosition()
+    focusCard()
+  },
+  { immediate: true },
+)
+
+watch(
+  [() => props.targetRect, isMobile],
+  async () => {
+    await nextTick()
+    updateCardPosition()
+  },
+)
+
+function onResize(): void {
+  updateMedia()
+  updateCardPosition()
+}
+
+onMounted(() => {
+  updateMedia()
+  updateCardPosition()
+  window.addEventListener('resize', onResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+})
+</script>
+
+<style src="./consoleTour.css"></style>

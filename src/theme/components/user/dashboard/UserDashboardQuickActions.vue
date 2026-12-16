@@ -52,7 +52,13 @@ onMounted(() => {
     </header>
 
     <nav class="dash-quick__grid" :aria-label="c('usercore.dash.quickTitle')">
-      <RouterLink v-for="item in actions" :key="item.to" :to="item.to" class="dash-quick__item">
+      <RouterLink
+        v-for="item in actions"
+        :key="item.to"
+        :to="item.to"
+        class="dash-quick__item"
+        :data-tour="item.to === '/keys' ? 'dash-quick-keys' : undefined"
+      >
         <Icon :name="item.icon" class="dash-quick__icon" size="sm" aria-hidden="true" />
         <span class="dash-quick__label">{{ item.title }}</span>
       </RouterLink>
