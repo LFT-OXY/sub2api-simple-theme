@@ -852,8 +852,16 @@ function methodLimits() {
 }
 
 function subscriptionPlans() {
+  const group = DEMO_GROUPS.find((item) => item.id === 3)
+  const peak = {
+    peak_rate_enabled: group?.peak_rate_enabled ?? false,
+    peak_start: group?.peak_start ?? '',
+    peak_end: group?.peak_end ?? '',
+    peak_rate_multiplier: group?.peak_rate_multiplier ?? 1,
+  }
   return [
     {
+      ...peak,
       id: 1,
       group_id: 3,
       group_platform: 'openai',
@@ -874,6 +882,7 @@ function subscriptionPlans() {
       sort_order: 1,
     },
     {
+      ...peak,
       id: 2,
       group_id: 3,
       group_platform: 'openai',
