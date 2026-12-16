@@ -1,6 +1,8 @@
 /* 用户端控制台新手引导（demo 分支原型）：顶部演示小窗 + 页面高亮与虚拟光标，全部基于 --st-* 令牌。 */
 
 .st-tour-layer {
+  /* 弹窗打开时 modal 会锁住 body 的 pointer-events，引导层需显式恢复可点击 */
+  pointer-events: auto;
   font-family: var(--st-font-body);
   font-size: 14px;
   line-height: 1.58;
@@ -115,6 +117,7 @@
 .st-tour-card {
   position: fixed;
   z-index: 100000040;
+  pointer-events: auto;
   width: 456px;
   max-height: calc(100dvh - 24px);
   padding: 18px 20px 16px;
