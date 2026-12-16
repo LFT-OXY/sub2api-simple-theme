@@ -1599,6 +1599,9 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 }
 .catalog-card__official {
   margin: 6px 0 0;
+  max-height: calc(1.45em * 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--st-ink-3);
   font-size: 0.66rem;
   line-height: 1.45;

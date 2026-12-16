@@ -126,7 +126,6 @@ const pricingStyle = computed<Record<string, string>>(() => ({
   top: pricingPosition.value.y + 'px',
   left: pricingPosition.value.x + 'px',
   maxHeight: pricingMaxHeight.value ? pricingMaxHeight.value + 'px' : '',
-  overflowY: pricingMaxHeight.value ? 'auto' : '',
 }))
 
 const handle: ModelPricingHandle = { close: () => hidePricing() }
@@ -590,6 +589,7 @@ onBeforeUnmount(() => {
       @mouseleave="onPricingLeave"
     >
       <template v-if="pricingOpen">
+        <div class="ch__pricing-scroll">
         <div class="ch__pricing-head">
           <span class="ch__pricing-mark" :style="{ '--accent': platformAccent }" aria-hidden="true">
             <ModelIcon :model="model.name" size="22px" />
@@ -743,6 +743,7 @@ onBeforeUnmount(() => {
             <span>{{ lc('该模型暂无定价信息', 'No pricing info for this model') }}</span>
           </div>
         </div>
+        </div>
       </template>
     </div>
   </Teleport>
@@ -806,6 +807,8 @@ onBeforeUnmount(() => {
 /* ---- 模型价格浮层（hover / click） ---- */
 .ch__pricing {
   z-index: 100000030;
+  display: flex;
+  flex-direction: column;
   width: 380px;
   max-width: calc(100vw - 24px);
   border: 1px solid var(--st-line);
@@ -813,8 +816,16 @@ onBeforeUnmount(() => {
   background: var(--st-bg);
   box-shadow: var(--st-shadow-3);
   overflow: hidden;
-  overscroll-behavior: contain;
   pointer-events: auto;
+}
+.ch__pricing-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: calc(var(--st-r-md) - 1px);
+  clip-path: inset(0 round calc(var(--st-r-md) - 1px));
 }
 .ch__pricing-head {
   display: flex;
