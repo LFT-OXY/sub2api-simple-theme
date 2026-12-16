@@ -37,23 +37,42 @@
 
 ## 界面预览
 
-默认跟随系统主题（系统为亮色时呈现亮色界面），也可在顶栏手动切换亮/暗。
+默认跟随系统主题（系统为亮色时呈现亮色界面），也可在顶栏手动切换亮 / 暗。
+截图按界面语言分别生成：本中文文档使用中文界面，[English README](README_EN.md) 使用英文界面。
 
-| 桌面 · 亮色（默认） | 桌面 · 暗色 |
-| --- | --- |
-| ![首页 · 亮色](docs/screenshots/home-light.png) | ![首页 · 暗色](docs/screenshots/home-dark.png) |
+### 桌面端
 
-| 移动端 · 亮色 | 移动端 · 暗色 |
+| 首页 · 亮色（默认） | 首页 · 暗色 |
 | --- | --- |
-| ![首页 · 移动亮色](docs/screenshots/home-mobile-light.png) | ![首页 · 移动暗色](docs/screenshots/home-mobile-dark.png) |
+| ![首页 · 亮色](docs/screenshots/zh/desktop/home-light.png) | ![首页 · 暗色](docs/screenshots/zh/desktop/home-dark.png) |
 
 | 仪表盘 | API 密钥 |
 | --- | --- |
-| ![仪表盘](docs/screenshots/dashboard.png) | ![API 密钥](docs/screenshots/keys.png) |
+| ![仪表盘](docs/screenshots/zh/desktop/dashboard.png) | ![API 密钥](docs/screenshots/zh/desktop/keys.png) |
 
-| 使用记录 | 登录 |
+| 使用记录 | 模型广场 |
 | --- | --- |
-| ![使用记录](docs/screenshots/usage.png) | ![登录](docs/screenshots/login.png) |
+| ![使用记录](docs/screenshots/zh/desktop/usage.png) | ![模型广场](docs/screenshots/zh/desktop/model-plaza.png) |
+
+| 可用渠道 | 登录 |
+| --- | --- |
+| ![可用渠道](docs/screenshots/zh/desktop/channels.png) | ![登录](docs/screenshots/zh/desktop/login.png) |
+
+### 移动端
+
+> 移动端与桌面端分开呈现：按 390×844 视口（2x）截取，覆盖首页、主要控制台页面与登录。
+
+| 首页 · 亮色 | 首页 · 暗色 |
+| --- | --- |
+| ![移动端首页 · 亮色](docs/screenshots/zh/mobile/home-light.png) | ![移动端首页 · 暗色](docs/screenshots/zh/mobile/home-dark.png) |
+
+| 仪表盘 | API 密钥 | 使用记录 |
+| --- | --- | --- |
+| ![移动端仪表盘](docs/screenshots/zh/mobile/dashboard.png) | ![移动端 API 密钥](docs/screenshots/zh/mobile/keys.png) | ![移动端使用记录](docs/screenshots/zh/mobile/usage.png) |
+
+| 模型广场 | 可用渠道 | 登录 |
+| --- | --- | --- |
+| ![移动端模型广场](docs/screenshots/zh/mobile/model-plaza.png) | ![移动端可用渠道](docs/screenshots/zh/mobile/channels.png) | ![移动端登录](docs/screenshots/zh/mobile/login.png) |
 
 > 截图中的联系方式、域名、密钥、账号均为虚拟值。
 
