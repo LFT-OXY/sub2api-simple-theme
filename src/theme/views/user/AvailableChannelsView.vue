@@ -2,7 +2,7 @@
   <UserShell>
     <section class="st-section--tight ch">
       <div class="st-shell ch__layout">
-        <aside class="ch__filters st-card" data-tour="ch-filters">
+        <aside class="ch__filters st-card">
           <div class="flex items-start justify-between gap-2.5">
             <div class="ch__filters-copy">
               <span class="ch__filters-title">{{ lc('筛选', 'Filters') }}</span>
@@ -28,7 +28,7 @@
         </aside>
 
         <div class="ch__main">
-          <header class="ch__toolbar" data-tour="ch-toolbar">
+          <header class="ch__toolbar">
             <div class="flex flex-col gap-0.5">
               <span class="ch__count st-num" aria-live="polite">
                 {{ filteredCards.length === 1
@@ -38,7 +38,7 @@
               <span class="ch__hint">{{ lc('悬停或点击模型，查看基准价与当前价', 'Hover or click a model to compare base price with your price') }}</span>
             </div>
             <div class="ch__tools">
-              <label class="ch__search" data-tour="ch-search">
+              <label class="ch__search">
                 <Icon name="search" size="sm" aria-hidden="true" />
                 <input
                   v-model="searchQuery"
@@ -59,7 +59,7 @@
               </button>
               <PopoverRoot v-model:open="filtersOpen">
                 <PopoverTrigger as-child>
-                  <button type="button" class="st-btn st-btn--quiet ch__filters-toggle" data-tour="ch-filters-toggle">
+                  <button type="button" class="st-btn st-btn--quiet ch__filters-toggle">
                     <Icon name="filter" size="sm" aria-hidden="true" />
                     {{ lc('筛选', 'Filters') }}
                   </button>
@@ -124,7 +124,7 @@
             </article>
           </div>
 
-          <div v-else-if="filteredCards.length" class="ch__grid" data-tour="ch-cards">
+          <div v-else-if="filteredCards.length" class="ch__grid">
             <article v-for="card in filteredCards" :key="card.key" class="st-card ch-card">
               <header class="ch-card__head">
                 <span class="ch-card__icon" :style="{ '--accent': platformAccentColor(displayPlatform(card.section)) }">

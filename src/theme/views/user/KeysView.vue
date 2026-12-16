@@ -12,7 +12,7 @@
           @create="showCreateModal = true"
         />
 
-        <div v-else-if="viewMode === 'table'" class="keys__table-wrap" data-tour="keys-list">
+        <div v-else-if="viewMode === 'table'" class="keys__table-wrap">
           <LoadingOverlay :show="pagingKeys" :label="t('common.loading')" />
           <KeysTable :rows="apiKeys" :vm="keysTableVm" />
         </div>

@@ -47,7 +47,7 @@
       </template>
       <span v-else class="keys__count">{{ vm.c('usercore.keys.countLabel', { count: vm.total }) }}</span>
     </div>
-    <div class="keys__search" data-tour="keys-search">
+    <div class="keys__search">
       <SearchInput
         :model-value="vm.filterSearch"
         :placeholder="vm.c('usercore.keys.search')"
@@ -71,7 +71,6 @@
     <div class="keys__toolbar-end">
       <SegmentedControl
         class="keys__viewseg"
-        data-tour="keys-view-toggle"
         size="compact"
         :model-value="vm.viewMode"
         :options="[{ value: 'cards', label: vm.lc('卡片', 'Cards') }, { value: 'table', label: vm.lc('表格', 'Table') }]"
@@ -140,7 +139,6 @@
 
   <div class="keys__links">
     <EndpointPopover
-      data-tour="keys-endpoint"
       :api-base-url="vm.endpointBaseUrl"
       :custom-endpoints="vm.customEndpoints || []"
     />

@@ -1,6 +1,6 @@
 <template>
   <BaseDialog :show="show" :title="t('keys.quickImport')" width="normal" @close="handleClose">
-    <div class="flex flex-col gap-2.5">
+    <div class="flex flex-col gap-2.5" data-tour="quick-import-options">
       <div class="flex flex-col gap-2">
         <button
           type="button"

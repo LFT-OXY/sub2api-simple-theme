@@ -35,9 +35,6 @@ export const NAV_ICONS: Record<string, IconName> = {
   '/redeem': 'gift',
   '/affiliate': 'users',
 
-  // —— 帮助 ——
-  '/guide': 'questionCircle',
-
   // —— 管理端入口 ——
   '/admin/dashboard': 'shield',
 }

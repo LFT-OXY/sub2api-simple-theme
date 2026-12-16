@@ -61,7 +61,7 @@
 - `composables/copy/{auth,billing,misc,userCore,consoleTour}.ts`
 - `i18n/locales/{zh,en}/admin/base.ts`（用户端引用的管理端文案子集）
 - `i18n/localeKey.ts`（语言偏好存储键，i18n 与构建期预载脚本共用）
-- `composables/{useBoundaryFloating,useNavLinks,useSimpleCopy,useTabBarNav,useUserShell}.ts`（useSimpleCopy 增补帮助/使用指南导航文案）
+- `composables/{useBoundaryFloating,useNavLinks,useSimpleCopy,useTabBarNav,useUserShell}.ts`
 - `constants/onboardingSteps.ts`、`i18n/syncDocumentTitle.ts`
 - `utils/{agentImport,attribution,attribution.generated,theme-transition}.ts`
 

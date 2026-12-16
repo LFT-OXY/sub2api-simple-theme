@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
   <UserShell>
     <section class="st-section dash">
       <div class="st-shell dash__inner">
-        <div class="dash__notice-row" :class="{ 'dash__notice-row--with-group': hasContactChannels }" data-tour="dash-notice">
+        <div class="dash__notice-row" :class="{ 'dash__notice-row--with-group': hasContactChannels }">
           <button
             type="button"
             class="st-card dash__notice"
@@ -204,14 +204,14 @@ onBeforeUnmount(() => {
         <AnnouncementDetailDialog :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
 
         <div class="dash__overview">
-          <article v-if="showStatsSkeleton" class="st-card st-card--pad dash__loading st-skeleton-delay" data-tour="dash-stats" aria-busy="true" :aria-label="t('common.loading')">
+          <article v-if="showStatsSkeleton" class="st-card st-card--pad dash__loading st-skeleton-delay" aria-busy="true" :aria-label="t('common.loading')">
             <div v-for="i in 6" :key="i" class="dash__loading-cell" aria-hidden="true">
               <span class="st-skeleton dash__loading-label"></span>
               <span class="st-skeleton dash__loading-number"></span>
             </div>
           </article>
-          <UserDashboardStats v-else-if="stats" data-tour="dash-stats" :stats="stats" :balance="authStore.user?.balance ?? 0" :is-simple="authStore.isSimpleMode" />
-          <article v-else class="st-card st-card--pad dash__error" data-tour="dash-stats" role="status">
+          <UserDashboardStats v-else-if="stats" :stats="stats" :balance="authStore.user?.balance ?? 0" :is-simple="authStore.isSimpleMode" />
+          <article v-else class="st-card st-card--pad dash__error" role="status">
             <h2 class="st-display-3">{{ c('usercore.errorTitle') }}</h2>
             <p class="st-body">{{ c('usercore.errorBody') }}</p>
             <button type="button" class="st-btn st-btn--quiet st-btn--sm" @click="loadStats">{{ c('usercore.retry') }}</button>
@@ -220,7 +220,6 @@ onBeforeUnmount(() => {
         </div>
 
         <UserDashboardCharts
-          data-tour="dash-charts"
           v-model:range="range"
           v-model:granularity="granularity"
           :loading="loadingCharts"
@@ -231,8 +230,8 @@ onBeforeUnmount(() => {
         />
 
         <div class="dash__bottom" :class="{ 'dash__bottom--with-status': monitorEnabled }">
-          <UserDashboardRecentUsage data-tour="dash-recent" :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
-          <UserDashboardServiceStatus v-if="monitorEnabled" data-tour="dash-status" />
+          <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
+          <UserDashboardServiceStatus v-if="monitorEnabled" />
         </div>
       </div>
     </section>

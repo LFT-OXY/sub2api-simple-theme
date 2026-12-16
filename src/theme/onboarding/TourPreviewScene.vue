@@ -18,7 +18,7 @@
           <div class="pv-stats">
             <div class="pv-stats-copy">
               <span class="pv-label">{{ c('tour.previewBalance') }}</span>
-              <strong class="pv-amount">$888.50</strong>
+              <strong class="pv-amount">$1,280.00</strong>
             </div>
             <div class="pv-bars">
               <span></span><span></span><span></span>
@@ -30,51 +30,27 @@
             <span class="pv-action"></span>
           </div>
           <div class="pv-chart">
-            <span></span><span></span><span></span><span></span><span></span>
+            <span v-for="n in 5" :key="n"></span>
           </div>
         </div>
 
         <div v-if="showKeys" class="pv-keys">
-          <div class="pv-toolbar">
-            <span class="pv-search" :class="{ 'pv-search--active': kind === 'search' }">
-              <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.2" />
-                <path d="M10.2 10.2 13.5 13.5" stroke-linecap="round" />
-              </svg>
-              <span v-if="kind === 'search'" class="pv-search-text">{{ c('tour.searchFallback') }}</span>
-              <span v-else class="pv-search-placeholder">{{ c('tour.previewSearch') }}</span>
-            </span>
+          <div class="pv-keys-toolbar">
+            <span class="pv-search"></span>
             <span class="pv-create-btn">{{ c('tour.previewCreate') }}</span>
           </div>
-
-          <div v-if="kind === 'endpoint'" class="pv-endpoint">
-            <span class="pv-endpoint-label">{{ c('tour.previewEndpoint') }}</span>
-            <code>http://localhost:3000</code>
-            <span class="pv-copy">
-              <svg class="pv-copy-copy" viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <rect x="5" y="5" width="8" height="8" rx="1.6" />
-                <path d="M3 10.5V4.6C3 3.7 3.7 3 4.6 3h5.9" stroke-linecap="round" />
-              </svg>
-              <svg class="pv-copy-check" viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M3 8.5l3.2 3.2L13 5" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </span>
-            <span class="pv-copied">{{ c('tour.copiedHint') }}</span>
-          </div>
-
           <div class="pv-cards">
             <div class="pv-key-card">
               <span class="pv-key-name"></span>
               <span class="pv-key-bar"></span>
               <span class="pv-key-bar pv-key-bar--short"></span>
             </div>
-            <div class="pv-key-card pv-key-card--second">
+            <div class="pv-key-card">
               <span class="pv-key-name"></span>
               <span class="pv-key-bar"></span>
               <span class="pv-key-bar pv-key-bar--short"></span>
             </div>
           </div>
-
           <div v-if="kind === 'create'" class="pv-modal">
             <span class="pv-modal-title"></span>
             <span class="pv-input"></span>
@@ -83,60 +59,98 @@
           </div>
         </div>
 
-        <div v-if="showGeneric" class="pv-generic">
-          <template v-if="kind === 'range'">
-            <div class="pv-pills"><span>24h</span><span>7d</span><span>30d</span></div>
-            <div class="pv-chart pv-chart--tall"><span v-for="n in 6" :key="n"></span></div>
-          </template>
-          <template v-else-if="kind === 'stats'">
-            <div class="pv-statgrid">
-              <div v-for="n in 4" :key="n" class="pv-statmini"><i></i><b></b></div>
+        <div v-if="kind === 'input' || kind === 'provider' || kind === 'select' || kind === 'submit'" class="pv-generic">
+          <div v-if="kind === 'input'" class="pv-form">
+            <span class="pv-form__title"></span>
+            <div class="pv-field pv-field--active">
+              <i class="pv-field__label"></i>
+              <span class="pv-field__box">
+                <b class="pv-type-text">{{ c('tour.previewKeyName') }}</b>
+              </span>
             </div>
-            <div class="pv-rows"><span v-for="n in 3" :key="n"></span></div>
-          </template>
-          <template v-else-if="kind === 'chart'">
-            <div class="pv-chartsolo"><span v-for="n in 6" :key="n"></span></div>
-            <div class="pv-rows"><span v-for="n in 2" :key="n"></span></div>
-          </template>
-          <template v-else-if="kind === 'filters'">
-            <div class="pv-filters"><span v-for="n in 3" :key="n"></span></div>
-            <div class="pv-rows"><span v-for="n in 3" :key="n"></span></div>
-          </template>
-          <template v-else-if="kind === 'table'">
-            <div class="pv-table">
-              <span v-for="n in 5" :key="n" class="pv-tr"><i></i><i></i><i></i></span>
+            <div class="pv-field">
+              <i class="pv-field__label"></i>
+              <span class="pv-field__box pv-field__box--muted"></span>
             </div>
-          </template>
-          <template v-else-if="kind === 'cards'">
-            <div class="pv-cards">
-              <div v-for="n in 2" :key="n" class="pv-key-card">
-                <span class="pv-key-name"></span>
-                <span class="pv-key-bar"></span>
-                <span class="pv-key-bar pv-key-bar--short"></span>
-              </div>
+            <div class="pv-form__foot">
+              <span class="pv-btn-ghost"></span>
+              <span class="pv-btn-main"></span>
             </div>
-            <div class="pv-rows"><span v-for="n in 2" :key="n"></span></div>
-          </template>
-          <template v-else-if="kind === 'toggle'">
-            <div class="pv-toolbar">
-              <span class="pv-seg"><i class="pv-seg-thumb"></i><span></span><span></span></span>
-              <span class="pv-mini-add">+</span>
+          </div>
+
+          <div v-else-if="kind === 'provider'" class="pv-form">
+            <span class="pv-form__title"></span>
+            <i class="pv-field__label"></i>
+            <div class="pv-providers">
+              <span class="pv-provider"></span>
+              <span class="pv-provider pv-provider--pick"><i></i></span>
+              <span class="pv-provider"></span>
             </div>
-            <div class="pv-cards">
-              <div v-for="n in 2" :key="n" class="pv-key-card">
-                <span class="pv-key-name"></span>
-                <span class="pv-key-bar"></span>
-                <span class="pv-key-bar pv-key-bar--short"></span>
-              </div>
+            <div class="pv-form__foot">
+              <span class="pv-btn-ghost"></span>
+              <span class="pv-btn-main"></span>
             </div>
-          </template>
-          <template v-else-if="kind === 'click'">
-            <div class="pv-clickcard">
-              <span class="pv-clickline"></span>
-              <span class="pv-clickline pv-clickline--short"></span>
-              <span class="pv-action pv-action--primary">{{ c('tour.previewCreate') }}</span>
+          </div>
+
+          <div v-else-if="kind === 'select'" class="pv-form">
+            <span class="pv-form__title"></span>
+            <i class="pv-field__label"></i>
+            <span class="pv-field__box pv-field__box--active">
+              <b class="pv-field__value">{{ c('tour.previewGroup') }}</b>
+              <i class="pv-field__caret"></i>
+            </span>
+            <div class="pv-options">
+              <span class="pv-option"></span>
+              <span class="pv-option pv-option--pick"></span>
+              <span class="pv-option"></span>
             </div>
-          </template>
+          </div>
+
+          <div v-else class="pv-form pv-form--submit">
+            <span class="pv-form__title"></span>
+            <span class="pv-summary"></span>
+            <span class="pv-summary pv-summary--short"></span>
+            <div class="pv-form__foot">
+              <span class="pv-btn-ghost"></span>
+              <span class="pv-btn-main pv-btn-main--text">{{ c('tour.previewSubmit') }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="kind === 'import-card'" class="pv-generic">
+          <div class="pv-impcard">
+            <div class="pv-impcard__top">
+              <span class="pv-impcard__dot"></span>
+              <span class="pv-impcard__name"></span>
+              <span class="pv-impcard__status"></span>
+            </div>
+            <div class="pv-impcard__key"><i></i></div>
+            <div class="pv-impcard__foot">
+              <span class="pv-import-btn">
+                <svg viewBox="0 0 16 16" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                  <path d="M8 2.2l1.4 3.4 3.4 1.4-3.4 1.4L8 11.8 6.6 8.4 3.2 7l3.4-1.4z" stroke-linejoin="round" />
+                </svg>
+                {{ c('tour.previewQuickImport') }}
+              </span>
+              <span class="pv-impcard__icons"><i></i><i></i><i></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="kind === 'import-pick'" class="pv-generic">
+          <div class="pv-picker">
+            <span class="pv-form__title"></span>
+            <div class="pv-pick-row pv-pick-row--pick">
+              <span class="pv-pick-ico"></span>
+              <span class="pv-pick-copy"><b>Magpie</b><i></i></span>
+              <span class="pv-pick-chev"></span>
+            </div>
+            <div class="pv-pick-row">
+              <span class="pv-pick-ico"></span>
+              <span class="pv-pick-copy"><b>CC Switch</b><i></i></span>
+              <span class="pv-pick-chev"></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -145,7 +159,6 @@
       <path d="M4.5 3.2 19 11.2l-6.4 1.6-3.1 6.1z" fill="var(--st-ink)" stroke="var(--st-ink-inv)" stroke-width="1.5" stroke-linejoin="round" />
     </svg>
     <span class="pv-ripple"></span>
-    <div class="pv-progress"><span></span></div>
   </div>
 </template>
 
@@ -157,10 +170,8 @@ import type { TourPreviewKind } from './types'
 const props = defineProps<{ kind: TourPreviewKind }>()
 const { c } = useConsoleTourCopy()
 
-const BASIC_KINDS: TourPreviewKind[] = ['welcome', 'overview', 'goto-keys', 'endpoint', 'search', 'create']
-const showDash = computed(() => ['welcome', 'overview', 'goto-keys'].includes(props.kind))
-const showKeys = computed(() => ['goto-keys', 'endpoint', 'search', 'create'].includes(props.kind))
-const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
+const showDash = computed(() => props.kind === 'welcome' || props.kind === 'goto-keys')
+const showKeys = computed(() => props.kind === 'goto-keys' || props.kind === 'create')
 </script>
 
 <style scoped>
@@ -175,12 +186,15 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   font-family: var(--st-font-body);
 }
 
-.pv--welcome { --pv-dur: 2s; }
-.pv--overview { --pv-dur: 2.2s; }
-.pv--goto-keys { --pv-dur: 3s; }
-.pv--endpoint { --pv-dur: 2.4s; }
-.pv--search { --pv-dur: 2.8s; }
-.pv--create { --pv-dur: 2.6s; }
+.pv--welcome { --pv-dur: 2.4s; --to-x: 30%; --to-y: 38%; }
+.pv--goto-keys { --pv-dur: 3.2s; --to-x: 32%; --to-y: 58%; }
+.pv--create { --pv-dur: 2.8s; --to-x: 83%; --to-y: 28%; }
+.pv--input { --pv-dur: 2.6s; --to-x: 56%; --to-y: 45%; }
+.pv--provider { --pv-dur: 2.4s; --to-x: 58%; --to-y: 46%; }
+.pv--select { --pv-dur: 2.6s; --to-x: 56%; --to-y: 44%; }
+.pv--submit { --pv-dur: 2.2s; --to-x: 81%; --to-y: 78%; }
+.pv--import-card { --pv-dur: 2.5s; --to-x: 32%; --to-y: 76%; }
+.pv--import-pick { --pv-dur: 2.4s; --to-x: 44%; --to-y: 50%; }
 
 .pv-window {
   position: absolute;
@@ -218,13 +232,8 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   background: var(--st-bg-sink);
 }
 
-.pv-nav--on {
-  background: var(--st-brand-soft);
-}
-
-.pv-nav--short {
-  width: 64%;
-}
+.pv-nav--on { background: var(--st-brand-soft); }
+.pv-nav--short { width: 64%; }
 
 .pv-main {
   position: relative;
@@ -257,7 +266,8 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
 }
 
 .pv-dash,
-.pv-keys {
+.pv-keys,
+.pv-generic {
   position: absolute;
   top: 24px;
   left: 10px;
@@ -271,6 +281,16 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   gap: 6px;
 }
 
+.pv-generic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pv--welcome .pv-stats {
+  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
+}
+
 .pv-stats {
   display: flex;
   align-items: center;
@@ -280,11 +300,6 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   border: 1px solid var(--st-line);
   border-radius: 7px;
   background: var(--st-bg);
-}
-
-.pv--welcome .pv-stats,
-.pv--overview .pv-stats {
-  animation: pv-stat-glow var(--pv-dur) var(--st-ease) both;
 }
 
 .pv-stats-copy {
@@ -381,8 +396,12 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
 .pv-chart span:nth-child(4) { height: 84%; }
 .pv-chart span:nth-child(5) { height: 62%; }
 
-/* keys page mock */
-.pv-toolbar {
+.pv-keys {
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-keys-toolbar {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -390,45 +409,11 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
 }
 
 .pv-search {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
   height: 18px;
-  padding: 0 5px;
-  overflow: hidden;
   border: 1px solid var(--st-line);
   border-radius: 5px;
   background: var(--st-bg-soft);
-  color: var(--st-ink-3);
-  font-size: 0.52rem;
-  white-space: nowrap;
-}
-
-.pv-search svg {
-  flex: none;
-  opacity: 0.65;
-}
-
-.pv-search-placeholder,
-.pv-search-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pv-search-text {
-  display: inline-block;
-  color: var(--st-ink);
-  clip-path: inset(0 100% 0 0);
-}
-
-.pv--search .pv-search {
-  animation: pv-search-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv--search .pv-search-text {
-  animation: pv-type var(--pv-dur) steps(4, end) both;
 }
 
 .pv-create-btn {
@@ -444,99 +429,11 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   font-size: 0.52rem;
   font-weight: 650;
   white-space: nowrap;
+  transform-origin: center;
 }
 
 .pv--create .pv-create-btn {
   animation: pv-btn-press var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-endpoint {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  margin-top: 6px;
-  padding: 0 5px 0 6px;
-  border: 1px solid var(--st-brand-line);
-  border-radius: 6px;
-  background: var(--st-brand-soft);
-  font-size: 0.52rem;
-}
-
-.pv--endpoint .pv-endpoint {
-  animation: pv-target-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-endpoint-label {
-  color: var(--st-brand-text);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.pv-endpoint code {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--st-ink);
-  font-family: var(--st-font-mono);
-  font-size: 0.48rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pv-copy {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--st-line);
-  border-radius: 4px;
-  background: var(--st-bg);
-  color: var(--st-ink-2);
-}
-
-.pv-copy svg {
-  position: absolute;
-  display: block;
-}
-
-.pv-copy-check {
-  color: var(--st-ok);
-  opacity: 0;
-}
-
-.pv--endpoint .pv-copy-copy {
-  animation: pv-fade-out var(--pv-dur) var(--st-ease) both;
-}
-
-.pv--endpoint .pv-copy-check {
-  animation: pv-fade-in var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-copied {
-  position: absolute;
-  top: -10px;
-  right: 4px;
-  padding: 1px 6px;
-  border: 1px solid var(--st-line);
-  border-radius: 999px;
-  background: var(--st-bg);
-  color: var(--st-ink);
-  font-size: 0.48rem;
-  line-height: 1.4;
-  opacity: 0;
-  white-space: nowrap;
-  box-shadow: var(--st-shadow-1);
-}
-
-.pv--endpoint .pv-copied {
-  animation: pv-copied-in var(--pv-dur) var(--st-ease) both;
 }
 
 .pv-cards {
@@ -544,10 +441,6 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   grid-template-columns: 1fr 1fr;
   gap: 6px;
   margin-top: 7px;
-}
-
-.pv--endpoint .pv-cards {
-  margin-top: 15px;
 }
 
 .pv-key-card {
@@ -575,13 +468,7 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   background: var(--st-bg-sink);
 }
 
-.pv-key-bar--short {
-  width: 52%;
-}
-
-.pv--search .pv-key-card--second {
-  animation: pv-card-away var(--pv-dur) var(--st-ease) both;
-}
+.pv-key-bar--short { width: 52%; }
 
 .pv-modal {
   position: absolute;
@@ -596,7 +483,6 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   border-radius: 7px;
   background: var(--st-bg);
   box-shadow: var(--st-shadow-2);
-  opacity: 0;
 }
 
 .pv--create .pv-modal {
@@ -618,9 +504,7 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   background: var(--st-bg-soft);
 }
 
-.pv-input--short {
-  width: 72%;
-}
+.pv-input--short { width: 72%; }
 
 .pv-modal-btn {
   display: flex;
@@ -636,56 +520,379 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   white-space: nowrap;
 }
 
-/* transitions between mock pages */
 .pv--goto-keys .pv-dash {
   animation: pv-dash-out var(--pv-dur) var(--st-ease) both;
 }
 
 .pv--goto-keys .pv-keys {
-  opacity: 0;
   animation: pv-keys-in var(--pv-dur) var(--st-ease) both;
 }
 
-/* cursor and ripple */
+/* 表单类动画模板 */
+.pv-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+}
+
+.pv-form__title {
+  width: 32%;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-ink) 28%, transparent);
+}
+
+.pv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pv-field__label {
+  width: 20%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-field__box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 5px;
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-bg-soft);
+  white-space: nowrap;
+}
+
+.pv-field__box--muted { height: 15px; }
+
+.pv-field--active .pv-field__box,
+.pv-field__box--active {
+  animation: pv-form-focus var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-type-text {
+  display: inline-block;
+  color: var(--st-ink);
+  font-size: 0.5rem;
+  font-weight: 550;
+  line-height: 1;
+  animation: pv-form-type var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-form__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.pv-btn-ghost {
+  width: 24px;
+  height: 14px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  background: var(--st-bg-soft);
+}
+
+.pv-btn-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--st-brand);
+  color: var(--st-brand-ink);
+  font-size: 0.46rem;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.pv-form--submit .pv-btn-main--text {
+  transform-origin: center;
+  animation: pv-btn-press var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-providers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.pv-provider {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-bg-soft);
+}
+
+.pv-provider i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-bg-sink);
+}
+
+.pv-provider--pick {
+  animation: pv-provider-pick var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-provider--pick i {
+  animation: pv-provider-dot var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-field__value {
+  overflow: hidden;
+  color: var(--st-ink);
+  font-size: 0.5rem;
+  font-weight: 550;
+  line-height: 1;
+  text-overflow: ellipsis;
+}
+
+.pv-field__caret {
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-left: auto;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  border-top: 4px solid var(--st-ink-3);
+}
+
+.pv-options {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+  animation: pv-options-in var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-option {
+  height: 9px;
+  border-radius: 3px;
+  background: var(--st-bg-sink);
+}
+
+.pv-option--pick {
+  animation: pv-option-pick var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-summary {
+  width: 72%;
+  height: 5px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-summary--short {
+  width: 48%;
+  margin-top: 0;
+}
+
+/* 密钥卡片上的快捷导入 */
+.pv-impcard {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+}
+
+.pv-impcard__top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pv-impcard__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--st-brand-soft);
+  border: 1px solid var(--st-brand-line);
+}
+
+.pv-impcard__name {
+  width: 34%;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-ink) 28%, transparent);
+}
+
+.pv-impcard__status {
+  width: 24px;
+  height: 9px;
+  margin-left: auto;
+  border-radius: 999px;
+  background: var(--st-ok-soft);
+}
+
+.pv-impcard__key {
+  display: flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-bg-soft);
+}
+
+.pv-impcard__key i {
+  width: 62%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-impcard__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+.pv-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--st-brand-line);
+  border-radius: 5px;
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+  font-size: 0.5rem;
+  font-weight: 650;
+  white-space: nowrap;
+  transform-origin: center;
+}
+
+.pv--import-card .pv-import-btn {
+  animation: pv-import-press var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-impcard__icons {
+  display: flex;
+  gap: 3px;
+}
+
+.pv-impcard__icons i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  background: var(--st-bg-soft);
+}
+
+/* 导入目标选择 */
+.pv-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-2);
+}
+
+.pv-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  background: var(--st-bg-soft);
+}
+
+.pv-pick-row--pick {
+  animation: pv-pick-on var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-pick-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--st-brand-line);
+  border-radius: 4px;
+  background: var(--st-brand-soft);
+}
+
+.pv-pick-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pv-pick-copy b {
+  color: var(--st-ink);
+  font-size: 0.5rem;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.pv-pick-copy i {
+  width: 48px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-pick-chev {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-top: 1px solid var(--st-ink-3);
+  border-right: 1px solid var(--st-ink-3);
+  transform: rotate(45deg);
+}
+
+/* 光标与点击波纹 */
 .pv-cursor {
   position: absolute;
   top: 0;
   left: 0;
   z-index: 4;
+  opacity: 0;
   filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--st-ink) 30%, transparent));
   pointer-events: none;
-  transform: translate(-4px, -3px);
-  animation-duration: var(--pv-dur);
-  animation-timing-function: var(--st-ease);
-  animation-fill-mode: both;
-}
-
-.pv--welcome .pv-cursor {
-  animation-name: pv-c-welcome;
-}
-
-.pv--overview .pv-cursor {
-  animation-name: pv-c-overview;
-}
-
-.pv--goto-keys .pv-cursor {
-  animation-name: pv-c-goto-keys;
-}
-
-.pv--endpoint .pv-cursor {
-  animation-name: pv-c-endpoint;
-}
-
-.pv--search .pv-cursor {
-  animation-name: pv-c-search;
-}
-
-.pv--create .pv-cursor {
-  animation-name: pv-c-create;
+  animation: pv-cursor-move var(--pv-dur) var(--st-ease) both;
 }
 
 .pv-ripple {
   position: absolute;
+  top: var(--to-y);
+  left: var(--to-x);
   z-index: 3;
   width: 16px;
   height: 16px;
@@ -695,144 +902,41 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   background: color-mix(in srgb, var(--st-brand) 16%, transparent);
   opacity: 0;
   pointer-events: none;
-  animation-duration: var(--pv-dur);
-  animation-timing-function: var(--st-ease);
-  animation-fill-mode: both;
+  animation: pv-ripple var(--pv-dur) var(--st-ease) both;
 }
 
 .pv--welcome .pv-ripple,
-.pv--overview .pv-ripple {
+.pv--input .pv-ripple {
   display: none;
 }
 
-.pv--goto-keys .pv-ripple {
-  left: 30%;
-  top: 57%;
-  animation-name: pv-r-goto;
-}
-
-.pv--endpoint .pv-ripple {
-  left: 89%;
-  top: 47%;
-  animation-name: pv-r-endpoint;
-}
-
-.pv--search .pv-ripple {
-  left: 46%;
-  top: 28%;
-  animation-name: pv-r-search;
-}
-
-.pv--create .pv-ripple {
-  left: 83%;
-  top: 28%;
-  animation-name: pv-r-create;
-}
-
-.pv-progress {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 6;
-  height: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--st-line) 45%, transparent);
-}
-
-.pv-progress span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--st-brand);
-  transform-origin: left center;
-  animation: pv-progress var(--pv-dur) linear both;
-}
-
-@keyframes pv-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-@keyframes pv-stat-glow {
-  0%, 18% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
-  34%, 82% { border-color: var(--st-brand); box-shadow: 0 0 0 3px var(--st-brand-soft); }
-  100% { border-color: var(--st-brand); box-shadow: 0 0 0 3px var(--st-brand-soft); }
-}
-
-@keyframes pv-c-welcome {
+@keyframes pv-cursor-move {
   0% { left: 88%; top: 94%; opacity: 0; }
   10% { opacity: 1; }
-  48% { left: 57%; top: 36%; opacity: 1; }
-  100% { left: 57%; top: 36%; opacity: 1; }
+  46%, 100% { left: var(--to-x); top: var(--to-y); opacity: 1; }
 }
 
-@keyframes pv-c-overview {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  10% { opacity: 1; }
-  46% { left: 57%; top: 36%; opacity: 1; }
-  100% { left: 57%; top: 36%; opacity: 1; }
-}
-
-@keyframes pv-c-goto-keys {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  8% { opacity: 1; }
-  24% { left: 88%; top: 94%; }
-  40% { left: 30%; top: 57%; }
-  46% { left: 30%; top: 57%; }
-  68% { left: 83%; top: 28%; }
-  100% { left: 83%; top: 28%; opacity: 1; }
-}
-
-@keyframes pv-c-endpoint {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  10% { opacity: 1; }
-  42% { left: 89%; top: 47%; }
-  100% { left: 89%; top: 47%; opacity: 1; }
-}
-
-@keyframes pv-c-search {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  8% { opacity: 1; }
-  28% { left: 46%; top: 28%; }
-  100% { left: 46%; top: 28%; opacity: 1; }
-}
-
-@keyframes pv-c-create {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  8% { opacity: 1; }
-  34% { left: 83%; top: 28%; }
-  100% { left: 83%; top: 28%; opacity: 1; }
-}
-
-@keyframes pv-r-goto {
-  0%, 38% { opacity: 0; transform: scale(0.4); }
-  43% { opacity: 0.9; transform: scale(0.65); }
-  56%, 100% { opacity: 0; transform: scale(2.1); }
-}
-
-@keyframes pv-r-endpoint {
+@keyframes pv-ripple {
   0%, 40% { opacity: 0; transform: scale(0.4); }
   46% { opacity: 0.9; transform: scale(0.65); }
   60%, 100% { opacity: 0; transform: scale(2.1); }
-}
-
-@keyframes pv-r-search {
-  0%, 25% { opacity: 0; transform: scale(0.4); }
-  31% { opacity: 0.9; transform: scale(0.65); }
-  45%, 100% { opacity: 0; transform: scale(2.1); }
-}
-
-@keyframes pv-r-create {
-  0%, 31% { opacity: 0; transform: scale(0.4); }
-  37% { opacity: 0.9; transform: scale(0.65); }
-  51%, 100% { opacity: 0; transform: scale(2.1); }
 }
 
 @keyframes pv-btn-press {
   0%, 30% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
   38% { transform: scale(0.95); box-shadow: 0 0 0 3px var(--st-brand-soft); }
   48%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes pv-import-press {
+  0%, 32% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+  42% { transform: scale(0.95); box-shadow: 0 0 0 3px var(--st-brand-soft); }
+  52%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes pv-box-glow {
+  0%, 46% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
+  54%, 100% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
 }
 
 @keyframes pv-dash-out {
@@ -845,380 +949,44 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   66%, 100% { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes pv-search-glow {
-  0%, 24% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
-  32%, 90% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
-  100% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
-}
-
-@keyframes pv-type {
-  0%, 24% { clip-path: inset(0 100% 0 0); }
-  52%, 100% { clip-path: inset(0 0 0 0); }
-}
-
-@keyframes pv-card-away {
-  0%, 48% { opacity: 1; transform: scale(1); }
-  70%, 100% { opacity: 0.25; transform: scale(0.94); }
-}
-
-@keyframes pv-target-glow {
-  0%, 30% { box-shadow: 0 0 0 0 transparent; }
-  42%, 100% { box-shadow: 0 0 0 3px var(--st-brand-soft); }
-}
-
-@keyframes pv-fade-out {
-  0%, 50% { opacity: 1; }
-  58%, 100% { opacity: 0; }
-}
-
-@keyframes pv-fade-in {
-  0%, 50% { opacity: 0; }
-  58%, 100% { opacity: 1; }
-}
-
-@keyframes pv-copied-in {
-  0%, 50% { opacity: 0; transform: translateY(3px); }
-  62%, 100% { opacity: 1; transform: translateY(0); }
-}
-
 @keyframes pv-modal-in {
   0%, 46% { opacity: 0; transform: translateY(5px) scale(0.95); }
   66%, 100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-
-/* 通用动画模板：模块引导的迷你演示 */
-.pv--range { --pv-dur: 2.4s; --to-x: 57%; --to-y: 28%; }
-.pv--stats { --pv-dur: 2.1s; --to-x: 29%; --to-y: 34%; }
-.pv--chart { --pv-dur: 2.3s; --to-x: 57%; --to-y: 48%; }
-.pv--filters { --pv-dur: 2.2s; --to-x: 32%; --to-y: 28%; }
-.pv--table { --pv-dur: 2.2s; --to-x: 57%; --to-y: 27%; }
-.pv--cards { --pv-dur: 2s; --to-x: 38%; --to-y: 42%; }
-.pv--toggle { --pv-dur: 2.3s; --to-x: 41%; --to-y: 28%; }
-.pv--click { --pv-dur: 2.1s; --to-x: 33%; --to-y: 48%; }
-
-.pv-generic {
-  position: absolute;
-  top: 24px;
-  left: 10px;
-  right: 10px;
-  bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+@keyframes pv-form-focus {
+  0%, 28% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
+  40%, 100% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
 }
 
-.pv-pills {
-  display: flex;
-  gap: 4px;
+@keyframes pv-form-type {
+  0%, 52% { clip-path: inset(0 100% 0 0); }
+  90%, 100% { clip-path: inset(0 0 0 0); }
 }
 
-.pv-pills span {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  height: 16px;
-  border: 1px solid var(--st-line);
-  border-radius: 999px;
-  background: var(--st-bg-soft);
-  color: var(--st-ink-3);
-  font-size: 0.48rem;
-  line-height: 1;
+@keyframes pv-provider-pick {
+  0%, 46% { border-color: var(--st-line); background: var(--st-bg-soft); box-shadow: 0 0 0 0 transparent; }
+  58%, 100% { border-color: var(--st-brand); background: var(--st-brand-soft); box-shadow: 0 0 0 2px var(--st-brand-soft); }
 }
 
-.pv--range .pv-pills span:nth-child(2) {
-  animation: pv-pill-on var(--pv-dur) var(--st-ease) both;
+@keyframes pv-provider-dot {
+  0%, 46% { background: var(--st-bg-sink); }
+  58%, 100% { background: var(--st-brand); }
 }
 
-.pv-chart--tall {
-  flex: 1;
-  height: auto;
+@keyframes pv-options-in {
+  0%, 44% { opacity: 0; transform: translateY(-3px) scale(0.98); }
+  56%, 100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.pv--range .pv-chart--tall span {
-  transform-origin: bottom;
-  animation: pv-bar-rise var(--pv-dur) var(--st-ease) both;
+@keyframes pv-option-pick {
+  0%, 58% { background: var(--st-bg-sink); box-shadow: inset 0 0 0 1px transparent; }
+  70%, 100% { background: var(--st-brand-soft); box-shadow: inset 0 0 0 1px var(--st-brand-line); }
 }
 
-.pv-statgrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.pv-statmini {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  height: 36px;
-  padding: 5px 4px;
-  border: 1px solid var(--st-line);
-  border-radius: 5px;
-  background: var(--st-bg);
-}
-
-.pv-statmini i {
-  width: 60%;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv-statmini b {
-  width: 78%;
-  height: 7px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--st-brand) 60%, var(--st-bg));
-}
-
-.pv--stats .pv-statmini:first-child {
-  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-rows {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-}
-
-.pv-rows span {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv-rows span:nth-child(2) { width: 82%; }
-.pv-rows span:nth-child(3) { width: 64%; }
-
-.pv-chartsolo {
-  display: flex;
-  flex: 1;
-  align-items: flex-end;
-  gap: 5px;
-  padding: 6px 8px;
-  border: 1px solid var(--st-line);
-  border-radius: 6px;
-  background: var(--st-bg-soft);
-}
-
-.pv-chartsolo span {
-  flex: 1;
-  border-radius: 3px 3px 0 0;
-  background: color-mix(in srgb, var(--st-brand) 46%, var(--st-bg));
-}
-
-.pv-chartsolo span:nth-child(1) { height: 34%; }
-.pv-chartsolo span:nth-child(2) { height: 58%; }
-.pv-chartsolo span:nth-child(3) { height: 46%; }
-.pv-chartsolo span:nth-child(4) { height: 78%; }
-.pv-chartsolo span:nth-child(5) { height: 62%; }
-.pv-chartsolo span:nth-child(6) { height: 90%; }
-
-.pv--chart .pv-chartsolo {
-  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-filters {
-  display: flex;
-  gap: 4px;
-}
-
-.pv-filters span {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  height: 16px;
-  padding: 0 5px;
-  border: 1px solid var(--st-line);
-  border-radius: 5px;
-  background: var(--st-bg-soft);
-}
-
-.pv-filters span i {
-  width: 58%;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv--filters .pv-filters span:first-child {
-  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-table {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pv-tr {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 13px;
-  padding: 0 5px;
-  border: 1px solid var(--st-line);
-  border-radius: 4px;
-  background: var(--st-bg);
-}
-
-.pv-tr i {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv-tr i:first-child { flex: 0.7; }
-.pv-tr i:last-child { flex: 0.5; }
-
-.pv--table .pv-tr:first-child {
-  animation: pv-row-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv--cards .pv-cards {
-  margin-top: 0;
-}
-
-.pv--cards .pv-key-card:first-child {
-  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-seg {
-  position: relative;
-  display: flex;
-  flex: none;
-  width: 86px;
-  height: 18px;
-  padding: 2px;
-  border: 1px solid var(--st-line);
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv-seg > span {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-}
-
-.pv-seg-thumb {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc(50% - 2px);
-  border-radius: 999px;
-  background: var(--st-brand-soft);
-  animation: pv-thumb var(--pv-dur) var(--st-ease) both;
-}
-
-.pv-mini-add {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 18px;
-  margin-left: auto;
-  border-radius: 5px;
-  background: var(--st-brand);
-  color: var(--st-brand-ink);
-  font-size: 0.68rem;
-  line-height: 1;
-}
-
-.pv--toggle .pv-cards {
-  margin-top: 7px;
-}
-
-.pv-clickcard {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--st-line);
-  border-radius: 6px;
-  background: var(--st-bg);
-}
-
-.pv-clickline {
-  width: 62%;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--st-bg-sink);
-}
-
-.pv-clickline--short {
-  width: 42%;
-}
-
-.pv-clickcard .pv-action--primary {
-  align-self: flex-start;
-  margin-top: 2px;
-}
-
-.pv--click .pv-clickcard .pv-action--primary {
-  animation: pv-btn-press var(--pv-dur) var(--st-ease) both;
-}
-
-.pv--range .pv-cursor,
-.pv--stats .pv-cursor,
-.pv--chart .pv-cursor,
-.pv--filters .pv-cursor,
-.pv--table .pv-cursor,
-.pv--cards .pv-cursor,
-.pv--toggle .pv-cursor,
-.pv--click .pv-cursor {
-  animation-name: pv-cursor-generic;
-}
-
-@keyframes pv-cursor-generic {
-  0% { left: 88%; top: 94%; opacity: 0; }
-  10% { opacity: 1; }
-  52% { left: var(--to-x); top: var(--to-y); }
-  100% { left: var(--to-x); top: var(--to-y); opacity: 1; }
-}
-
-.pv--range .pv-ripple,
-.pv--filters .pv-ripple,
-.pv--toggle .pv-ripple,
-.pv--click .pv-ripple {
-  left: var(--to-x);
-  top: var(--to-y);
-  animation-name: pv-r-generic;
-}
-
-@keyframes pv-r-generic {
-  0%, 42% { opacity: 0; transform: scale(0.4); }
-  48% { opacity: 0.9; transform: scale(0.65); }
-  62%, 100% { opacity: 0; transform: scale(2.1); }
-}
-
-@keyframes pv-pill-on {
-  0%, 48% { border-color: var(--st-line); background: var(--st-bg-soft); color: var(--st-ink-3); }
-  56%, 100% { border-color: var(--st-brand); background: var(--st-brand); color: var(--st-brand-ink); }
-}
-
-@keyframes pv-box-glow {
-  0%, 46% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
-  54%, 100% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
-}
-
-@keyframes pv-bar-rise {
-  0%, 40% { transform: scaleY(0.35); }
-  72%, 100% { transform: scaleY(1); }
-}
-
-@keyframes pv-row-glow {
-  0%, 46% { border-color: var(--st-line); background: var(--st-bg); }
-  54%, 100% { border-color: var(--st-brand-line); background: var(--st-brand-soft); }
-}
-
-@keyframes pv-thumb {
-  0%, 46% { transform: translateX(0); }
-  58%, 100% { transform: translateX(100%); }
+@keyframes pv-pick-on {
+  0%, 42% { border-color: var(--st-line); background: var(--st-bg-soft); box-shadow: 0 0 0 0 transparent; }
+  56%, 100% { border-color: var(--st-brand); background: var(--st-brand-soft); box-shadow: 0 0 0 2px var(--st-brand-soft); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1229,10 +997,6 @@ const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
   .pv-cursor,
   .pv-ripple {
     display: none;
-  }
-
-  .pv-progress span {
-    transform: scaleX(1);
   }
 }
 </style>

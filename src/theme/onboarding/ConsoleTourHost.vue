@@ -21,26 +21,25 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores'
 import ConsoleTourOverlay from './ConsoleTourOverlay.vue'
-import { bindGuideStarter } from './useConsoleTour'
 import { useConsoleTour } from './useConsoleTour'
-import { readGuideStatus, writeGuideStatus, type GuideStatus } from './guideState'
+import { readTourStatus, writeTourStatus, type TourStatus } from './guideState'
 
 const route = useRoute()
 const authStore = useAuthStore()
 
-let previousStatus: GuideStatus | null = null
+let previousStatus: TourStatus | null = null
 
 const tour = useConsoleTour({
-  onClose: ({ guideId, completed }) => {
+  onClose: ({ completed }) => {
     const userId = authStore.user?.id
     if (userId != null) {
-      if (completed) writeGuideStatus(userId, guideId, 'completed')
-      else if (previousStatus !== 'completed') writeGuideStatus(userId, guideId, 'skipped')
+      if (completed) writeTourStatus(userId, 'completed')
+      else if (previousStatus !== 'completed') writeTourStatus(userId, 'skipped')
     }
     previousStatus = null
   },
 })
-const { active, index, total, ready, busy, targetRect, cursor, ripple, actionHint, currentStep, startGuide, next, prev, skip, stopSilently } = tour
+const { active, index, total, ready, busy, targetRect, cursor, ripple, actionHint, currentStep, start, next, prev, skip, stopSilently } = tour
 
 function hasOpenDialog(): boolean {
   const nodes = document.querySelectorAll<HTMLElement>(
@@ -61,14 +60,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function startTour(guideId: string): Promise<void> {
+async function startTour(): Promise<void> {
   if (active.value) return
   const userId = authStore.user?.id
   if (userId == null) return
-  const prev = readGuideStatus(userId, guideId)
-  previousStatus = prev
-  if (prev !== 'completed') writeGuideStatus(userId, guideId, 'started')
-  await startGuide(guideId)
+  const prevStatus = readTourStatus(userId)
+  previousStatus = prevStatus
+  if (prevStatus !== 'completed') writeTourStatus(userId, 'started')
+  await start()
 }
 
 let autoTimer: ReturnType<typeof setTimeout> | null = null
@@ -80,7 +79,7 @@ async function checkAutoStart(): Promise<void> {
   if (route.path !== '/dashboard' || !authStore.isAuthenticated) return
   const user = authStore.user
   if (!user || user.role === 'admin') return
-  if (readGuideStatus(user.id, 'basic') !== null) return
+  if (readTourStatus(user.id) !== null) return
   autoAttempted = true
   const deadline = Date.now() + 20000
   while (Date.now() < deadline && !autoDisposed && !active.value) {
@@ -88,7 +87,7 @@ async function checkAutoStart(): Promise<void> {
     if (!hasOpenDialog()) {
       await sleep(300)
       if (route.path === '/dashboard' && !hasOpenDialog() && !autoDisposed && !active.value) {
-        await startTour('basic')
+        await startTour()
       }
       return
     }
@@ -107,9 +106,6 @@ function scheduleAutoCheck(): void {
 let stopRouteWatch: (() => void) | null = null
 
 onMounted(() => {
-  bindGuideStarter((guideId) => {
-    void startTour(guideId)
-  })
   scheduleAutoCheck()
   stopRouteWatch = watch(
     () => route.path,
@@ -126,7 +122,6 @@ onBeforeUnmount(() => {
     autoTimer = null
   }
   stopRouteWatch?.()
-  bindGuideStarter(null)
   stopSilently()
 })
 

@@ -1,14 +1,14 @@
-export type GuideStatus = 'started' | 'completed' | 'skipped'
+export type TourStatus = 'started' | 'completed' | 'skipped'
 
 const PREFIX = 'st-console-tour-demo-v1'
 
-export function guideStatusKey(userId: number | string, guideId: string): string {
-  return PREFIX + ':' + String(userId) + ':' + guideId
+export function tourStatusKey(userId: number | string): string {
+  return PREFIX + ':' + String(userId)
 }
 
-export function readGuideStatus(userId: number | string, guideId: string): GuideStatus | null {
+export function readTourStatus(userId: number | string): TourStatus | null {
   try {
-    const value = localStorage.getItem(guideStatusKey(userId, guideId))
+    const value = localStorage.getItem(tourStatusKey(userId))
     if (value === 'started' || value === 'completed' || value === 'skipped') return value
     return null
   } catch {
@@ -16,9 +16,9 @@ export function readGuideStatus(userId: number | string, guideId: string): Guide
   }
 }
 
-export function writeGuideStatus(userId: number | string, guideId: string, status: GuideStatus): void {
+export function writeTourStatus(userId: number | string, status: TourStatus): void {
   try {
-    localStorage.setItem(guideStatusKey(userId, guideId), status)
+    localStorage.setItem(tourStatusKey(userId), status)
   } catch {
     /* localStorage 不可用时忽略 */
   }

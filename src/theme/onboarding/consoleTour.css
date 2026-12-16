@@ -329,6 +329,12 @@
     padding: 13px 14px 12px;
   }
 
+  .st-tour-card--m-top,
+  .st-tour-card--m-top.st-tour-card--center {
+    top: calc(12px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
+  }
+
   .st-tour-foot {
     margin-top: 10px;
   }

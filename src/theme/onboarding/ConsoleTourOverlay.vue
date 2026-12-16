@@ -55,7 +55,7 @@
         ref="cardRef"
         class="st-tour-card"
         :data-step="step.id"
-        :class="{ 'st-tour-card--center': !targetRect }"
+        :class="{ 'st-tour-card--center': !targetRect, 'st-tour-card--m-top': mobileAtTop }"
         :style="cardStyle"
         role="dialog"
         aria-modal="true"
@@ -155,6 +155,7 @@ const { c } = useConsoleTourCopy()
 const cardRef = ref<HTMLElement | null>(null)
 const replayKey = ref(0)
 const isMobile = ref(false)
+const mobileAtTop = ref(false)
 const cardStyle = ref<Record<string, string>>({})
 
 const holeStyle = computed<Record<string, string>>((): Record<string, string> => {
@@ -190,7 +191,18 @@ function updateMedia(): void {
 function updateCardPosition(): void {
   const card = cardRef.value
   const rect = props.targetRect
-  if (!card || !rect || isMobile.value) {
+  if (isMobile.value) {
+    const cardH = card?.offsetHeight || 348
+    const bottomTop = window.innerHeight - 12 - cardH
+    const topBottom = 12 + cardH
+    const overlapsBottom = !!rect && rect.y + rect.height > bottomTop - 6
+    const overlapsTop = !!rect && rect.y < topBottom + 6
+    mobileAtTop.value = overlapsBottom && !overlapsTop
+    cardStyle.value = {}
+    return
+  }
+  mobileAtTop.value = false
+  if (!card || !rect) {
     cardStyle.value = {}
     return
   }
