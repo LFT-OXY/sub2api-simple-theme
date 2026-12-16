@@ -95,7 +95,7 @@
             <div class="sub__rate">
               <span class="sub__rate-label">{{ c('plans.rate') }}</span>
               <span class="sub__rate-value st-num">×{{ subscription.group?.rate_multiplier ?? 1 }}</span>
-              <span v-if="subscriptionHasPeakRate(subscription)" class="sub__peak">{{ subscriptionPeakRateLabel(subscription) }}</span>
+              <span v-if="subscriptionHasPeakRate(subscription)" class="sub__peak">{{ c('plans.peak') }} {{ subscriptionPeakRateLabel(subscription) }}</span>
             </div>
           </header>
 

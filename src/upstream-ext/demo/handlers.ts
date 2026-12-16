@@ -197,6 +197,8 @@ interface DemoCatalogModel {
   /** 可选：1h / 12h 缓存写入价（美元 / 百万 token） */
   cacheWrite1h?: number
   cacheWrite12h?: number
+  /** 是否提供官方参考价（默认 true；false 用于演示缺失时不显示） */
+  official?: boolean
 }
 
 const DEMO_CATALOG_MODELS: DemoCatalogModel[] = [
@@ -206,6 +208,8 @@ const DEMO_CATALOG_MODELS: DemoCatalogModel[] = [
   { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4, cacheWrite1h: 1.6 },
   { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
   { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4, cacheWrite12h: 2.2 },
+  // 官方参考价缺失：用于演示 Token 模型缺少官方参考价时不显示该区块
+  { name: 'gpt-5-mini', platform: 'openai', input: 0.25, output: 2, official: false },
   // 仅出现在「可用渠道」、不出现在模型广场：用于演示缺少同源定价时的参考价降级
   { name: 'deepseek-v4-flash', platform: 'openai', input: 0.15, output: 0.6 },
 ]
@@ -232,7 +236,7 @@ const DEMO_REQUEST_TIERS = [
 
 /** 模型广场各平台展示的模型（故意不包含 deepseek-v4-flash） */
 const DEMO_PLAZA_MODEL_NAMES: Record<string, string[]> = {
-  openai: ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-image-1', 'gpt-4o-audio-preview'],
+  openai: ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-5-mini', 'gpt-image-1', 'gpt-4o-audio-preview'],
   anthropic: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
   gemini: ['gemini-2.5-pro'],
   grok: ['grok-imagine-video'],
@@ -240,8 +244,23 @@ const DEMO_PLAZA_MODEL_NAMES: Record<string, string[]> = {
 
 const perMillionToPerToken = (pricePerMillion: number) => pricePerMillion / 1_000_000
 
+interface DemoTokenPricing {
+  billing_mode: string
+  input_price: number
+  output_price: number
+  cache_write_price: number | null
+  cache_write_1h_price: number | null
+  cache_write_12h_price: number | null
+  cache_read_price: number | null
+  image_input_price: null
+  image_output_price: null
+  per_request_price: number | null
+  reasoning_effort_multipliers?: Record<string, number>
+  intervals: Array<ReturnType<typeof demoTokenInterval>>
+}
+
 /** 按 Token 计费的演示定价：缓存写入 1.25x、缓存读取 0.1x，支持按模型补充 1h / 12h 缓存写入价 */
-function demoTokenPricing(model: DemoCatalogModel) {
+function demoTokenPricing(model: DemoCatalogModel): DemoTokenPricing {
   const input = perMillionToPerToken(model.input)
   return {
     billing_mode: BILLING_MODE_TOKEN,
@@ -258,25 +277,43 @@ function demoTokenPricing(model: DemoCatalogModel) {
   }
 }
 
+/** 模拟真实后端：模型广场响应会把缺省的 1h 缓存写入价回填为 5m 缓存写入价（顶层与区间）。 */
+function backfillCacheWrite1h(pricing: DemoTokenPricing): DemoTokenPricing {
+  const top = pricing.cache_write_1h_price == null && pricing.cache_write_price != null
+    ? { ...pricing, cache_write_1h_price: pricing.cache_write_price }
+    : pricing
+  return {
+    ...top,
+    intervals: top.intervals.map(iv =>
+      iv.cache_write_1h_price == null && iv.cache_write_price != null
+        ? { ...iv, cache_write_1h_price: iv.cache_write_price }
+        : iv
+    ),
+  }
+}
+
 function demoTokenInterval(
   tierLabel: string,
   minTokens: number,
   maxTokens: number | null,
   inputPerMillion: number,
   outputPerMillion: number,
-  cacheWritePerMillion: number,
-  cacheReadPerMillion: number,
+  cacheWritePerMillion: number | null,
+  cacheReadPerMillion: number | null,
+  cacheWrite1hPerMillion: number | null = null,
+  cacheWrite12hPerMillion: number | null = null,
 ) {
+  const perMillionOrNull = (value: number | null) => value == null ? null : perMillionToPerToken(value)
   return {
     min_tokens: minTokens,
     max_tokens: maxTokens,
     tier_label: tierLabel,
     input_price: perMillionToPerToken(inputPerMillion),
     output_price: perMillionToPerToken(outputPerMillion),
-    cache_write_price: perMillionToPerToken(cacheWritePerMillion),
-    cache_write_1h_price: null,
-    cache_write_12h_price: null,
-    cache_read_price: perMillionToPerToken(cacheReadPerMillion),
+    cache_write_price: perMillionOrNull(cacheWritePerMillion),
+    cache_write_1h_price: perMillionOrNull(cacheWrite1hPerMillion),
+    cache_write_12h_price: perMillionOrNull(cacheWrite12hPerMillion),
+    cache_read_price: perMillionOrNull(cacheReadPerMillion),
     per_request_price: null,
   }
 }
@@ -355,27 +392,27 @@ function demoPerRequestPricing() {
   }
 }
 
-function demoPlazaTokenPricing(model: DemoCatalogModel, group: Group) {
+function demoPlazaTokenPricing(model: DemoCatalogModel, group: Group): DemoTokenPricing {
   const base = demoTokenPricing(model)
   // 分组模型价覆盖：极速专线分组单独给 gpt-4o 提价
   if (model.name === 'gpt-4o' && group.id === 5) {
     const input = 3.5 / 1_000_000
-    return {
+    return backfillCacheWrite1h({
       ...base,
       input_price: input,
       output_price: 14 / 1_000_000,
       cache_write_price: input * 1.25,
       cache_write_12h_price: 7 / 1_000_000,
       cache_read_price: input * 0.1,
-    }
+    })
   }
   // 长上下文阶梯：Claude 分组开启时展开两档；关闭时只给基础档
   if (model.name === 'claude-sonnet-4-5' && group.long_context_pricing_enabled) {
     const intervals = [
-      demoTokenInterval('≤200K', 0, 200_000, 3, 15, 3.75, 0.3),
-      demoTokenInterval('>200K', 200_000, null, 6, 30, 7.5, 0.6),
+      demoTokenInterval('≤200K', 0, 200_000, 3, 15, 3.75, 0.3, 6),
+      demoTokenInterval('>200K', 200_000, null, 6, 30, 7.5, 0.6, 12),
     ]
-    return {
+    return backfillCacheWrite1h({
       ...base,
       input_price: intervals[0].input_price,
       output_price: intervals[0].output_price,
@@ -383,37 +420,85 @@ function demoPlazaTokenPricing(model: DemoCatalogModel, group: Group) {
       cache_write_1h_price: base.cache_write_1h_price,
       cache_read_price: intervals[0].cache_read_price,
       intervals,
-    }
+    })
   }
   if (model.name === 'gemini-2.5-pro' && group.long_context_pricing_enabled) {
     const intervals = [
       demoTokenInterval('≤200K', 0, 200_000, 1.25, 10, 1.5625, 0.125),
       demoTokenInterval('>200K', 200_000, null, 2.5, 20, 3.125, 0.25),
     ]
-    return {
+    return backfillCacheWrite1h({
       ...base,
       input_price: intervals[0].input_price,
       output_price: intervals[0].output_price,
       cache_write_price: intervals[0].cache_write_price,
       cache_read_price: intervals[0].cache_read_price,
       intervals,
-    }
+    })
   }
   if (model.name === 'o3-mini') {
-    return { ...base, reasoning_effort_multipliers: { low: 1, medium: 1.5, high: 2 } }
+    return backfillCacheWrite1h({ ...base, reasoning_effort_multipliers: { low: 1, medium: 1.5, high: 2 } })
   }
-  return base
+  return backfillCacheWrite1h(base)
 }
 
 function demoOfficialPricing(model: DemoCatalogModel) {
+  if (model.official === false) return null
   const input = perMillionToPerToken(model.input)
-  return {
+  const official = {
     input_price: input,
     output_price: perMillionToPerToken(model.output),
     cache_write_price: input * 1.25,
     ...(model.cacheWrite1h == null ? {} : { cache_write_1h_price: perMillionToPerToken(model.cacheWrite1h) }),
     ...(model.cacheWrite12h == null ? {} : { cache_write_12h_price: perMillionToPerToken(model.cacheWrite12h) }),
     cache_read_price: input * 0.1,
+  }
+  // 官方长上下文阶梯（含分档缓存写入 1h 价），不受分组开关影响
+  if (model.name === 'claude-sonnet-4-5') {
+    return {
+      ...official,
+      intervals: [
+        demoTokenInterval('≤200K', 0, 200_000, 3, 15, 3.75, 0.3, 6),
+        demoTokenInterval('>200K', 200_000, null, 6, 30, 7.5, 0.6, 12),
+      ],
+    }
+  }
+  if (model.name === 'gemini-2.5-pro') {
+    return {
+      ...official,
+      intervals: [
+        demoTokenInterval('≤200K', 0, 200_000, 1.25, 10, 1.5625, 0.125),
+        demoTokenInterval('>200K', 200_000, null, 2.5, 20, 3.125, 0.25),
+      ],
+    }
+  }
+  return official
+}
+
+/** 非 Token 模型的官方参考价（仍是 Token 口径，用于验证非 Token 模式不展示） */
+function demoOfficialImagePricing() {
+  return {
+    input_price: perMillionToPerToken(5),
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: perMillionToPerToken(1.25),
+  }
+}
+
+function demoOfficialAudioPricing() {
+  return {
+    input_price: perMillionToPerToken(2.5),
+    output_price: perMillionToPerToken(15),
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: perMillionToPerToken(0.25),
+    intervals: [
+      demoTokenInterval('≤272K', 0, 272_000, 2.5, 15, null, 0.25),
+      demoTokenInterval('>272K', 272_000, null, 5, 22.5, null, 0.5),
+    ],
   }
 }
 
@@ -428,7 +513,7 @@ function modelPlaza() {
           name,
           platform: 'openai',
           pricing: demoPlazaImagePricing(group),
-          official_pricing: null,
+          official_pricing: demoOfficialImagePricing(),
         })
         continue
       }
@@ -437,7 +522,7 @@ function modelPlaza() {
           name,
           platform: 'openai',
           pricing: demoPerRequestPricing(),
-          official_pricing: null,
+          official_pricing: demoOfficialAudioPricing(),
         })
         continue
       }
@@ -492,7 +577,7 @@ function modelPlaza() {
     }
   }).filter(group => group.models.length > 0)
   return {
-    description: '演示数据：覆盖 Token 分档/分时/高峰、分组模型价、生图独立倍率与档位、按次媒体歧义、视频分组价与缺失同源定价降级。',
+    description: '演示数据：覆盖 Token 分档/分时/高峰、官方阶梯与分档缓存、官方参考价缺失、分组模型价、生图独立倍率与档位、按次媒体歧义、视频分组价与缺失同源定价降级。',
     groups,
   }
 }
@@ -535,7 +620,7 @@ function availableChannels() {
       name: '官方直连',
       description: '演示数据：可用渠道页覆盖所有定价与降级场景',
       platforms: [
-        platform('openai', ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-image-1', 'gpt-4o-audio-preview', 'deepseek-v4-flash']),
+        platform('openai', ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-5-mini', 'gpt-image-1', 'gpt-4o-audio-preview', 'deepseek-v4-flash']),
         platform('anthropic', ['claude-sonnet-4-5', 'claude-haiku-4-5']),
         platform('gemini', ['gemini-2.5-pro']),
         platform('grok', ['grok-imagine-video']),

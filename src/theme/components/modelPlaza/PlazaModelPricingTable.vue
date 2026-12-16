@@ -148,23 +148,29 @@
           <span class="pz-official__val">
             <template v-if="officialIntervals(m).length">
               <span v-for="(iv, idx) in officialIntervals(m)" :key="idx" class="pz-official__tier" :title="t('modelPlaza.table.tierHint')">
-                <span class="pz-faint">{{ tierLabel(iv) }}</span>{{ ' ' }}<template v-if="iv.input_price != null || iv.output_price != null">{{ official(iv.input_price) }} / {{ official(iv.output_price) }}</template>
+                <span class="pz-faint">{{ tierLabel(iv) }}</span>{{ ' ' }}<template v-if="intervalHasToken(iv)">
+                  <template v-if="iv.input_price != null">{{ t('modelPlaza.table.input') }} {{ official(iv.input_price) }}</template>
+                  <template v-if="iv.input_price != null && iv.output_price != null"> / </template>
+                  <template v-if="iv.output_price != null">{{ t('modelPlaza.table.output') }} {{ official(iv.output_price) }}</template>
+                </template>
                 <template v-if="intervalHasCache(iv)">
-                  <span v-if="iv.input_price != null || iv.output_price != null" class="pz-faint"> · </span>
-                  <template v-if="iv.cache_write_price != null || iv.cache_write_1h_price != null || iv.cache_write_12h_price != null">
+                  <span v-if="intervalHasToken(iv)" class="pz-faint"> · </span>
+                  <template v-if="intervalHasCacheWrite(iv)">
                     <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>{{ ' ' }}<template v-if="iv.cache_write_price != null">{{ official(iv.cache_write_price) }}</template>
                     <template v-if="iv.cache_write_1h_price != null"><span class="pz-faint"> (1h </span>{{ official(iv.cache_write_1h_price) }}<span class="pz-faint">)</span></template>
                     <template v-if="iv.cache_write_12h_price != null"><span class="pz-faint"> (12h </span>{{ official(iv.cache_write_12h_price) }}<span class="pz-faint">)</span></template>
                   </template>
                   <template v-if="iv.cache_read_price != null">
-                    <span v-if="iv.cache_write_price != null || iv.cache_write_1h_price != null || iv.cache_write_12h_price != null" class="pz-faint"> · </span>
+                    <span v-if="intervalHasCacheWrite(iv)" class="pz-faint"> · </span>
                     <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>{{ ' ' }}{{ official(iv.cache_read_price) }}
                   </template>
                 </template>
               </span>
             </template>
             <template v-else-if="m.official_pricing?.input_price != null || m.official_pricing?.output_price != null">
-              {{ official(m.official_pricing?.input_price) }} / {{ official(m.official_pricing?.output_price) }}
+              <template v-if="m.official_pricing?.input_price != null">{{ t('modelPlaza.table.input') }} {{ official(m.official_pricing.input_price) }}</template>
+              <template v-if="m.official_pricing?.input_price != null && m.official_pricing?.output_price != null"> / </template>
+              <template v-if="m.official_pricing?.output_price != null">{{ t('modelPlaza.table.output') }} {{ official(m.official_pricing.output_price) }}</template>
             </template>
             <template v-if="officialHasCache(m) && !officialIntervalsHaveCache(m)">
               <span v-if="officialHasToken(m)" class="pz-faint"> · </span>
@@ -182,6 +188,7 @@
                 <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>{{ ' ' }}{{ official(m.official_pricing.cache_read_price) }}
               </template>
             </template>
+            <span class="pz-official__unit">{{ c('plaza.unit') }}</span>
           </span>
         </div>
 
@@ -390,12 +397,20 @@ function officialHasCacheWrite(m: PlazaModel): boolean {
 }
 
 function hasOfficialPricing(m: PlazaModel): boolean {
-  return officialHasToken(m) || officialHasCache(m)
+  return billingMode(m) === BILLING_MODE_TOKEN && (officialHasToken(m) || officialHasCache(m))
+}
+
+function intervalHasToken(iv: UserPricingInterval): boolean {
+  return iv.input_price != null || iv.output_price != null
+}
+
+function intervalHasCacheWrite(iv: UserPricingInterval): boolean {
+  return iv.cache_write_price != null || iv.cache_write_1h_price != null ||
+    iv.cache_write_12h_price != null
 }
 
 function intervalHasCache(iv: UserPricingInterval): boolean {
-  return iv.cache_write_price != null || iv.cache_write_1h_price != null ||
-    iv.cache_write_12h_price != null || iv.cache_read_price != null
+  return intervalHasCacheWrite(iv) || iv.cache_read_price != null
 }
 
 function timePeriods(m: PlazaModel): PlazaTimePricingPeriod[] {
@@ -699,6 +714,7 @@ function trimZero(n: number): string {
   overflow-wrap: anywhere;
 }
 .pz-official__tier { display: block; }
+.pz-official__unit { display: block; font-size: 0.62rem; color: var(--st-ink-3); }
 .pz-model__ratebox {
   flex-shrink: 0;
   margin-left: auto;

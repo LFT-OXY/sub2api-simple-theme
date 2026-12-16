@@ -776,7 +776,7 @@ export function makeSubscriptions(): UserSubscription[] {
       created_at: iso(12),
       updated_at: iso(0),
       expires_at: iso(-18),
-      group: DEMO_GROUPS[2],
+      group: DEMO_GROUPS.find((group) => group.id === 3),
     },
   ]
 }

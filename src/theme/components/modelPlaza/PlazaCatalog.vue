@@ -16,6 +16,7 @@ import {
   BILLING_MODE_PER_REQUEST,
   BILLING_MODE_TOKEN,
   BILLING_MODE_VIDEO,
+  REASONING_EFFORT_LEVELS,
   type BillingMode,
 } from '@/constants/channel'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
@@ -34,6 +35,7 @@ import {
   isMediaPerRequestAmbiguous,
   normalizePricingMode,
   priceUnitType,
+  reasoningEffortEntries,
   resolveIntervalPricing,
   tierLabelOfInterval,
   toRateFields,
@@ -46,6 +48,7 @@ import { AccordionContent, AccordionHeader, AccordionItem, AccordionRoot, Accord
 type Offer = { group: ModelPlazaGroup; model: PlazaModel; mode: BillingMode | null }
 type CatalogModel = { key: string; vendor: string; name: string; offers: Offer[] }
 type PriceKind = 'input' | 'output' | 'request'
+type ReasoningBadge = { key: string; effort: string; multiplier: number }
 type PriceSummary = { kind: PriceKind; amount: number; from: boolean; reference: boolean }
 type PriceRow = Record<PriceKind, number | null> & { rate: number; reference: boolean }
 
@@ -109,6 +112,7 @@ const zh = {
   subscription: '订阅',
   peak: (multiplier: string) => '高峰 ×' + multiplier,
   dialogNote: '当前价 = 基准价 × 生效倍率；分时、高峰、推理强度及媒体倍率按实际请求计费。',
+  reasoningNote: (detail: string) => `推理强度倍率：${detail}`,
   referenceOnlyNote: '该分组无法确认生效倍率或视频分组价，以下仅为参考价，实际以计费为准。',
   officialReference: '官方参考价（不乘倍率）',
   timePricing: '分时价格',
@@ -158,6 +162,7 @@ const en: typeof zh = {
   subscription: 'Subscription',
   peak: (multiplier: string) => 'Peak ×' + multiplier,
   dialogNote: 'Your price = base price × applied multiplier; time-based, peak, reasoning and media rates follow actual billing.',
+  reasoningNote: (detail: string) => `Reasoning effort multipliers: ${detail}`,
   referenceOnlyNote: 'The applied rate or group video pricing cannot be confirmed for this group; values are reference only and actual billing applies.',
   officialReference: 'Official reference (not multiplied)',
   timePricing: 'Time-based prices',
@@ -235,6 +240,21 @@ function offerHasCache(offer: Offer): boolean {
   )
 }
 
+function reasoningBadgesOf(offers: Offer[]): ReasoningBadge[] {
+  const unique = new Map<string, ReasoningBadge>()
+  for (const offer of offers) {
+    for (const [effort, multiplier] of reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers)) {
+      const key = `${effort}:${multiplier}`
+      if (!unique.has(key)) unique.set(key, { key, effort, multiplier })
+    }
+  }
+  return [...unique.values()].sort((a, b) => {
+    const indexA = REASONING_EFFORT_LEVELS.findIndex(level => level === a.effort)
+    const indexB = REASONING_EFFORT_LEVELS.findIndex(level => level === b.effort)
+    return indexA - indexB || a.multiplier - b.multiplier
+  })
+}
+
 const cards = computed(() => {
   const list = models.value.flatMap(model => {
     if (selectedVendor.value !== null && selectedVendor.value !== model.vendor) return []
@@ -255,6 +275,9 @@ const cards = computed(() => {
     const icon = resolveModelIcon(model.name)
     const markAccent = icon.info?.color && !icon.isDarkMono ? icon.info.color : null
     const prices = mode ? summarizePrices(mode, offers) : []
+    const reasoningBadges = reasoningBadgesOf(offers)
+    const hasTimePricing = offers.some(offer => (offer.model.time_pricing?.periods?.length ?? 0) > 0)
+    const marginal = offers.some(offer => offer.model.long_context_basis === 'marginal')
     return [{
       ...model,
       offers,
@@ -265,6 +288,9 @@ const cards = computed(() => {
       hasCache,
       markAccent,
       prices,
+      reasoningBadges,
+      hasTimePricing,
+      marginal,
       allReference: prices.length > 0 && prices.every(price => price.reference),
     }]
   })
@@ -375,6 +401,7 @@ interface DialogOffer {
   isBest: boolean
   lines: DialogPriceLine[]
   timePricing: DialogTimePricing | null
+  reasoningNote: string
 }
 
 const dialogOffers = computed<DialogOffer[]>(() => {
@@ -382,12 +409,17 @@ const dialogOffers = computed<DialogOffer[]>(() => {
   const mapped = offers
     .map((offer) => {
       const lines = buildDialogLines(offer)
+      const reasoning = reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers)
+      const reasoningNote = reasoning.length
+        ? copy.value.reasoningNote(reasoning.map(([effort, value]) => `${effort} ×${formatRateValue(value)}`).join(' · '))
+        : ''
       return {
         offer,
         rate: effectiveRate(offer),
         referenceOnly: isOfferReferenceOnly(offer),
         lines,
         timePricing: buildOfferTimePricing(offer),
+        reasoningNote,
       }
     })
     .sort((a, b) =>
@@ -811,6 +843,21 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                       <Icon :name="modeIconName(card.mode)" size="xs" aria-hidden="true" />
                       {{ card.mode ? copy[card.mode] : copy.mixed }}
                     </span>
+                    <span v-if="card.hasTimePricing" class="catalog-card__tag">
+                      <Icon name="clock" size="xs" aria-hidden="true" />
+                      {{ copy.timePricing }}
+                    </span>
+                    <span v-if="card.marginal" class="catalog-card__tag" :title="t('modelPlaza.table.tierHintMarginal')">
+                      {{ t('modelPlaza.table.marginalBadge') }}
+                    </span>
+                    <span
+                      v-for="item in card.reasoningBadges"
+                      :key="item.key"
+                      class="catalog-card__tag catalog-card__tag--effort"
+                      :title="t('modelPlaza.table.reasoningMultiplierHint', { effort: item.effort, multiplier: item.multiplier })"
+                    >
+                      {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort: item.effort, multiplier: item.multiplier }) }}
+                    </span>
                   </div>
                 </div>
                 <div class="flex items-center gap-1 flex-none">
@@ -850,7 +897,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                 <p v-else class="catalog-card__no-price">
                   {{ card.mixed ? copy.mixed : t('modelPlaza.detail.noPricing') }}
                 </p>
-                <p v-if="officialSummary(card.offers)" class="catalog-card__official">
+                <p v-if="card.mode === BILLING_MODE_TOKEN && officialSummary(card.offers)" class="catalog-card__official">
                   {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(card.offers) }}
                 </p>
               </div>
@@ -930,7 +977,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
           </div>
         </div>
 
-        <p v-if="officialSummary(activeCard.offers)" class="catalog-dialog__official">
+        <p v-if="activeCard.mode === BILLING_MODE_TOKEN && officialSummary(activeCard.offers)" class="catalog-dialog__official">
           {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(activeCard.offers) }}
         </p>
 
@@ -961,6 +1008,11 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                     :title="groupPeakTitle(row.offer.group)"
                   >{{ groupPeakLabel(row.offer.group) }}</span>
                   <span v-if="activeCard.mixed && row.offer.mode" class="catalog-dialog__mode">{{ copy[row.offer.mode] }}</span>
+                  <span
+                    v-if="row.offer.model.long_context_basis === 'marginal'"
+                    class="catalog-dialog__mode"
+                    :title="t('modelPlaza.table.tierHintMarginal')"
+                  >{{ t('modelPlaza.table.marginalBadge') }}</span>
                 </span>
                 <span v-if="!row.lines.length" class="catalog-dialog__rate catalog-dialog__rate--muted">—</span>
                 <span v-else-if="row.referenceOnly" class="catalog-dialog__rate catalog-dialog__rate--muted" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
@@ -996,6 +1048,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                 </table>
                 <p v-else class="catalog-dialog__no-price">{{ t('modelPlaza.detail.noPricing') }}</p>
                 <p v-if="row.referenceOnly" class="catalog-dialog__ref-note">{{ copy.referenceOnlyNote }}</p>
+                <p v-if="row.reasoningNote" class="catalog-dialog__note">{{ row.reasoningNote }}</p>
 
                 <div v-if="row.timePricing" class="catalog-dialog__time">
                   <div class="catalog-dialog__time-head">
@@ -1180,6 +1233,10 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 }
 .dark .catalog-card__tag--vendor {
   background: color-mix(in srgb, var(--tag-accent) 16%, var(--st-bg-sink));
+}
+.catalog-card__tag--effort {
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
 }
 .catalog-card__name {
   display: -webkit-box;

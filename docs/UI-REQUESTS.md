@@ -15,6 +15,24 @@
 
 ## 当前需求
 
+## 2026-12-16 用户端定价 DTO 缺服务档位倍率与分组视频绝对价
+
+### 1. 服务档位（fast / flex / ultrafast）倍率未透出
+
+- 页面/组件：模型广场（`src/theme/components/modelPlaza/PlazaCatalog.vue`、`PlazaModelPricingTable.vue`）、可用渠道（`src/theme/components/user/channels/ModelPricingChip.vue`）
+- 期望字段：用户端模型定价 DTO（`/model-plaza` 的 `pricing`、`/channels/available` 的模型定价）新增 `fast_multiplier?: number | null`、`flex_multiplier?: number | null`、`ultrafast_multiplier?: number | null`
+- 用途：管理端渠道已可配置并保存三项服务档位倍率，用户端需要据此展示对应档位的价格/倍率；当前接口不返回这些字段
+- 现状替代方案：不展示（只展示基础价，不猜算；管理端已保存的倍率在用户端不可见）
+- 状态：待确认
+
+### 2. 模型广场缺分组视频绝对价 / 视频模型价
+
+- 页面/组件：模型广场（`src/theme/components/modelPlaza/PlazaCatalog.vue`、`PlazaModelPricingTable.vue`）
+- 期望字段：`/model-plaza` 的分组新增 `video_price_480p` / `video_price_720p` / `video_price_1080p`（number | null）与 `video_model_prices`（Record<string, Record<string, number>>），或直接在模型 `pricing` 返回应用分组绝对价后的最终视频单价
+- 用途：分组配置了视频独立倍率与视频绝对价时，`/groups/available` 已能看到分组视频价，但 `/model-plaza` 只返回渠道基价；前端无法计算最终价，只能把视频标为参考价
+- 现状替代方案：视频分组价/独立倍率场景下降级为参考价，并提示以实际计费为准
+- 状态：待确认
+
 ## 2026-12-08 上游 v0.2.28 新增管理端字段
 
 同步上游 `v0.2.28`（ref `aa5d53fe`）后，管理端上游代码引用了以下后端已提供、本地类型尚未登记的新字段。

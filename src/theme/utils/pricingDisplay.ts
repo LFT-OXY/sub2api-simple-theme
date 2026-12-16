@@ -4,6 +4,7 @@ import {
   BILLING_MODE_PER_REQUEST,
   BILLING_MODE_TOKEN,
   BILLING_MODE_VIDEO,
+  REASONING_EFFORT_LEVELS,
   type BillingMode,
 } from '@/constants/channel'
 
@@ -78,6 +79,21 @@ export function normalizePricingMode(mode: string | null | undefined): BillingMo
     return mode
   }
   return BILLING_MODE_TOKEN
+}
+
+/** 按固定档位顺序整理推理强度倍率，过滤非法值。 */
+export function reasoningEffortEntries(
+  multipliers: Record<string, number> | null | undefined,
+): Array<[string, number]> {
+  if (!multipliers) return []
+  const entries: Array<[string, number]> = []
+  for (const effort of REASONING_EFFORT_LEVELS) {
+    const value = multipliers[effort]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      entries.push([effort, value])
+    }
+  }
+  return entries
 }
 
 export function toRateFields(source: RateSourceLike | null | undefined, userRate?: number | null): RateFields {
