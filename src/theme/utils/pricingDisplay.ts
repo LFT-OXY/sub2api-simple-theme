@@ -266,7 +266,9 @@ export function buildPriceLines(
       ? 'video'
       : 'request'
 
-  const tiered = (pricing.intervals ?? []).filter(iv => iv.per_request_price != null)
+  const tiered = [...(pricing.intervals ?? [])]
+    .sort((a, b) => a.min_tokens - b.min_tokens)
+    .filter(iv => iv.per_request_price != null)
   if (tiered.length > 0) {
     tiered.forEach((iv, index) => {
       const label = tierLabelOfInterval(iv) || (tiered.length > 1 ? `#${index + 1}` : '')

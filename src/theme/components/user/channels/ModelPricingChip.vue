@@ -80,7 +80,9 @@ const platformLabelText = computed(() => (
 
 function rateOf(group: UserAvailableGroup): number {
   const rate = props.groupRates[group.id]
-  return typeof rate === 'number' ? rate : group.rate_multiplier
+  if (typeof rate === 'number') return rate
+  const plazaRate = props.plazaGroups[group.id]?.user_rate_multiplier
+  return typeof plazaRate === 'number' ? plazaRate : group.rate_multiplier
 }
 
 function peakRateTitle(group: UserAvailableGroup): string {
@@ -92,7 +94,7 @@ function groupOptionTitle(group: PricingGroupOption): string {
   if (group.is_exclusive) parts.push(lc('专属分组', 'Exclusive group'))
   if (group.subscription_type === 'subscription') parts.push(lc('订阅分组', 'Subscription group'))
   if (groupHasPeakRate(group)) {
-    parts.push(lc('高峰', 'Peak') + ' ×' + formatRate(group.peak_rate_multiplier) + ' · ' + peakRateTitle(group))
+    parts.push(t('common.peakRateTooltip', { window: peakRateTitle(group) }))
   }
   return parts.join(' · ')
 }
@@ -373,7 +375,9 @@ const referenceWarning = computed(() => {
 })
 
 const showRatesFailed = computed(() => (
-  props.groupsFailed && activePlazaGroup.value?.user_rate_multiplier == null
+  canComputeCurrent.value &&
+  props.groupsFailed &&
+  activePlazaGroup.value?.user_rate_multiplier == null
 ))
 
 const pricingModeLabel = computed(() => (
@@ -461,8 +465,8 @@ const peakNote = computed(() => {
   const group = activeGroup.value
   if (!group || !groupHasPeakRate(group) || displayMode.value !== 'token') return ''
   return lc(
-    `高峰时段（${peakRateTitle(group)}）：Token 计费按高峰倍率计算；此处按标准时段展示。`,
-    `Peak window (${peakRateTitle(group)}): token billing uses the peak rate. Prices shown are standard-hour.`,
+    `高峰时段 ${peakRateTitle(group)}：Token 计费按高峰倍率计算；此处按标准时段展示。`,
+    `Peak window ${peakRateTitle(group)}: token billing uses the peak rate. Prices shown are standard-hour.`,
   )
 })
 
@@ -485,8 +489,8 @@ const scopeNote = computed(() => {
   if (!canComputeCurrent.value) return ''
   if (displayMode.value === 'token') {
     return lc(
-      '当前价按标准时段、标准档位与默认推理强度计算；分时、高峰及附加倍率按实际请求计费。',
-      'Shown at standard hours, standard tier and default reasoning effort; time-based, peak and extra rates follow the actual request.',
+      '当前价按标准时段、标准服务档位与默认推理强度计算；分时、高峰及附加倍率按实际请求计费。',
+      'Shown at standard hours, standard service tier and default reasoning effort; time-based, peak and extra rates follow the actual request.',
     )
   }
   if (displayMode.value === 'image') {

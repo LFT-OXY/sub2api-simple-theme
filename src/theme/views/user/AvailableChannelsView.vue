@@ -398,7 +398,9 @@ function displayPlatformLabel(section: UserChannelPlatformSection): string {
 
 function rateOf(groupId: number, fallback: number): number {
   const rate = userGroupRates.value[groupId]
-  return typeof rate === 'number' ? rate : fallback
+  if (typeof rate === 'number') return rate
+  const plazaRate = plazaGroups.value[groupId]?.user_rate_multiplier
+  return typeof plazaRate === 'number' ? plazaRate : fallback
 }
 
 type FilterKey = 'platform' | 'group'

@@ -95,10 +95,7 @@ const peakWindow = computed(() => {
 
 const peakNote = computed(() => {
   if (!peakWindow.value) return ''
-  return t('modelPlaza.detail.peakNote', {
-    window: peakWindow.value,
-    multiplier: props.group.peak_rate_multiplier,
-  })
+  return t('modelPlaza.detail.peakNote', { window: peakWindow.value })
 })
 
 /**

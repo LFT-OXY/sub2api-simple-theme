@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel } from '@/api/modelPlaza'
+import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel, PlazaOfficialPricing } from '@/api/modelPlaza'
 import { getAvailable as getAvailableGroups } from '@/api/groups'
 import type { Group } from '@/types'
 import { useMiscCopy } from '@/composables/copy/misc'
@@ -35,6 +35,7 @@ import {
   normalizePricingMode,
   priceUnitType,
   resolveIntervalPricing,
+  tierLabelOfInterval,
   toRateFields,
   type PriceLine,
   type RateFields,
@@ -244,8 +245,9 @@ const cards = computed(() => {
     const billingModes = new Set(offers.map(offer => offer.mode).filter(mode => mode !== null))
     const mixed = billingModes.size > 1
     const mode = mixed ? null : billingModes.values().next().value ?? null
-    const exactOffers = offers.filter(offer => !isOfferReferenceOnly(offer))
-    const rateOffers = exactOffers.length ? exactOffers : offers
+    const pricedOffers = offers.filter(offer => Boolean(offer.model.pricing))
+    const exactOffers = pricedOffers.filter(offer => !isOfferReferenceOnly(offer))
+    const rateOffers = exactOffers.length ? exactOffers : pricedOffers
     const offerRates = rateOffers.map(effectiveRate).filter((r) => Number.isFinite(r) && r >= 0)
     const minRate = offerRates.length ? Math.min(...offerRates) : 1
     const rateVaries = offerRates.some((r) => r !== minRate)
@@ -392,16 +394,20 @@ const dialogOffers = computed<DialogOffer[]>(() => {
       Number(a.referenceOnly) - Number(b.referenceOnly) ||
       a.rate - b.rate ||
       a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
-  const exactRates = mapped.filter(row => !row.referenceOnly).map(row => row.rate)
+  const exactRates = mapped
+    .filter(row => !row.referenceOnly && row.lines.length > 0)
+    .map(row => row.rate)
   const minRate = exactRates.length ? Math.min(...exactRates) : null
   const varies = exactRates.length > 1 && exactRates.some(rate => rate !== minRate)
   return mapped.map((row) => ({
     ...row,
-    isBest: !row.referenceOnly && varies && row.rate === minRate,
+    isBest: !row.referenceOnly && row.lines.length > 0 && varies && row.rate === minRate,
   }))
 })
 
-const dialogHasExact = computed(() => dialogOffers.value.some(row => !row.referenceOnly))
+const dialogHasExact = computed(() =>
+  dialogOffers.value.some(row => !row.referenceOnly && row.lines.length > 0)
+)
 
 /** 默认展开全部分组；换模型时 Accordion 靠 :key 重建，展开状态回到默认。 */
 const dialogGroupValues = computed(() => dialogOffers.value.map(row => String(row.offer.group.id)))
@@ -589,26 +595,63 @@ function formatRateValue(rate: number): string {
   return Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100)
 }
 
+function officialHasCachePrices(source: {
+  cache_write_price?: number | null
+  cache_write_1h_price?: number | null
+  cache_write_12h_price?: number | null
+  cache_read_price?: number | null
+}): boolean {
+  return source.cache_write_price != null ||
+    source.cache_write_1h_price != null ||
+    source.cache_write_12h_price != null ||
+    source.cache_read_price != null
+}
+
 function officialSummary(offers: Offer[]): string {
   const official = offers
     .map(offer => offer.model.official_pricing)
     .find((value): value is NonNullable<typeof value> => Boolean(value))
   if (!official) return ''
   const parts: string[] = []
-  const push = (label: string, value: number | null | undefined): void => {
-    if (value == null || !Number.isFinite(value)) return
-    parts.push(`${label} ${formatScaled(value, 1_000_000, 2)}`)
+  const format = (value: number): string => formatScaled(value, 1_000_000, 2)
+  const cacheParts = (
+    source: Pick<PlazaOfficialPricing, 'cache_write_price' | 'cache_write_1h_price' | 'cache_write_12h_price' | 'cache_read_price'>,
+  ): string[] => {
+    const result: string[] = []
+    const push = (label: string, value: number | null | undefined): void => {
+      if (value == null || !Number.isFinite(value)) return
+      result.push(`${label} ${format(value)}`)
+    }
+    push(c('plaza.price.cacheWrite'), source.cache_write_price)
+    push(t('availableChannels.pricing.cacheWrite1hPrice'), source.cache_write_1h_price)
+    push(t('availableChannels.pricing.cacheWrite12hPrice'), source.cache_write_12h_price)
+    push(c('plaza.price.cacheRead'), source.cache_read_price)
+    return result
   }
-  push(t('modelPlaza.table.input'), official.input_price)
-  push(t('modelPlaza.table.output'), official.output_price)
-  push(c('plaza.price.cacheWrite'), official.cache_write_price)
-  if (official.cache_write_1h_price != null) {
-    push(t('availableChannels.pricing.cacheWrite1hPrice'), official.cache_write_1h_price)
+  const intervals = [...(official.intervals ?? [])]
+    .sort((a, b) => a.min_tokens - b.min_tokens)
+    .filter(iv => iv.input_price != null || iv.output_price != null || officialHasCachePrices(iv))
+  if (intervals.length) {
+    let hasIntervalCache = false
+    for (const iv of intervals) {
+      const pieces: string[] = []
+      if (iv.input_price != null) pieces.push(`${t('modelPlaza.table.input')} ${format(iv.input_price)}`)
+      if (iv.output_price != null) pieces.push(`${t('modelPlaza.table.output')} ${format(iv.output_price)}`)
+      const ivCache = cacheParts(iv)
+      if (ivCache.length) {
+        hasIntervalCache = true
+        pieces.push(...ivCache)
+      }
+      if (!pieces.length) continue
+      const label = tierLabelOfInterval(iv)
+      parts.push(label ? `${label} ${pieces.join(' ')}` : pieces.join(' '))
+    }
+    if (!hasIntervalCache) parts.push(...cacheParts(official))
+  } else {
+    if (official.input_price != null) parts.push(`${t('modelPlaza.table.input')} ${format(official.input_price)}`)
+    if (official.output_price != null) parts.push(`${t('modelPlaza.table.output')} ${format(official.output_price)}`)
+    parts.push(...cacheParts(official))
   }
-  if (official.cache_write_12h_price != null) {
-    push(t('availableChannels.pricing.cacheWrite12hPrice'), official.cache_write_12h_price)
-  }
-  push(c('plaza.price.cacheRead'), official.cache_read_price)
   return parts.length ? `${parts.join(' · ')}${copy.value.unitToken}` : ''
 }
 
@@ -771,7 +814,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                   </div>
                 </div>
                 <div class="flex items-center gap-1 flex-none">
-                  <span v-if="card.minRate < 1 && !card.allReference" class="catalog-card__rate st-num">
+                  <span v-if="card.prices.length && card.minRate < 1 && !card.allReference" class="catalog-card__rate st-num">
                     {{ formatRatePill(card.minRate, card.rateVaries) }}
                   </span>
                   <button
@@ -808,7 +851,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                   {{ card.mixed ? copy.mixed : t('modelPlaza.detail.noPricing') }}
                 </p>
                 <p v-if="officialSummary(card.offers)" class="catalog-card__official">
-                  {{ copy.officialReference }}：{{ officialSummary(card.offers) }}
+                  {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(card.offers) }}
                 </p>
               </div>
 
@@ -888,7 +931,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
         </div>
 
         <p v-if="officialSummary(activeCard.offers)" class="catalog-dialog__official">
-          {{ copy.officialReference }}：{{ officialSummary(activeCard.offers) }}
+          {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(activeCard.offers) }}
         </p>
 
         <!-- 分组定价：默认全部展开，reka 的 Accordion 负责键盘操作与高度动画 -->
@@ -919,7 +962,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                   >{{ groupPeakLabel(row.offer.group) }}</span>
                   <span v-if="activeCard.mixed && row.offer.mode" class="catalog-dialog__mode">{{ copy[row.offer.mode] }}</span>
                 </span>
-                <span v-if="row.referenceOnly" class="catalog-dialog__rate catalog-dialog__rate--muted" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
+                <span v-if="!row.lines.length" class="catalog-dialog__rate catalog-dialog__rate--muted">—</span>
+                <span v-else-if="row.referenceOnly" class="catalog-dialog__rate catalog-dialog__rate--muted" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
                 <span v-else class="catalog-dialog__rate st-num" :class="rateTone(row.rate)">×{{ formatRateValue(row.rate) }}</span>
                 <span class="catalog-dialog__chevron" aria-hidden="true">
                   <Icon name="chevronDown" size="xs" />
