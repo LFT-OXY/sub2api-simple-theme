@@ -63,9 +63,12 @@
 - 用户端统一使用 `<UserShell>`；不要使用管理端 `AppLayout`。
 - 控制台正文与顶栏、侧栏共用同一套外边距；顶栏滚动后使用不透明底板，不做背景采样。
 - 正文区块间距使用 `--st-console-gap`：桌面 16px，手机 12px。
-- 切换功能的高亮胶囊只过渡 `transform` 这类可合成属性，并用 `will-change: transform` 提前建层；
+- 切换功能的高亮胶囊默认只过渡 `transform` 这类可合成属性，并用 `will-change: transform` 提前建层；
   高度按目标项瞬时写入。过渡里带布局属性（如 `height`）会让胶囊每帧都要主线程 style/layout，
   切到重页面时会被取数落地后的长任务整段吞掉，看起来就是没有过渡。
+- 例外：选项宽高不一致的滑块（档位切换 `PricingTierSwitch`、分段控件 `SegmentedControl`）必须让
+  `width` / `height` 与 `transform` 使用同一时长和曲线同步过渡。否则从小选项切到大选项时，
+  宽度会先跳到目标值而位置还在旧项上，滑块瞬间冲出轨道；同步过渡后边缘始终落在首尾两个选项之间。
 - 胶囊滑动的测量、落位与过渡统一由 `theme/composables/useSlidingIndicator` 负责，
   分段控件、主题切换、渠道监控分段 Tab、控制台侧栏 / 抽屉、底部 Tab、登录注册滑片共用同一份实现；
   主题切换三档控件会等 View Transition 结束后再落位，避免被 `data-theme-updating` 的过渡冻结吞掉；

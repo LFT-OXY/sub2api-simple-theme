@@ -165,7 +165,10 @@ function choose(value: string) {
   opacity: 0;
 }
 .st-tier-switch--motion .st-tier-switch__indicator {
-  transition: transform var(--st-slide-duration) var(--st-slide-ease);
+  transition:
+    transform var(--st-slide-duration) var(--st-slide-ease),
+    width var(--st-slide-duration) var(--st-slide-ease),
+    height var(--st-slide-duration) var(--st-slide-ease);
 }
 .st-tier-switch__item {
   position: relative;
