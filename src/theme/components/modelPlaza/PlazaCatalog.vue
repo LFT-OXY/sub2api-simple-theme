@@ -1105,9 +1105,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                 <p v-else class="catalog-card__no-price">
                   {{ card.mixed ? copy.mixed : t('modelPlaza.detail.noPricing') }}
                 </p>
-                <p v-if="card.mode === BILLING_MODE_TOKEN && officialSummary(card.offers, card.selectedTier)" class="catalog-card__official">
-                  {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(card.offers, card.selectedTier) }}
-                </p>
               </div>
 
               <footer class="catalog-card__footer">
@@ -1374,8 +1371,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-results { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .catalog-results__count { color: var(--st-ink); font-size: 0.875rem; font-weight: 650; }
 .catalog-grid__sentinel { grid-column: 1 / -1; display: block; height: 1px; }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: clamp(16px, 1.6vw, 20px); }
-.catalog-placeholder { min-height: 276px; border-radius: var(--st-r-md); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); gap: clamp(16px, 1.6vw, 20px); }
+.catalog-placeholder { min-height: 288px; border-radius: var(--st-r-md); }
 .catalog-state { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; color: var(--st-ink-2); text-align: center; }
 
 .catalog-shelf__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1506,7 +1503,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   flex: 1 1 auto;
   flex-direction: column;
   gap: 10px;
-  min-height: 158px;
   padding: 14px 15px;
   border: 1px solid color-mix(in srgb, var(--st-line) 62%, transparent);
   border-radius: var(--st-r-md);
@@ -1517,16 +1513,18 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   background: var(--st-bg-sink);
 }
 .catalog-card__switches { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.catalog-card__switches :deep(.st-tier-switch) { gap: 4px; }
+.catalog-card__switches :deep(.st-tier-switch--md .st-tier-switch__item) { padding-inline: 8px; }
 .catalog-card__prices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 24px;
+  gap: 12px 16px;
   margin: 0;
 }
 .catalog-card__prices--single { grid-template-columns: minmax(0, 1fr); }
 .catalog-card__price { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .catalog-card__price + .catalog-card__price {
-  padding-inline-start: 20px;
+  padding-inline-start: 16px;
   border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 78%, transparent);
 }
 .catalog-card__price dt { color: var(--st-ink-2); font-size: 0.78rem; line-height: 1.35; }
@@ -1547,19 +1545,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 }
 .catalog-card__unit { color: var(--st-ink-3); font-size: 0.76rem; font-weight: 500; }
 .catalog-card__from { color: var(--st-ink-3); font-size: 0.74rem; font-weight: 500; }
-.catalog-card__official {
-  margin: 2px 0 0;
-  padding-top: 9px;
-  padding-inline-end: 4px;
-  border-top: 1px dashed var(--st-line);
-  max-height: calc(1.55em * 3 + 9px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  color: var(--st-ink-2);
-  font-size: 0.78rem;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
 .catalog-card__no-price { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
 
 .catalog-card__footer {
@@ -1822,7 +1807,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   .catalog-card__meta,
   .catalog-card__price dt,
   .catalog-card__well-meta,
-  .catalog-card__official,
   .catalog-card__from { font-size: 12px; }
 }
 .catalog-card__ref-tag {
