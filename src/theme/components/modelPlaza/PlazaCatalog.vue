@@ -1075,7 +1075,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                       :options="card.tierOptions"
                       :label="copy.chooseTier"
                       :caption="copy.tierCaption"
-                      size="sm"
+                      size="md"
                       @update:model-value="setCardTier(card.key, $event)"
                     />
                     <PricingTierSwitch
@@ -1084,7 +1084,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                       :options="card.effortOptions"
                       :label="copy.chooseEffort"
                       :caption="copy.effortCaption"
-                      size="sm"
+                      size="md"
                       @update:model-value="setCardEffort(card.key, $event)"
                     />
                   </div>
@@ -1374,8 +1374,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-results { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .catalog-results__count { color: var(--st-ink); font-size: 0.875rem; font-weight: 650; }
 .catalog-grid__sentinel { grid-column: 1 / -1; display: block; height: 1px; }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--st-console-gap, 16px); }
-.catalog-placeholder { min-height: 212px; border-radius: var(--st-r-md); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: clamp(16px, 1.6vw, 20px); }
+.catalog-placeholder { min-height: 276px; border-radius: var(--st-r-md); }
 .catalog-state { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; color: var(--st-ink-2); text-align: center; }
 
 .catalog-shelf__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1408,7 +1408,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-shelf__rule { flex: 1; height: 1px; background: var(--st-line); }
 
 .catalog-card {
-  padding: 15px;
+  gap: 14px;
+  padding: 18px;
   border-radius: var(--st-r-lg);
   transition: border-color var(--st-t) var(--st-ease), box-shadow var(--st-t) var(--st-ease),
     transform var(--st-t) var(--st-ease);
@@ -1423,8 +1424,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border: 1px solid color-mix(in srgb, var(--mark-accent) 16%, var(--st-line));
   border-radius: var(--st-r-sm);
   background: color-mix(in srgb, var(--mark-accent) 6%, var(--st-bg-soft));
@@ -1446,11 +1447,11 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--st-bg-soft);
   color: var(--st-ink-2);
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 550;
   line-height: 1.5;
   white-space: nowrap;
@@ -1473,7 +1474,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   overflow: hidden;
   color: var(--st-ink);
   font-family: var(--st-font-mono);
-  font-size: 0.875rem;
+  font-size: 0.94rem;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -1492,8 +1493,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 }
 .catalog-card__copy {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   margin-top: -2px;
   color: var(--st-ink-3);
 }
@@ -1504,26 +1505,31 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: var(--st-r-sm);
+  gap: 10px;
+  min-height: 158px;
+  padding: 14px 15px;
+  border: 1px solid color-mix(in srgb, var(--st-line) 62%, transparent);
+  border-radius: var(--st-r-md);
   background: var(--st-bg-soft);
 }
-.dark .catalog-card__well { background: var(--st-bg-sink); }
-.catalog-card__switches { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.dark .catalog-card__well {
+  border-color: color-mix(in srgb, var(--st-line) 80%, transparent);
+  background: var(--st-bg-sink);
+}
+.catalog-card__switches { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .catalog-card__prices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
+  gap: 12px 24px;
   margin: 0;
 }
 .catalog-card__prices--single { grid-template-columns: minmax(0, 1fr); }
-.catalog-card__price { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.catalog-card__price { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .catalog-card__price + .catalog-card__price {
-  padding-inline-start: 16px;
-  border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 70%, transparent);
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 78%, transparent);
 }
-.catalog-card__price dt { color: var(--st-ink-3); font-size: 0.72rem; line-height: 1.3; }
+.catalog-card__price dt { color: var(--st-ink-2); font-size: 0.78rem; line-height: 1.35; }
 .catalog-card__price dd { margin: 0; overflow-wrap: anywhere; }
 .catalog-card__price dd:first-of-type {
   display: flex;
@@ -1534,17 +1540,25 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-card__amount {
   color: var(--st-ink);
   font-family: var(--st-font-display);
-  font-size: 1.06rem;
+  font-size: 1.42rem;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
-.catalog-card__unit { color: var(--st-ink-3); font-size: 0.68rem; font-weight: 500; }
-.catalog-card__from { color: var(--st-ink-3); font-size: 0.7rem; font-weight: 500; }
+.catalog-card__unit { color: var(--st-ink-3); font-size: 0.76rem; font-weight: 500; }
+.catalog-card__from { color: var(--st-ink-3); font-size: 0.74rem; font-weight: 500; }
 .catalog-card__official {
-  color: var(--st-ink-3);
-  font-size: 0.7rem;
-  line-height: 1.3;
+  margin: 2px 0 0;
+  padding-top: 9px;
+  padding-inline-end: 4px;
+  border-top: 1px dashed var(--st-line);
+  max-height: calc(1.55em * 3 + 9px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--st-ink-2);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 .catalog-card__no-price { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
 
@@ -1555,7 +1569,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   gap: 8px;
   margin-top: auto;
   color: var(--st-ink-3);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
 }
 .catalog-card__details {
   display: inline-flex;
@@ -1826,16 +1840,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   color: var(--st-warn);
   font-size: 0.72rem;
   line-height: 1.5;
-}
-.catalog-card__official {
-  margin: 6px 0 0;
-  max-height: calc(1.45em * 2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  color: var(--st-ink-3);
-  font-size: 0.66rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 .catalog-dialog__controls {
   display: flex;
