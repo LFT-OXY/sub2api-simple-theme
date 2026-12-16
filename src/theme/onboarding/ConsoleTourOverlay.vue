@@ -53,10 +53,8 @@
       <section
         v-if="ready"
         ref="cardRef"
-        class="st-tour-card"
+        class="st-tour-card st-tour-window"
         :data-step="step.id"
-        :class="{ 'st-tour-card--center': !targetRect }"
-        :style="cardStyle"
         role="dialog"
         aria-modal="true"
         aria-labelledby="st-tour-title"
@@ -64,12 +62,34 @@
         tabindex="-1"
       >
         <header class="st-tour-head">
-          <span class="st-tour-eyebrow">{{ c('tour.eyebrow') }}</span>
+          <div class="st-tour-heading">
+            <span class="st-tour-eyebrow">{{ c('tour.eyebrow') }}</span>
+            <span class="st-tour-badge">
+              <span class="st-tour-badge-dot" aria-hidden="true"></span>
+              {{ c('tour.demoBadge') }}
+            </span>
+          </div>
           <span class="st-tour-count st-num">{{ index + 1 }} / {{ total }}</span>
         </header>
 
         <div class="st-tour-bars" aria-hidden="true">
           <span v-for="n in total" :key="n" :class="{ 'is-on': n <= index + 1 }"></span>
+        </div>
+
+        <div class="st-tour-preview">
+          <TourPreviewScene :key="'preview-' + step.id + '-' + replayKey" :step-id="step.id" />
+          <button
+            type="button"
+            class="st-tour-replay"
+            :aria-label="c('tour.replay')"
+            :title="c('tour.replay')"
+            @click="replayPreview"
+          >
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M15.5 10a5.5 5.5 0 1 1-1.7-4" stroke-linecap="round" />
+              <path d="M14 3.5v3h-3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
         </div>
 
         <h2 id="st-tour-title" class="st-tour-title">{{ step.title }}</h2>
@@ -106,9 +126,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
-import type { ActionHintState, CursorState, RippleState, TourPlacement, TourRect, TourStep } from './useConsoleTour'
+import TourPreviewScene from './TourPreviewScene.vue'
+import type { ActionHintState, CursorState, RippleState, TourRect, TourStep } from './useConsoleTour'
 
 const props = defineProps<{
   step: TourStep
@@ -130,8 +151,7 @@ const emit = defineEmits<{
 
 const { c } = useConsoleTourCopy()
 const cardRef = ref<HTMLElement | null>(null)
-const isMobile = ref(false)
-const cardStyle = ref<Record<string, string>>({})
+const replayKey = ref(0)
 
 const holeStyle = computed<Record<string, string>>((): Record<string, string> => {
   const rect = props.targetRect
@@ -155,58 +175,8 @@ const primaryLabel = computed(() => {
   return c('tour.next')
 })
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
-
-function updateMedia(): void {
-  isMobile.value = window.innerWidth < 640
-}
-
-function updateCardPosition(): void {
-  const card = cardRef.value
-  const rect = props.targetRect
-  if (!card || !rect || isMobile.value) {
-    cardStyle.value = {}
-    return
-  }
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const cardW = card.offsetWidth || 352
-  const cardH = card.offsetHeight || 180
-  const gap = 18
-  const margin = 12
-
-  const candidates: TourPlacement[] = []
-  const push = (value: TourPlacement | undefined) => {
-    if (value && !candidates.includes(value)) candidates.push(value)
-  }
-  push(props.step.placement)
-  push('bottom')
-  push('top')
-  push('right')
-  push('left')
-
-  const positions: Record<TourPlacement, { left: number; top: number }> = {
-    bottom: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y + rect.height + gap },
-    top: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y - cardH - gap },
-    right: { left: rect.x + rect.width + gap, top: rect.y + rect.height / 2 - cardH / 2 },
-    left: { left: rect.x - cardW - gap, top: rect.y + rect.height / 2 - cardH / 2 },
-  }
-
-  let chosen = positions.bottom
-  for (const side of candidates) {
-    const pos = positions[side]
-    if (pos.left >= margin && pos.left + cardW <= vw - margin && pos.top >= margin && pos.top + cardH <= vh - margin) {
-      chosen = pos
-      break
-    }
-  }
-
-  cardStyle.value = {
-    left: clamp(chosen.left, margin, Math.max(margin, vw - cardW - margin)) + 'px',
-    top: clamp(chosen.top, margin, Math.max(margin, vh - cardH - margin)) + 'px',
-  }
+function replayPreview(): void {
+  replayKey.value += 1
 }
 
 function focusCard(): void {
@@ -220,36 +190,12 @@ function focusCard(): void {
 
 watch(
   [() => props.ready, () => props.step.id],
-  async () => {
-    await nextTick()
-    updateCardPosition()
+  () => {
+    replayKey.value += 1
     focusCard()
   },
   { immediate: true },
 )
-
-watch(
-  [() => props.targetRect, isMobile],
-  async () => {
-    await nextTick()
-    updateCardPosition()
-  },
-)
-
-function onResize(): void {
-  updateMedia()
-  updateCardPosition()
-}
-
-onMounted(() => {
-  updateMedia()
-  updateCardPosition()
-  window.addEventListener('resize', onResize)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
-})
 </script>
 
 <style src="./consoleTour.css"></style>

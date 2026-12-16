@@ -13,6 +13,7 @@ export type TourPlacement = 'top' | 'bottom' | 'left' | 'right'
 
 export type TourActionType =
   | 'point-overview'
+  | 'point-quick-keys'
   | 'navigate-keys'
   | 'copy-endpoint'
   | 'type-search'
@@ -26,7 +27,7 @@ export interface TourStep {
   title: string
   body: string
   action?: TourActionType
-  actionTiming?: 'enter' | 'next'
+  nextAction?: TourActionType
 }
 
 export interface CursorState {
@@ -109,7 +110,6 @@ export function useConsoleTour() {
       title: c('tour.overview.title'),
       body: c('tour.overview.body'),
       action: 'point-overview',
-      actionTiming: 'enter',
     },
     {
       id: 'goto-keys',
@@ -118,8 +118,8 @@ export function useConsoleTour() {
       placement: 'top',
       title: c('tour.gotoKeys.title'),
       body: c('tour.gotoKeys.body'),
-      action: 'navigate-keys',
-      actionTiming: 'next',
+      action: 'point-quick-keys',
+      nextAction: 'navigate-keys',
     },
     {
       id: 'endpoint',
@@ -129,7 +129,6 @@ export function useConsoleTour() {
       title: c('tour.endpoint.title'),
       body: c('tour.endpoint.body'),
       action: 'copy-endpoint',
-      actionTiming: 'enter',
     },
     {
       id: 'search',
@@ -139,7 +138,6 @@ export function useConsoleTour() {
       title: c('tour.search.title'),
       body: c('tour.search.body'),
       action: 'type-search',
-      actionTiming: 'enter',
     },
     {
       id: 'create',
@@ -149,7 +147,6 @@ export function useConsoleTour() {
       title: c('tour.create.title'),
       body: c('tour.create.body'),
       action: 'point-create',
-      actionTiming: 'enter',
     },
   ])
 
@@ -366,6 +363,15 @@ export function useConsoleTour() {
       return
     }
 
+    if (action === 'point-quick-keys') {
+      const el = queryVisible('[data-tour="dash-quick-keys"]')
+      if (!el) return
+      const p = centerOf(el)
+      await moveCursorTo(p.x, p.y, token)
+      await sleep(120)
+      return
+    }
+
     if (action === 'navigate-keys') {
       const el = queryVisible('[data-tour="dash-quick-keys"]')
       if (!el) return
@@ -468,7 +474,7 @@ export function useConsoleTour() {
         focusCardPrimary()
         await nextTick()
         await sleep(240)
-        if (opts.runEnterAction && step.action && step.actionTiming === 'enter') {
+        if (opts.runEnterAction && step.action) {
           await runAction(step.action, token)
           if (isCurrent(token)) {
             focusCardPrimary()
@@ -543,13 +549,13 @@ export function useConsoleTour() {
       closeTour(true)
       return
     }
-    if (step.action && step.actionTiming === 'next') {
+    if (step.nextAction) {
       const token = ++actionToken
       busy.value = true
       try {
-        await runAction(step.action, token)
+        await runAction(step.nextAction, token)
         if (!isCurrent(token)) return
-        if (step.action === 'navigate-keys') {
+        if (step.nextAction === 'navigate-keys') {
           await waitForRoute('/keys', 7000)
           if (!isCurrent(token)) return
         }

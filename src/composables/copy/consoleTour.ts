@@ -9,6 +9,13 @@ type Dict = Record<string, string>
 
 const zh: Dict = {
   'tour.eyebrow': '控制台引导',
+  'tour.demoBadge': '动画演示',
+  'tour.replay': '重播本步动画',
+  'tour.previewKeys': 'API 密钥',
+  'tour.previewCreate': '创建 API 密钥',
+  'tour.previewSearch': '搜索密钥',
+  'tour.previewEndpoint': '接口地址',
+  'tour.previewBalance': '可用余额',
   'tour.skip': '跳过引导',
   'tour.prev': '上一步',
   'tour.next': '下一步',
@@ -36,6 +43,13 @@ const zh: Dict = {
 
 const en: Dict = {
   'tour.eyebrow': 'Console tour',
+  'tour.demoBadge': 'Animated demo',
+  'tour.replay': 'Replay step animation',
+  'tour.previewKeys': 'API keys',
+  'tour.previewCreate': 'Create API key',
+  'tour.previewSearch': 'Search keys',
+  'tour.previewEndpoint': 'Endpoint',
+  'tour.previewBalance': 'Balance',
   'tour.skip': 'Skip tour',
   'tour.prev': 'Back',
   'tour.next': 'Next',

@@ -1,4 +1,4 @@
-/* 用户端控制台新手引导（demo 分支原型）：全部基于 --st-* 令牌，不引入毛玻璃与写死主题色。 */
+/* 用户端控制台新手引导（demo 分支原型）：顶部演示小窗 + 页面高亮与虚拟光标，全部基于 --st-* 令牌。 */
 
 .st-tour-layer {
   font-family: var(--st-font-body);
@@ -111,18 +111,22 @@
   to { opacity: 1; transform: translate(-50%, -100%); }
 }
 
+/* 教程小窗：像一个小视频播放器，固定在右下角；移动端为底部卡片 */
 .st-tour-card {
   position: fixed;
+  right: 20px;
+  bottom: 20px;
   z-index: 100000040;
-  width: min(352px, calc(100vw - 24px));
-  padding: 16px 18px 14px;
+  width: 344px;
+  max-height: calc(100dvh - 24px);
+  padding: 14px 16px 13px;
+  overflow-y: auto;
   border: 1px solid var(--st-line);
   border-radius: var(--st-r-lg);
   background: var(--st-bg);
   color: var(--st-ink);
   box-shadow: var(--st-shadow-3);
   outline: none;
-  overflow: hidden;
   animation: st-tour-card-in 200ms var(--st-ease) both;
 }
 
@@ -135,22 +139,23 @@
   pointer-events: none;
 }
 
-.st-tour-card--center {
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-}
-
 @keyframes st-tour-card-in {
-  from { opacity: 0; scale: 0.985; }
-  to { opacity: 1; scale: 1; }
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .st-tour-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+}
+
+.st-tour-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .st-tour-eyebrow {
@@ -159,9 +164,38 @@
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.st-tour-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-3);
+  font-size: 0.62rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.st-tour-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-brand);
+  animation: st-tour-dot 1.6s var(--st-ease) infinite;
+}
+
+@keyframes st-tour-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.82); }
 }
 
 .st-tour-count {
+  flex: none;
   color: var(--st-ink-3);
   font-size: 0.72rem;
 }
@@ -169,7 +203,7 @@
 .st-tour-bars {
   display: flex;
   gap: 4px;
-  margin: 10px 0 12px;
+  margin: 9px 0 10px;
 }
 
 .st-tour-bars span {
@@ -184,21 +218,54 @@
   background: var(--st-brand);
 }
 
+.st-tour-preview {
+  position: relative;
+}
+
+.st-tour-replay {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-bg) 88%, transparent);
+  color: var(--st-ink-2);
+  cursor: pointer;
+  transition: color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
+}
+
+.st-tour-replay:hover {
+  border-color: var(--st-line-2);
+  background: var(--st-bg);
+  color: var(--st-ink);
+}
+
+.st-tour-replay:focus-visible {
+  outline: 2px solid var(--st-brand);
+  outline-offset: 1px;
+}
+
 .st-tour-title {
-  margin: 0;
+  margin: 11px 0 0;
   color: var(--st-ink);
   font-family: var(--st-font-display);
-  font-size: 1.06rem;
+  font-size: 1.02rem;
   font-weight: 650;
   line-height: 1.25;
   letter-spacing: -0.02em;
 }
 
 .st-tour-body {
-  margin: 7px 0 0;
+  margin: 5px 0 0;
   color: var(--st-ink-2);
-  font-size: 0.84rem;
-  line-height: 1.62;
+  font-size: 0.81rem;
+  line-height: 1.58;
 }
 
 .st-tour-foot {
@@ -206,7 +273,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .st-tour-skip {
@@ -247,19 +314,16 @@
 }
 
 @media (max-width: 639px) {
-  .st-tour-card,
-  .st-tour-card--center {
-    left: 12px !important;
+  .st-tour-card {
+    left: 12px;
     right: 12px;
-    top: auto !important;
     bottom: calc(12px + env(safe-area-inset-bottom));
     width: auto;
-    transform: none !important;
-    padding: 15px 16px 13px;
+    padding: 13px 14px 12px;
   }
 
   .st-tour-foot {
-    margin-top: 12px;
+    margin-top: 10px;
   }
 
   .st-tour-actions .st-btn {
@@ -278,7 +342,8 @@
   .st-tour-cursor,
   .st-tour-card,
   .st-tour-ripple,
-  .st-tour-hint {
+  .st-tour-hint,
+  .st-tour-badge-dot {
     animation: none !important;
     transition: none !important;
   }
