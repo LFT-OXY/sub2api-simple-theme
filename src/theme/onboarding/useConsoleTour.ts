@@ -273,6 +273,61 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     await sleep(320)
   }
 
+  function setInputValue(input: HTMLInputElement, value: string): void {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    if (setter) setter.call(input, value)
+    else input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  async function fillKeyName(token: number, animate = true): Promise<void> {
+    const input = queryVisible('[data-tour="key-form-name"]') as HTMLInputElement | null
+    if (!input) return
+    const r = input.getBoundingClientRect()
+    const p = { x: r.left + Math.min(r.width * 0.55, 220), y: r.top + r.height / 2 }
+    if (animate) {
+      await moveCursorTo(p.x, p.y, token)
+      if (!isCurrent(token)) return
+      await pressAt(p.x, p.y, token)
+      if (!isCurrent(token)) return
+    }
+    input.focus({ preventScroll: true })
+    const value = c('tour.previewKeyName')
+    setInputValue(input, '')
+    await sleep(animate ? 120 : 40)
+    for (const ch of value) {
+      if (!isCurrent(token)) return
+      setInputValue(input, input.value + ch)
+      await sleep(animate ? 55 : 15)
+    }
+    await sleep(animate ? 150 : 60)
+  }
+
+  async function selectKeyGroup(token: number): Promise<void> {
+    const trigger = queryVisible('#key-form-group') ?? queryVisible('[data-tour="key-form-group"] button')
+    if (!trigger) return
+    const p = centerOf(trigger)
+    await moveCursorTo(p.x, p.y, token)
+    if (!isCurrent(token)) return
+    await pressAt(p.x, p.y, token)
+    if (!isCurrent(token)) return
+    trigger.click()
+    const option = await waitForElement('[role="option"]', 3000)
+    if (!option) {
+      trigger.click()
+      return
+    }
+    if (!isCurrent(token)) return
+    await sleep(220)
+    const op = centerOf(option)
+    await moveCursorTo(op.x, op.y, token)
+    if (!isCurrent(token)) return
+    await pressAt(op.x, op.y, token)
+    if (!isCurrent(token)) return
+    option.click()
+    await sleep(320)
+  }
+
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
     const target = step.target ?? ''
     const needsCreateForm = target.includes('key-form-')
@@ -319,8 +374,47 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       return
     }
 
-    if (action === 'close-create-modal') {
-      await closeOpenModal()
+    if (action === 'fill-key-name') {
+      await fillKeyName(token, true)
+      return
+    }
+
+    if (action === 'select-key-group') {
+      await selectKeyGroup(token)
+      return
+    }
+
+    if (action === 'submit-create-key') {
+      const nameInput = queryVisible('[data-tour="key-form-name"]') as HTMLInputElement | null
+      if (nameInput && !nameInput.value.trim()) {
+        await fillKeyName(token, false)
+        if (!isCurrent(token)) return
+      }
+      const groupTrigger = queryVisible('#key-form-group')
+      const needsGroup = !groupTrigger || !!groupTrigger.querySelector('.keys-hint')
+      if (needsGroup) {
+        await selectKeyGroup(token)
+        if (!isCurrent(token)) return
+      }
+      const el = queryVisible('[data-tour="key-form-submit"]')
+      if (!el) return
+      const p = centerOf(el)
+      await moveCursorTo(p.x, p.y, token)
+      if (!isCurrent(token)) return
+      await pressAt(p.x, p.y, token)
+      if (!isCurrent(token)) return
+      el.click()
+      const expected = c('tour.previewKeyName')
+      const deadline = Date.now() + 8000
+      while (Date.now() < deadline) {
+        if (!isCurrent(token)) return
+        if (!isModalOpen()) {
+          const firstName = document.querySelector<HTMLElement>('.keys__name')?.textContent?.trim()
+          if (firstName === expected) break
+        }
+        await sleep(120)
+      }
+      await sleep(260)
       return
     }
 
@@ -388,6 +482,14 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         const p = centerOf(liveEl)
         await moveCursorTo(p.x, p.y, token)
         if (isCurrent(token)) await sleep(100)
+        if (isCurrent(token) && step.action) {
+          await runAction(step.action, token)
+          if (isCurrent(token)) {
+            focusCardPrimary()
+            await nextTick()
+            if (targetEl.value && targetEl.value.isConnected) targetRect.value = rectOf(targetEl.value)
+          }
+        }
       } else {
         cursor.visible = false
         cursor.pressing = false

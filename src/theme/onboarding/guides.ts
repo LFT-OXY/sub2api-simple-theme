@@ -38,6 +38,7 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       title: c('tour.keys.name.title'),
       body: c('tour.keys.name.body'),
       preview: 'input',
+      action: 'fill-key-name',
     },
     {
       id: 'keys-provider',
@@ -56,6 +57,7 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       title: c('tour.keys.group.title'),
       body: c('tour.keys.group.body'),
       preview: 'select',
+      action: 'select-key-group',
     },
     {
       id: 'keys-submit',
@@ -65,7 +67,7 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       title: c('tour.keys.submit.title'),
       body: c('tour.keys.submit.body'),
       preview: 'submit',
-      nextAction: 'close-create-modal',
+      nextAction: 'submit-create-key',
     },
     {
       id: 'keys-quick-import',

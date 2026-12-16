@@ -88,6 +88,8 @@ const tourKeys: ApiKey[] = [
   },
 ]
 
+let nextTourKeyId = 201
+
 const now = new Date().toISOString()
 const tourAnnouncement = {
   id: 9101,
@@ -148,6 +150,41 @@ function resolveTourRequest(request: DemoRequest): unknown {
     })
     return paginate(clone(filtered), page, pageSize)
   }
+  if (path === '/keys' && method === 'POST') {
+    const input = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {}
+    const groupId = input.group_id === undefined || input.group_id === null ? null : num(input.group_id, 0)
+    const group = groupId != null ? groupOf(groupId) : undefined
+    const createdAt = new Date().toISOString()
+    const id = nextTourKeyId++
+    const created: ApiKey = {
+      ...clone(baseKeys[0]),
+      id,
+      user_id: 2,
+      key: 'sk-demo-' + String(id),
+      name: str(input.name, '示例密钥') || '示例密钥',
+      group_id: groupId,
+      group,
+      status: 'active',
+      ip_whitelist: Array.isArray(input.ip_whitelist) ? input.ip_whitelist as string[] : [],
+      ip_blacklist: Array.isArray(input.ip_blacklist) ? input.ip_blacklist as string[] : [],
+      last_used_at: null,
+      last_used_ip: null,
+      quota: num(input.quota, 0),
+      quota_used: 0,
+      expires_at: null,
+      created_at: createdAt,
+      updated_at: createdAt,
+      current_concurrency: 0,
+      rate_limit_5h: num(input.rate_limit_5h, 0),
+      rate_limit_1d: num(input.rate_limit_1d, 0),
+      rate_limit_7d: num(input.rate_limit_7d, 0),
+      usage_5h: 0,
+      usage_1d: 0,
+      usage_7d: 0,
+    }
+    tourKeys.unshift(created)
+    return clone(created)
+  }
   if (path === '/usage/dashboard/stats') {
     const base = handleDemoRequest(request)
     if (base && typeof base === 'object') {
@@ -164,14 +201,16 @@ function resolveTourRequest(request: DemoRequest): unknown {
   return isCollection ? { items: [], total: 0, page: 1, page_size: 20, pages: 1 } : {}
 }
 
-let installed = false
+let active = false
+let interceptorId: number | null = null
+let previousFetch: typeof window.fetch | null = null
 
-/** 在应用启动阶段安装引导沙箱（由 main.ts 在检测到 sessionStorage 标记后调用）。 */
+/** 安装引导沙箱：只接管用户数据接口，其他请求走原适配器。 */
 export function installTourSandbox(): void {
-  if (installed || typeof window === 'undefined') return
-  installed = true
+  if (active || typeof window === 'undefined') return
+  active = true
 
-  // 首屏就使用假用户，避免加载期间闪现真实账号数据
+  // 沙箱立即切换为假用户缓存，避免界面先闪现真实账号数据
   try {
     localStorage.setItem('auth_user', JSON.stringify(tourUser))
   } catch {
@@ -179,7 +218,7 @@ export function installTourSandbox(): void {
   }
 
   const adapter = createDemoAdapter(resolveTourRequest)
-  apiClient.interceptors.request.use((config) => {
+  interceptorId = apiClient.interceptors.request.use((config) => {
     const { path } = resolveDemoPath(config)
     if (shouldMock(path)) {
       config.adapter = adapter
@@ -187,7 +226,8 @@ export function installTourSandbox(): void {
     return config
   })
 
-  const previousFetch = window.fetch.bind(window)
+  const baseFetch = window.fetch.bind(window)
+  previousFetch = window.fetch
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     try {
       const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -204,6 +244,20 @@ export function installTourSandbox(): void {
     } catch {
       /* fall through */
     }
-    return previousFetch(input as RequestInfo, init)
+    return baseFetch(input as RequestInfo, init)
+  }
+}
+
+/** 卸载引导沙箱：恢复拦截器与原 fetch，之后页面重新取数即回到真实数据。 */
+export function uninstallTourSandbox(): void {
+  if (!active) return
+  active = false
+  if (interceptorId !== null) {
+    apiClient.interceptors.request.eject(interceptorId)
+    interceptorId = null
+  }
+  if (previousFetch) {
+    window.fetch = previousFetch
+    previousFetch = null
   }
 }

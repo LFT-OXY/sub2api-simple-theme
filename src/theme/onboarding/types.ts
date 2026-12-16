@@ -10,7 +10,9 @@ export type TourPlacement = 'top' | 'bottom' | 'left' | 'right'
 export type TourActionType =
   | 'navigate-keys'
   | 'open-create-modal'
-  | 'close-create-modal'
+  | 'fill-key-name'
+  | 'select-key-group'
+  | 'submit-create-key'
   | 'open-quick-import'
 
 export type TourPreviewKind =
@@ -32,6 +34,7 @@ export interface TourStep {
   title: string
   body: string
   preview: TourPreviewKind
+  action?: TourActionType
   nextAction?: TourActionType
 }
 

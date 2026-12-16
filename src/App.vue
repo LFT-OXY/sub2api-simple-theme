@@ -13,6 +13,7 @@ import { updateFavicon } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import ConsoleShell from '@/theme/components/shell/ConsoleShell.vue'
+import { tourSandboxEpoch } from '@/theme/onboarding/guideState'
 
 const router = useRouter()
 const route = useRoute()
@@ -196,9 +197,9 @@ onMounted(async () => {
   <NavigationProgress />
   <!-- PC 控制台外壳放在路由之外：切页时导航不重挂载，滑块/过渡才能连续 -->
   <ConsoleShell v-if="consoleChrome">
-    <RouterView />
+    <RouterView :key="tourSandboxEpoch" />
   </ConsoleShell>
-  <RouterView v-else />
+  <RouterView v-else :key="tourSandboxEpoch" />
   <Toast />
   <AnnouncementPopup />
   <AdminComplianceDialog v-if="route.meta.requiresAdmin === true" />

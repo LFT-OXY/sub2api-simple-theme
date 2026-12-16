@@ -1,12 +1,16 @@
+import { ref } from 'vue'
+
 export type TourStatus = 'started' | 'completed' | 'skipped'
 
 const PREFIX = 'st-console-tour-demo-v1'
 const SANDBOX_KEY = 'st-console-tour-sandbox-v1'
-const PENDING_KEY = 'st-console-tour-pending-v1'
 const ORIG_USER_KEY = 'st-console-tour-orig-user-v1'
 const ORIG_AUTH_KEY = 'st-console-tour-orig-auth-v1'
 const ORIG_KEYS_VIEW_KEY = '{{SECRET_7g7d3ibc}}'
 const KEYS_VIEW_KEY = 'st-keys-view'
+
+/** 页面视图重挂载信号：沙箱进入/退出时递增，原地刷新数据而不整页刷新。 */
+export const tourSandboxEpoch = ref(0)
 
 export function tourStatusKey(userId: number | string): string {
   return PREFIX + ':' + String(userId)
@@ -39,7 +43,7 @@ export function isTourSandboxActive(): boolean {
   }
 }
 
-/** 进入引导沙箱：记录原用户信息并安排刷新后自动开始引导。 */
+/** 进入引导沙箱：记录原用户信息与页面偏好，不刷新页面。 */
 export function enterTourSandbox(userId: number | string): void {
   try {
     if (sessionStorage.getItem(SANDBOX_KEY) === '1') return
@@ -51,27 +55,8 @@ export function enterTourSandbox(userId: number | string): void {
     sessionStorage.setItem(ORIG_KEYS_VIEW_KEY, JSON.stringify({ present: keysView !== null, value: keysView ?? '' }))
     localStorage.removeItem(KEYS_VIEW_KEY)
     sessionStorage.setItem(SANDBOX_KEY, '1')
-    sessionStorage.setItem(PENDING_KEY, '1')
   } catch {
     /* sessionStorage 不可用时忽略 */
-  }
-}
-
-export function hasPendingTourStart(): boolean {
-  try {
-    return sessionStorage.getItem(PENDING_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function consumePendingTourStart(): boolean {
-  try {
-    if (sessionStorage.getItem(PENDING_KEY) !== '1') return false
-    sessionStorage.removeItem(PENDING_KEY)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -79,15 +64,14 @@ export function consumePendingTourStart(): boolean {
 export function tourOwnerUserId(): number | null {
   try {
     const raw = sessionStorage.getItem(ORIG_USER_KEY)
-    if (!raw) return null
-    const id = Number(raw)
+    const id = raw ? Number(raw) : NaN
     return Number.isFinite(id) ? id : null
   } catch {
     return null
   }
 }
 
-/** 退出引导沙箱并恢复进入前的 auth_user 缓存。 */
+/** 退出引导沙箱并恢复进入前的 auth_user 缓存与页面偏好。 */
 export function exitTourSandbox(): void {
   try {
     const raw = sessionStorage.getItem(ORIG_AUTH_KEY)
@@ -120,7 +104,6 @@ export function exitTourSandbox(): void {
     sessionStorage.removeItem(ORIG_USER_KEY)
     sessionStorage.removeItem(ORIG_KEYS_VIEW_KEY)
     sessionStorage.removeItem(SANDBOX_KEY)
-    sessionStorage.removeItem(PENDING_KEY)
   } catch {
     /* ignore */
   }
