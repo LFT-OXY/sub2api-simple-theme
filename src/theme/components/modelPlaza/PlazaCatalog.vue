@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel } from '@/api/modelPlaza'
+import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel, PlazaOfficialPricing } from '@/api/modelPlaza'
+import { getAvailable as getAvailableGroups } from '@/api/groups'
+import type { Group } from '@/types'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
@@ -14,27 +16,45 @@ import {
   BILLING_MODE_PER_REQUEST,
   BILLING_MODE_TOKEN,
   BILLING_MODE_VIDEO,
+  REASONING_EFFORT_LEVELS,
   type BillingMode,
 } from '@/constants/channel'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
+import PricingTierSwitch from '@/theme/components/common/PricingTierSwitch.vue'
 import { resolveModelIcon } from '@/theme/components/common/modelIcon'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ProviderIcon from '@/theme/components/icons/ProviderIcon.vue'
 import { platformAccentColor, platformLabel } from '@/utils/platformColors'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { formatScaled } from '@/utils/pricing'
+import {
+  buildPriceLines,
+  defaultReasoningEffort,
+  displayPeriodRate,
+  effectiveRateForMode,
+  formatTimePeriodWindow,
+  hasVideoAbsolutePricing,
+  isMediaPerRequestAmbiguous,
+  normalizePricingMode,
+  pickIntervalByTier,
+  priceUnitType,
+  reasoningEffortEntries,
+  resolveIntervalPricing,
+  splitPriceLinesByTier,
+  tierLabelOfInterval,
+  toRateFields,
+  type PriceLine,
+  type RateFields,
+} from '@/theme/utils/pricingDisplay'
 import { useProgressiveList } from '@/theme/composables/useProgressiveList'
 import { AccordionContent, AccordionHeader, AccordionItem, AccordionRoot, AccordionTrigger } from 'reka-ui'
 
 type Offer = { group: ModelPlazaGroup; model: PlazaModel; mode: BillingMode | null }
 type CatalogModel = { key: string; vendor: string; name: string; offers: Offer[] }
 type PriceKind = 'input' | 'output' | 'request'
-type PriceSummary = { kind: PriceKind; amount: number; officialAmount: number | null; from: boolean }
-type PriceRow = Record<PriceKind, number | null> & {
-  rate: number
-  officialInput: number | null
-  officialOutput: number | null
-}
+type ReasoningBadge = { key: string; effort: string; multiplier: number }
+type PriceSummary = { kind: PriceKind; amount: number; from: boolean; reference: boolean }
+type PriceRow = Record<PriceKind, number | null> & { rate: number; reference: boolean }
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -57,24 +77,55 @@ let copyResetTimer: ReturnType<typeof setTimeout> | undefined
 
 const isZh = computed(() => locale.value.toLowerCase().startsWith('zh'))
 
+/** 登录态控制台页可读取分组详情，用于确认分组是否配置了视频绝对价。 */
+const groupDetails = shallowRef<Record<number, Group>>({})
+const groupDetailsLoaded = shallowRef(false)
+onMounted(async () => {
+  try {
+    const groups = await getAvailableGroups()
+    groupDetails.value = Object.fromEntries(groups.map(group => [group.id, group]))
+    groupDetailsLoaded.value = true
+  } catch {
+    groupDetailsLoaded.value = false
+  }
+})
+
 const zh = {
   allVendors: '全部厂商',
-  billing: '计费方式',
+  billing: '计费模式',
   all: '全部方式',
   token: '按 Token',
   image: '按图片',
   per_request: '按次',
   video: '按视频',
-  mixed: '计费方式随分组而异',
+  mixed: '计费模式随分组而异',
   colType: '类型',
-  priceBasis: '原价',
-  originalPrice: '原价',
+  priceBasis: '当前价',
+  originalPrice: '基准价',
+  referencePrice: '参考价',
   currentPrice: '当前价',
+  referenceTag: '参考价',
   unitToken: '/1M',
+  unitImage: '/张',
+  unitSecond: '/秒',
+  unitRequest: '/次',
+  imagePrice: '图片价格',
+  videoPrice: '视频价格',
+  perRequestPrice: '按次价格',
   exclusive: '专属',
   subscription: '订阅',
-  peak: (multiplier: string) => '峰值 ×' + multiplier,
-  dialogNote: '原价为渠道标价，实付价 = 原价 × 分组倍率。Token 展示基础档、标准时段价格；高峰与长上下文阶梯以分组提示为准。',
+  peak: (multiplier: string) => '高峰 ×' + multiplier,
+  dialogNote: '当前价 = 基准价 × 生效倍率（已含所选档位与推理强度倍率）；分时、高峰及媒体倍率按实际请求计费。',
+  reasoningNote: (effort: string, multiplier: string) =>
+    `推理强度 ${effort} ×${multiplier}：整次请求计费与额度消耗按该倍率计算，未配置的等级按 1 倍计费`,
+  tierCaption: '档位',
+  effortCaption: '推理强度',
+  chooseTier: '选择计费档位',
+  chooseEffort: '选择推理强度',
+  referenceOnlyNote: '该分组无法确认生效倍率或视频分组价，以下仅为参考价，实际以计费为准。',
+  officialReference: '官方参考价（不乘倍率）',
+  timePricing: '分时价格',
+  weekdaysOnly: '仅工作日',
   pricingNotes: '价格说明',
   noModels: '暂时没有可用模型。',
   dialogTitle: '模型详情',
@@ -104,14 +155,32 @@ const en: typeof zh = {
   video: 'Video',
   mixed: 'Billing varies by group',
   colType: 'Type',
-  priceBasis: 'List price',
-  originalPrice: 'List price',
+  priceBasis: 'Your price',
+  originalPrice: 'Base price',
+  referencePrice: 'Reference price',
   currentPrice: 'Your price',
+  referenceTag: 'Reference',
   unitToken: '/1M',
+  unitImage: '/image',
+  unitSecond: '/s',
+  unitRequest: '/request',
+  imagePrice: 'Image price',
+  videoPrice: 'Video price',
+  perRequestPrice: 'Per-request price',
   exclusive: 'Exclusive',
   subscription: 'Subscription',
   peak: (multiplier: string) => 'Peak ×' + multiplier,
-  dialogNote: 'List price is the channel price; your price = list × group multiplier. Token prices use the base tier and standard hours; peak hours and long-context tiers follow the group notes.',
+  dialogNote: 'Your price = base price × applied multiplier (including selected tier and reasoning effort); time-based, peak and media rates follow actual billing.',
+  reasoningNote: (effort: string, multiplier: string) =>
+    `Reasoning effort ${effort} ×${multiplier}: billing and quota usage for the request are multiplied by ${multiplier}; unconfigured levels use 1×`,
+  tierCaption: 'Tier',
+  effortCaption: 'Effort',
+  chooseTier: 'Choose pricing tier',
+  chooseEffort: 'Choose reasoning effort',
+  referenceOnlyNote: 'The applied rate or group video pricing cannot be confirmed for this group; values are reference only and actual billing applies.',
+  officialReference: 'Official reference (not multiplied)',
+  timePricing: 'Time-based prices',
+  weekdaysOnly: 'Weekdays only',
   pricingNotes: 'Pricing notes',
   noModels: 'No models are available yet.',
   dialogTitle: 'Model details',
@@ -185,6 +254,115 @@ function offerHasCache(offer: Offer): boolean {
   )
 }
 
+function reasoningBadgesOf(offers: Offer[]): ReasoningBadge[] {
+  const unique = new Map<string, ReasoningBadge>()
+  for (const offer of offers) {
+    for (const [effort, multiplier] of reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers)) {
+      const key = `${effort}:${multiplier}`
+      if (!unique.has(key)) unique.set(key, { key, effort, multiplier })
+    }
+  }
+  return [...unique.values()].sort((a, b) => {
+    const indexA = REASONING_EFFORT_LEVELS.findIndex(level => level === a.effort)
+    const indexB = REASONING_EFFORT_LEVELS.findIndex(level => level === b.effort)
+    return indexA - indexB || a.multiplier - b.multiplier
+  })
+}
+
+type TierSwitchOption = { value: string; label: string; meta?: string; hint?: string }
+interface CardSelection { tier?: string; effort?: string }
+
+const cardSelections = reactive<Record<string, CardSelection>>({})
+
+function uniqueTierLabels(labels: string[]): string[] {
+  return labels.filter((label, index) => Boolean(label) && labels.indexOf(label) === index)
+}
+
+function officialTierLabelsOf(offer: Offer): string[] {
+  const intervals = [...(offer.model.official_pricing?.intervals ?? [])]
+    .sort((a, b) => a.min_tokens - b.min_tokens)
+  return uniqueTierLabels(intervals.map(tierLabelOfInterval))
+}
+
+function offerTierLabels(offer: Offer): string[] {
+  const pricing = offer.model.pricing
+  if (!pricing) return officialTierLabelsOf(offer)
+  const split = splitPriceLinesByTier(buildPriceLines(pricing, offerMode(offer)))
+  const paid = uniqueTierLabels(split.tiers.map(tier => tier.label))
+  if (paid.length > 1) return paid
+  const official = officialTierLabelsOf(offer)
+  if (official.length > 1) return official
+  return paid.length ? paid : official
+}
+
+function offersTierLabels(offers: Offer[]): string[] {
+  return uniqueTierLabels(offers.flatMap(offerTierLabels))
+}
+
+function offersTierOptions(offers: Offer[], mode: BillingMode | null): TierSwitchOption[] {
+  const hint = mode === BILLING_MODE_TOKEN ? t('modelPlaza.table.tierHint') : undefined
+  return offersTierLabels(offers).map(label => ({ value: label, label, hint }))
+}
+
+function offersReasoningOptions(offers: Offer[]): TierSwitchOption[] {
+  const byEffort = new Map<string, number[]>()
+  for (const offer of offers) {
+    for (const [effort, multiplier] of reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers)) {
+      const values = byEffort.get(effort) ?? []
+      if (!values.includes(multiplier)) values.push(multiplier)
+      byEffort.set(effort, values)
+    }
+  }
+  return REASONING_EFFORT_LEVELS.filter(effort => byEffort.has(effort)).map((effort) => {
+    const values = (byEffort.get(effort) ?? []).slice().sort((a, b) => a - b)
+    const meta = values.length === 1
+      ? '×' + formatRateValue(values[0])
+      : `×${formatRateValue(values[0])}–${formatRateValue(values[values.length - 1])}`
+    const hint = values.length === 1
+      ? t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier: formatRateValue(values[0]) })
+      : copy.value.reasoningNote(effort, meta.replace('×', ''))
+    return { value: effort, label: effort, meta, hint }
+  })
+}
+
+function defaultEffortForOffers(offers: Offer[], options: TierSwitchOption[]): string {
+  if (!options.length) return ''
+  const firstEntries = offers
+    .map(offer => reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers))
+    .find(entries => entries.length > 0) ?? []
+  const preferred = defaultReasoningEffort(firstEntries)
+  if (preferred && options.some(option => option.value === preferred)) return preferred
+  return options[0].value
+}
+
+function reasoningMultiplierForOffer(offer: Offer, effort: string | null): number {
+  if (!effort) return 1
+  const entry = reasoningEffortEntries(offer.model.pricing?.reasoning_effort_multipliers)
+    .find(([level]) => level === effort)
+  return entry?.[1] ?? 1
+}
+
+function resolveTierSelection(offers: Offer[], stored: string | undefined): string {
+  const labels = offersTierLabels(offers)
+  if (!labels.length) return ''
+  return stored && labels.includes(stored) ? stored : labels[0]
+}
+
+function resolveEffortSelection(offers: Offer[], stored: string | undefined, options: TierSwitchOption[]): string {
+  if (!options.length) return ''
+  return stored && options.some(option => option.value === stored)
+    ? stored
+    : defaultEffortForOffers(offers, options)
+}
+
+function setCardTier(key: string, tier: string): void {
+  cardSelections[key] = { ...cardSelections[key], tier }
+}
+
+function setCardEffort(key: string, effort: string): void {
+  cardSelections[key] = { ...cardSelections[key], effort }
+}
+
 const cards = computed(() => {
   const list = models.value.flatMap(model => {
     if (selectedVendor.value !== null && selectedVendor.value !== model.vendor) return []
@@ -195,12 +373,29 @@ const cards = computed(() => {
     const billingModes = new Set(offers.map(offer => offer.mode).filter(mode => mode !== null))
     const mixed = billingModes.size > 1
     const mode = mixed ? null : billingModes.values().next().value ?? null
-    const offerRates = offers.map(effectiveRate).filter((r) => Number.isFinite(r) && r >= 0)
+    const tierOptions = offersTierOptions(offers, mode)
+    const effortOptions = offersReasoningOptions(offers)
+    const stored = cardSelections[model.key] ?? {}
+    const selectedTier = resolveTierSelection(offers, stored.tier)
+    const selectedEffort = resolveEffortSelection(offers, stored.effort, effortOptions)
+    const pricedOffers = offers.filter(offer => Boolean(offer.model.pricing))
+    const exactOffers = pricedOffers.filter(offer => !isOfferReferenceOnly(offer))
+    const rateOffers = exactOffers.length ? exactOffers : pricedOffers
+    const offerRates = rateOffers
+      .map(offer => effectiveRate(offer) * (isOfferReferenceOnly(offer) ? 1 : reasoningMultiplierForOffer(offer, selectedEffort)))
+      .filter((r) => Number.isFinite(r) && r >= 0)
     const minRate = offerRates.length ? Math.min(...offerRates) : 1
     const rateVaries = offerRates.some((r) => r !== minRate)
     const hasCache = mode === BILLING_MODE_TOKEN && offers.some(offerHasCache)
     const icon = resolveModelIcon(model.name)
     const markAccent = icon.info?.color && !icon.isDarkMono ? icon.info.color : null
+    const prices = mode ? summarizePrices(mode, offers, selectedTier, selectedEffort) : []
+    const allReference = prices.length > 0 && prices.every(price => price.reference)
+    const reasoningBadges = reasoningBadgesOf(offers)
+    const hasTimePricing = offers.some(offer => (offer.model.time_pricing?.periods?.length ?? 0) > 0)
+    const marginal = offers.some(offer => offer.model.long_context_basis === 'marginal')
+    const tierSwitchVisible = tierOptions.length > 1
+    const effortSwitchVisible = effortOptions.length > 1 && !allReference
     return [{
       ...model,
       offers,
@@ -210,7 +405,18 @@ const cards = computed(() => {
       rateVaries,
       hasCache,
       markAccent,
-      prices: mode ? summarizePrices(mode, offers) : [],
+      prices,
+      reasoningBadge: reasoningBadges.length === 1 ? reasoningBadges[0] : null,
+      hasTimePricing,
+      marginal,
+      allReference,
+      tierOptions,
+      effortOptions,
+      selectedTier,
+      selectedEffort,
+      tierSwitchVisible,
+      effortSwitchVisible,
+      hasSwitches: tierSwitchVisible || effortSwitchVisible,
     }]
   })
 
@@ -284,46 +490,114 @@ const activeCard = computed(() => {
   if (props.loading || props.error || activeModelKey.value === null) return null
   return cards.value.find(card => card.key === activeModelKey.value) ?? null
 })
+
+const dialogTierKey = ref<string | null>(null)
+const dialogEffortKey = ref<string | null>(null)
+const dialogTierOptions = computed<TierSwitchOption[]>(() => (
+  activeCard.value ? offersTierOptions(activeCard.value.offers, activeCard.value.mode) : []
+))
+const dialogEffortOptions = computed<TierSwitchOption[]>(() => (
+  activeCard.value ? offersReasoningOptions(activeCard.value.offers) : []
+))
+const selectedDialogTier = computed(() => {
+  const options = dialogTierOptions.value
+  const stored = dialogTierKey.value ?? undefined
+  if (!options.length) return ''
+  return stored && options.some(option => option.value === stored) ? stored : options[0].value
+})
+const selectedDialogEffort = computed(() => (
+  activeCard.value
+    ? resolveEffortSelection(activeCard.value.offers, dialogEffortKey.value ?? undefined, dialogEffortOptions.value)
+    : ''
+))
+const dialogHasSwitches = computed(() => (
+  dialogTierOptions.value.length > 1 || dialogEffortOptions.value.length > 1
+))
+const dialogReasoningNote = computed(() => {
+  const effort = selectedDialogEffort.value
+  if (!effort || !dialogEffortOptions.value.length) return ''
+  const option = dialogEffortOptions.value.find(item => item.value === effort)
+  const multiplier = (option?.meta ?? '').replace(/^×/, '') || '1'
+  return copy.value.reasoningNote(effort, multiplier)
+})
 interface DialogPriceLine {
   key: string
   label: string
   original: number
   kind: 'token' | 'request'
+  unit: string
+}
+
+interface DialogTimeLine {
+  key: string
+  label: string
+  value: number
+  kind: 'token' | 'request'
+  unit: string
+}
+
+interface DialogTimePeriod {
+  key: string
+  window: string
+  rateText: string
+  lines: DialogTimeLine[]
+}
+
+interface DialogTimePricing {
+  timezone: string
+  weekdaysOnly: boolean
+  periods: DialogTimePeriod[]
 }
 
 interface DialogOffer {
   offer: Offer
   rate: number
+  referenceOnly: boolean
   isBest: boolean
   lines: DialogPriceLine[]
-  unit: string
+  timePricing: DialogTimePricing | null
 }
 
 const dialogOffers = computed<DialogOffer[]>(() => {
   const offers = activeCard.value?.offers ?? []
+  const tierKey = selectedDialogTier.value
+  const effortKey = selectedDialogEffort.value
   const mapped = offers
     .map((offer) => {
-      const lines = buildDialogLines(offer)
+      const referenceOnly = isOfferReferenceOnly(offer)
+      const multiplier = referenceOnly ? 1 : reasoningMultiplierForOffer(offer, effortKey || null)
+      const lines = buildDialogLines(offer, tierKey)
       return {
         offer,
-        rate: effectiveRate(offer),
+        rate: effectiveRate(offer) * multiplier,
+        referenceOnly,
         lines,
-        unit: offer.mode === BILLING_MODE_TOKEN ? copy.value.unitToken : '',
+        timePricing: buildOfferTimePricing(offer, tierKey, effortKey || null),
       }
     })
-    .sort((a, b) => a.rate - b.rate || a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
-  const minRate = mapped.length ? mapped[0].rate : 1
-  const varies = mapped.some((row) => row.rate !== minRate)
+    .sort((a, b) =>
+      Number(a.referenceOnly) - Number(b.referenceOnly) ||
+      a.rate - b.rate ||
+      a.offer.group.name.localeCompare(b.offer.group.name, locale.value))
+  const exactRates = mapped
+    .filter(row => !row.referenceOnly && row.lines.length > 0)
+    .map(row => row.rate)
+  const minRate = exactRates.length ? Math.min(...exactRates) : null
+  const varies = exactRates.length > 1 && exactRates.some(rate => rate !== minRate)
   return mapped.map((row) => ({
     ...row,
-    isBest: mapped.length > 1 && varies && row.rate === minRate,
+    isBest: !row.referenceOnly && row.lines.length > 0 && varies && row.rate === minRate,
   }))
 })
+
+const dialogHasExact = computed(() =>
+  dialogOffers.value.some(row => !row.referenceOnly && row.lines.length > 0)
+)
 
 /** 默认展开全部分组；换模型时 Accordion 靠 :key 重建，展开状态回到默认。 */
 const dialogGroupValues = computed(() => dialogOffers.value.map(row => String(row.offer.group.id)))
 
-/** 计费方式图标：身份区一眼能看出按 Token / 图片 / 视频 / 按次。 */
+/** 计费模式图标：身份区一眼能看出按 Token / 图片 / 视频 / 按次。 */
 function modeIconName(mode: BillingMode | null | undefined) {
   if (mode === BILLING_MODE_IMAGE) return 'sparkles'
   if (mode === BILLING_MODE_VIDEO) return 'play'
@@ -337,127 +611,199 @@ watch(activeCard, (card) => {
   if (!card) closeModel()
 })
 
-function effectiveRate({ group, mode }: Offer): number {
-  if (mode === BILLING_MODE_IMAGE && group.image_rate_independent) return group.image_rate_multiplier ?? 1
-  if (mode === BILLING_MODE_VIDEO && group.video_rate_independent) return Math.max(0, group.video_rate_multiplier ?? 1)
-  return group.user_rate_multiplier ?? group.rate_multiplier
+function rateFieldsOfOffer(offer: Offer): RateFields {
+  return toRateFields(offer.group, offer.group.user_rate_multiplier ?? null)
 }
 
-function buildDialogLines(offer: Offer): DialogPriceLine[] {
+function offerMode(offer: Offer): BillingMode {
+  return normalizePricingMode(offer.mode ?? offer.model.pricing?.billing_mode)
+}
+
+function effectiveRate(offer: Offer): number {
+  return effectiveRateForMode(rateFieldsOfOffer(offer), offerMode(offer))
+}
+
+function isOfferReferenceOnly(offer: Offer): boolean {
+  const mode = offerMode(offer)
+  if (mode === BILLING_MODE_VIDEO) {
+    const detail = groupDetails.value[offer.group.id]
+    if (!groupDetailsLoaded.value || !detail || hasVideoAbsolutePricing(detail)) return true
+  }
+  return isMediaPerRequestAmbiguous(rateFieldsOfOffer(offer), mode)
+}
+
+function buildOfferTimePricing(
+  offer: Offer,
+  tierKey: string,
+  effortKey: string | null,
+): DialogTimePricing | null {
+  if (isOfferReferenceOnly(offer)) return null
+  const mode = offerMode(offer)
+  if (mode !== BILLING_MODE_TOKEN) return null
+  const pricing = offer.model.pricing
+  const time = offer.model.time_pricing
+  if (!pricing || !time?.periods?.length) return null
+  const rate = effectiveRate(offer) * reasoningMultiplierForOffer(offer, effortKey)
+  const allLines = buildPriceLines(pricing, mode)
+  const split = splitPriceLinesByTier(allLines)
+  let tokenLines = allLines.filter(line => line.kind === 'token')
+  let includeTierLabel = true
+  if (split.tiers.length > 1) {
+    const active = split.tiers.find(tier => tier.key === tierKey) ?? split.tiers[0]
+    tokenLines = [...active.lines, ...split.base].filter(line => line.kind === 'token')
+    includeTierLabel = false
+  }
+  if (!tokenLines.length) return null
+  return {
+    timezone: time.timezone,
+    weekdaysOnly: time.weekdays_only === true,
+    periods: time.periods.map((period, index) => {
+      const periodRate = rate * period.multiplier
+      return {
+        key: `${index}-${period.start_time}-${period.end_time}`,
+        window: formatTimePeriodWindow(period.start_time, period.end_time),
+        rateText: formatRateValue(displayPeriodRate(rate, period.multiplier)),
+        lines: tokenLines.map(line => ({
+          key: `${index}-${line.key}`,
+          label: includeTierLabel && line.tierLabel
+            ? `${line.tierLabel} · ${dialogFieldLabel(line.field)}`
+            : dialogFieldLabel(line.field),
+          value: line.base * periodRate,
+          kind: line.kind,
+          unit: dialogLineUnit(line),
+        })),
+      }
+    }),
+  }
+}
+
+function dialogFieldLabel(field: PriceLine['field']): string {
+  switch (field) {
+    case 'input': return t('availableChannels.pricing.inputPrice')
+    case 'output': return t('availableChannels.pricing.outputPrice')
+    case 'cacheWrite5m': return t('availableChannels.pricing.cacheWrite5mPrice')
+    case 'cacheWrite1h': return t('availableChannels.pricing.cacheWrite1hPrice')
+    case 'cacheWrite12h': return t('availableChannels.pricing.cacheWrite12hPrice')
+    case 'cacheRead': return t('availableChannels.pricing.cacheReadPrice')
+    case 'imageInput': return t('availableChannels.pricing.imageInputPrice')
+    case 'imageOutput': return t('availableChannels.pricing.imageOutputPrice')
+    case 'image': return copy.value.imagePrice
+    case 'video': return copy.value.videoPrice
+    case 'request': return copy.value.perRequestPrice
+    default: return ''
+  }
+}
+
+function dialogLineUnit(line: PriceLine): string {
+  switch (priceUnitType(line)) {
+    case 'perMillion': return copy.value.unitToken
+    case 'perImage': return copy.value.unitImage
+    case 'perSecond': return copy.value.unitSecond
+    default: return copy.value.unitRequest
+  }
+}
+
+function buildDialogLines(offer: Offer, tierKey: string): DialogPriceLine[] {
   const pricing = offer.model.pricing
   if (!pricing) return []
-  if (offer.mode === BILLING_MODE_TOKEN) {
-    const baseTier = [...(pricing.intervals ?? [])].sort((a, b) => a.min_tokens - b.min_tokens)[0]
-    const tier = baseTier ? resolveIntervalPrices(baseTier, pricing) : pricing
-    const lines: DialogPriceLine[] = []
-    const push = (key: string, label: string, value: number | null | undefined) => {
-      if (value == null || !Number.isFinite(value)) return
-      lines.push({ key, label, original: value, kind: 'token' })
-    }
-    push('input', priceLabel('input', offer.mode), tier.input_price)
-    push('output', priceLabel('output', offer.mode), tier.output_price)
-    push('cacheWrite5m', t('availableChannels.pricing.cacheWrite5mPrice'), tier.cache_write_price)
-    push('cacheWrite1h', t('availableChannels.pricing.cacheWrite1hPrice'), tier.cache_write_1h_price)
-    push('cacheWrite12h', t('availableChannels.pricing.cacheWrite12hPrice'), tier.cache_write_12h_price)
-    push('cacheRead', t('availableChannels.pricing.cacheReadPrice'), tier.cache_read_price)
-    if (pricing.image_input_price != null && pricing.image_input_price > 0) {
-      push('imageInput', t('availableChannels.pricing.imageInputPrice'), pricing.image_input_price)
-    }
-    if (pricing.image_output_price != null && pricing.image_output_price > 0) {
-      push('imageOutput', t('availableChannels.pricing.imageOutputPrice'), pricing.image_output_price)
-    }
-    return lines
+  const allLines = buildPriceLines(pricing, offerMode(offer))
+  const split = splitPriceLinesByTier(allLines)
+  let lines = allLines
+  if (split.tiers.length > 1) {
+    const active = split.tiers.find(tier => tier.key === tierKey) ?? split.tiers[0]
+    lines = [...active.lines.map(line => ({ ...line, tierLabel: undefined })), ...split.base]
   }
-  const request = offer.mode === BILLING_MODE_IMAGE
-    ? pricing.image_output_price ?? pricing.per_request_price
-    : pricing.per_request_price
-  if (request == null) return []
-  return [{
-    key: 'request',
-    label: offer.mode === BILLING_MODE_VIDEO
-      ? t('availableChannels.pricing.videoPrice')
-      : priceLabel('request', offer.mode),
-    original: request,
-    kind: 'request',
-  }]
+  return lines.map(line => ({
+    key: line.key,
+    label: line.tierLabel ? `${line.tierLabel} · ${dialogFieldLabel(line.field)}` : dialogFieldLabel(line.field),
+    original: line.base,
+    kind: line.kind,
+    unit: dialogLineUnit(line),
+  }))
 }
 
-function summarizePrices(mode: BillingMode, offers: Offer[]): PriceSummary[] {
+function summarizePrices(
+  mode: BillingMode,
+  offers: Offer[],
+  tierKey: string,
+  effortKey: string,
+): PriceSummary[] {
   const matching = offers.filter(offer => offer.mode === mode)
   const tokenBilling = mode === BILLING_MODE_TOKEN
   const kinds: PriceKind[] = tokenBilling ? ['input', 'output'] : ['request']
   const rows = matching.flatMap<PriceRow>((offer) => {
     const pricing = offer.model.pricing
     if (!pricing) return []
-    const intervals = pricing.intervals ?? []
-    const rate = effectiveRate(offer)
+    const referenceOnly = isOfferReferenceOnly(offer)
+    const rate = referenceOnly ? 1 : effectiveRate(offer) * reasoningMultiplierForOffer(offer, effortKey || null)
     if (tokenBilling) {
-      // Compare the base context tier even when the group bills longer contexts at higher tiers.
-      const baseTier = [...intervals].sort((a, b) => a.min_tokens - b.min_tokens)[0]
-      const tier = baseTier ? resolveIntervalPrices(baseTier, pricing) : pricing
-      const official = offer.model.official_pricing
-      const baseOfficialTier = official?.intervals?.length
-        ? [...official.intervals].sort((a, b) => a.min_tokens - b.min_tokens)[0]
-        : null
+      const intervals = [...(pricing.intervals ?? [])].sort((a, b) => a.min_tokens - b.min_tokens)
+      const baseTier = pickIntervalByTier(intervals, tierKey)
+      const tier = baseTier ? resolveIntervalPricing(baseTier, pricing) : pricing
       return [{
         rate,
-        input: tier.input_price,
-        output: tier.output_price,
+        reference: referenceOnly,
+        input: tier.input_price ?? null,
+        output: tier.output_price ?? null,
         request: null,
-        officialInput: baseOfficialTier?.input_price ?? official?.input_price ?? null,
-        officialOutput: baseOfficialTier?.output_price ?? official?.output_price ?? null,
       }]
     }
-    const tierPrices = intervals.flatMap(tier => tier.per_request_price == null ? [] : [tier.per_request_price])
-    return (tierPrices.length ? tierPrices : [pricing.per_request_price]).map(request => ({
+    const requestLines = buildPriceLines(pricing, mode).filter(line => line.kind === 'request')
+    const tiered = requestLines.filter(line => line.tierLabel)
+    if (tiered.length) {
+      const chosen = tiered.find(line => line.tierLabel === tierKey) ?? tiered[0]
+      return [{
+        rate,
+        reference: referenceOnly,
+        input: null,
+        output: null,
+        request: chosen.base,
+      }]
+    }
+    return requestLines.map(line => ({
       rate,
+      reference: referenceOnly,
       input: null,
       output: null,
-      request,
-      officialInput: null,
-      officialOutput: null,
+      request: line.base,
     }))
   })
   return kinds.flatMap((kind) => {
-    const amounts = rows.flatMap((row) => {
+    const items = rows.filter(row => row[kind] != null)
+    if (!items.length) return []
+    const exact = items.filter(row => !row.reference)
+    const referenceItems = items.filter(row => row.reference)
+    const candidates = exact.length ? exact : referenceItems
+    const amounts = candidates.flatMap((row) => {
       const price = row[kind]
       if (price == null) return []
       const amount = price * row.rate
       return Number.isFinite(amount) && amount >= 0 ? [amount] : []
     })
     if (!amounts.length) return []
-    const amount = amounts.reduce((minimum, price) => Math.min(minimum, price))
-    const from = matching.length !== offers.length || amounts.length !== rows.length || amounts.some(price => price !== amount)
-
-    let officialAmount: number | null = null
-    if (kind === 'input' || kind === 'output') {
-      const officialKey = kind === 'input' ? 'officialInput' : 'officialOutput'
-      const officialList = rows
-        .map((row) => row[officialKey])
-        .filter((val): val is number => val != null && Number.isFinite(val) && val >= 0)
-      if (officialList.length) {
-        const minOfficial = officialList.reduce((m, val) => Math.min(m, val))
-        if (minOfficial > amount + 1e-12) officialAmount = minOfficial
-      }
-    }
-
-    return [{ kind, amount, officialAmount, from }]
+    const amount = amounts.reduce((minimum, value) => Math.min(minimum, value))
+    const from = matching.length !== offers.length || candidates.length !== matching.length || amounts.some(value => value !== amount)
+    return [{ kind, amount, from, reference: exact.length === 0 }]
   })
 }
 
 function priceLabel(kind: PriceKind, mode: BillingMode | null): string {
   if (kind === 'input') return c('plaza.price.input')
   if (kind === 'output') return c('plaza.price.output')
-  return c(mode === BILLING_MODE_IMAGE ? 'plaza.price.perImage' : 'plaza.price.perRequest')
+  if (mode === BILLING_MODE_IMAGE) return copy.value.imagePrice
+  if (mode === BILLING_MODE_VIDEO) return copy.value.videoPrice
+  return copy.value.perRequestPrice
 }
 
 function formatPriceAmount(amount: number, kind: PriceKind): string {
   return formatScaled(amount, kind === 'request' ? 1 : 1_000_000, 2)
 }
 
-/** 卡片价格单位：只有 Token 价需要补 /1M；按次 / 图片 / 视频的标签本身已带单位。 */
-function cardPriceUnit(kind: PriceKind): string {
-  return kind === 'request' ? '' : '/1M'
+function cardPriceUnit(kind: PriceKind, mode: BillingMode | null): string {
+  if (kind !== 'request') return copy.value.unitToken
+  if (mode === BILLING_MODE_IMAGE) return copy.value.unitImage
+  if (mode === BILLING_MODE_VIDEO) return copy.value.unitSecond
+  return copy.value.unitRequest
 }
 
 function formatRatePill(minRate: number, rateVaries: boolean): string {
@@ -466,6 +812,64 @@ function formatRatePill(minRate: number, rateVaries: boolean): string {
 
 function formatRateValue(rate: number): string {
   return Number.isInteger(rate) ? String(rate) : String(Math.round(rate * 100) / 100)
+}
+
+function officialHasCachePrices(source: {
+  cache_write_price?: number | null
+  cache_write_1h_price?: number | null
+  cache_write_12h_price?: number | null
+  cache_read_price?: number | null
+}): boolean {
+  return source.cache_write_price != null ||
+    source.cache_write_1h_price != null ||
+    source.cache_write_12h_price != null ||
+    source.cache_read_price != null
+}
+
+function officialSummary(offers: Offer[], tierKey?: string): string {
+  const official = offers
+    .map(offer => offer.model.official_pricing)
+    .find((value): value is NonNullable<typeof value> => Boolean(value))
+  if (!official) return ''
+  const parts: string[] = []
+  const format = (value: number): string => formatScaled(value, 1_000_000, 2)
+  const cacheParts = (
+    source: Pick<PlazaOfficialPricing, 'cache_write_price' | 'cache_write_1h_price' | 'cache_write_12h_price' | 'cache_read_price'>,
+  ): string[] => {
+    const result: string[] = []
+    const push = (label: string, value: number | null | undefined): void => {
+      if (value == null || !Number.isFinite(value)) return
+      result.push(`${label} ${format(value)}`)
+    }
+    push(c('plaza.price.cacheWrite'), source.cache_write_price)
+    push(t('availableChannels.pricing.cacheWrite1hPrice'), source.cache_write_1h_price)
+    push(t('availableChannels.pricing.cacheWrite12hPrice'), source.cache_write_12h_price)
+    push(c('plaza.price.cacheRead'), source.cache_read_price)
+    return result
+  }
+  const intervals = [...(official.intervals ?? [])]
+    .sort((a, b) => a.min_tokens - b.min_tokens)
+    .filter(iv => iv.input_price != null || iv.output_price != null || officialHasCachePrices(iv))
+  if (intervals.length) {
+    const iv = pickIntervalByTier(intervals, tierKey)
+    if (iv) {
+      const pieces: string[] = []
+      if (iv.input_price != null) pieces.push(`${t('modelPlaza.table.input')} ${format(iv.input_price)}`)
+      if (iv.output_price != null) pieces.push(`${t('modelPlaza.table.output')} ${format(iv.output_price)}`)
+      const ivCache = cacheParts(iv)
+      if (ivCache.length) pieces.push(...ivCache)
+      if (pieces.length) {
+        const label = tierLabelOfInterval(iv)
+        parts.push(label ? `${label} ${pieces.join(' ')}` : pieces.join(' '))
+      }
+      if (!ivCache.length) parts.push(...cacheParts(official))
+    }
+  } else {
+    if (official.input_price != null) parts.push(`${t('modelPlaza.table.input')} ${format(official.input_price)}`)
+    if (official.output_price != null) parts.push(`${t('modelPlaza.table.output')} ${format(official.output_price)}`)
+    parts.push(...cacheParts(official))
+  }
+  return parts.length ? `${parts.join(' · ')}${copy.value.unitToken}` : ''
 }
 
 function formatDialogValue(value: number, kind: 'token' | 'request'): string {
@@ -487,6 +891,8 @@ function groupPeakTitle(group: ModelPlazaGroup): string {
 }
 
 function openModel(key: string) {
+  dialogTierKey.value = null
+  dialogEffortKey.value = null
   activeModelKey.value = key
 }
 
@@ -507,6 +913,8 @@ function copyModelName(card: { key: string; name: string }) {
 
 function closeModel() {
   activeModelKey.value = null
+  dialogTierKey.value = null
+  dialogEffortKey.value = null
 }
 
 function resetFilters() {
@@ -624,10 +1032,24 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                       <Icon :name="modeIconName(card.mode)" size="xs" aria-hidden="true" />
                       {{ card.mode ? copy[card.mode] : copy.mixed }}
                     </span>
+                    <span v-if="card.hasTimePricing" class="catalog-card__tag">
+                      <Icon name="clock" size="xs" aria-hidden="true" />
+                      {{ copy.timePricing }}
+                    </span>
+                    <span v-if="card.marginal" class="catalog-card__tag" :title="t('modelPlaza.table.tierHintMarginal')">
+                      {{ t('modelPlaza.table.marginalBadge') }}
+                    </span>
+                    <span
+                      v-if="card.reasoningBadge"
+                      class="catalog-card__tag catalog-card__tag--effort"
+                      :title="t('modelPlaza.table.reasoningMultiplierHint', { effort: card.reasoningBadge.effort, multiplier: formatRateValue(card.reasoningBadge.multiplier) })"
+                    >
+                      {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort: card.reasoningBadge.effort, multiplier: formatRateValue(card.reasoningBadge.multiplier) }) }}
+                    </span>
                   </div>
                 </div>
                 <div class="flex items-center gap-1 flex-none">
-                  <span v-if="card.minRate < 1" class="catalog-card__rate st-num">
+                  <span v-if="card.prices.length && card.minRate < 1 && !card.allReference" class="catalog-card__rate st-num">
                     {{ formatRatePill(card.minRate, card.rateVaries) }}
                   </span>
                   <button
@@ -645,12 +1067,37 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 
               <div class="catalog-card__well">
                 <template v-if="card.prices.length">
-                  <span class="catalog-card__well-label">{{ copy.priceBasis }}</span>
+                  <span class="catalog-card__well-label">{{ card.allReference ? copy.referencePrice : copy.priceBasis }}</span>
+                  <div v-if="card.hasSwitches" class="catalog-card__switches" @click.stop>
+                    <PricingTierSwitch
+                      v-if="card.tierSwitchVisible"
+                      :model-value="card.selectedTier"
+                      :options="card.tierOptions"
+                      :label="copy.chooseTier"
+                      :caption="copy.tierCaption"
+                      size="md"
+                      @update:model-value="setCardTier(card.key, $event)"
+                    />
+                    <PricingTierSwitch
+                      v-if="card.effortSwitchVisible"
+                      :model-value="card.selectedEffort"
+                      :options="card.effortOptions"
+                      :label="copy.chooseEffort"
+                      :caption="copy.effortCaption"
+                      size="md"
+                      @update:model-value="setCardEffort(card.key, $event)"
+                    />
+                  </div>
                   <dl class="catalog-card__prices" :class="{ 'catalog-card__prices--single': card.prices.length === 1 }">
                     <div v-for="price in card.prices" :key="price.kind" class="catalog-card__price">
-                      <dt>{{ priceLabel(price.kind, card.mode) }}</dt>
+                      <dt>
+                        {{ priceLabel(price.kind, card.mode) }}
+                        <span v-if="price.reference && !card.allReference" class="catalog-card__ref-tag" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
+                      </dt>
                       <dd class="st-num">
-                        <span class="catalog-card__amount">{{ formatPriceAmount(price.officialAmount ?? price.amount, price.kind) }}</span><span class="catalog-card__unit">{{ cardPriceUnit(price.kind) }}</span>
+                        <span v-if="price.from && copy.fromPrefix" class="catalog-card__from">{{ copy.fromPrefix }}</span>
+                        <span class="catalog-card__amount">{{ formatPriceAmount(price.amount, price.kind) }}</span><span class="catalog-card__unit">{{ cardPriceUnit(price.kind, card.mode) }}</span>
+                        <span v-if="price.from && copy.fromSuffix" class="catalog-card__from">{{ copy.fromSuffix }}</span>
                       </dd>
                     </div>
                   </dl>
@@ -735,6 +1182,32 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
           </div>
         </div>
 
+        <div v-if="dialogHasSwitches" class="catalog-dialog__controls">
+          <PricingTierSwitch
+            v-if="dialogTierOptions.length > 1"
+            :model-value="selectedDialogTier"
+            :options="dialogTierOptions"
+            :label="copy.chooseTier"
+            :caption="copy.tierCaption"
+            size="md"
+            @update:model-value="dialogTierKey = $event"
+          />
+          <PricingTierSwitch
+            v-if="dialogEffortOptions.length > 1"
+            :model-value="selectedDialogEffort"
+            :options="dialogEffortOptions"
+            :label="copy.chooseEffort"
+            :caption="copy.effortCaption"
+            size="md"
+            @update:model-value="dialogEffortKey = $event"
+          />
+          <p v-if="dialogReasoningNote" class="catalog-dialog__controls-note">{{ dialogReasoningNote }}</p>
+        </div>
+
+        <p v-if="activeCard.mode === BILLING_MODE_TOKEN && officialSummary(activeCard.offers, selectedDialogTier)" class="catalog-dialog__official">
+          {{ copy.officialReference }}{{ isZh ? '：' : ': ' }}{{ officialSummary(activeCard.offers, selectedDialogTier) }}
+        </p>
+
         <!-- 分组定价：默认全部展开，reka 的 Accordion 负责键盘操作与高度动画 -->
         <AccordionRoot
           :key="activeCard.key"
@@ -762,8 +1235,15 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                     :title="groupPeakTitle(row.offer.group)"
                   >{{ groupPeakLabel(row.offer.group) }}</span>
                   <span v-if="activeCard.mixed && row.offer.mode" class="catalog-dialog__mode">{{ copy[row.offer.mode] }}</span>
+                  <span
+                    v-if="row.offer.model.long_context_basis === 'marginal'"
+                    class="catalog-dialog__mode"
+                    :title="t('modelPlaza.table.tierHintMarginal')"
+                  >{{ t('modelPlaza.table.marginalBadge') }}</span>
                 </span>
-                <span class="catalog-dialog__rate st-num" :class="rateTone(row.rate)">×{{ formatRateValue(row.rate) }}</span>
+                <span v-if="!row.lines.length" class="catalog-dialog__rate catalog-dialog__rate--muted">—</span>
+                <span v-else-if="row.referenceOnly" class="catalog-dialog__rate catalog-dialog__rate--muted" :title="copy.referenceOnlyNote">{{ copy.referenceTag }}</span>
+                <span v-else class="catalog-dialog__rate st-num" :class="rateTone(row.rate)">×{{ formatRateValue(row.rate) }}</span>
                 <span class="catalog-dialog__chevron" aria-hidden="true">
                   <Icon name="chevronDown" size="xs" />
                 </span>
@@ -777,29 +1257,47 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
                   <thead>
                     <tr>
                       <th scope="col">{{ copy.colType }}</th>
-                      <th scope="col">{{ copy.originalPrice }}</th>
-                      <th scope="col">{{ copy.currentPrice }}</th>
+                      <th scope="col">{{ row.referenceOnly ? copy.referencePrice : copy.originalPrice }}</th>
+                      <th v-if="!row.referenceOnly" scope="col">{{ copy.currentPrice }}</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr v-for="line in row.lines" :key="line.key">
                       <th scope="row" class="catalog-dialog__price-k">{{ line.label }}</th>
-                      <td class="catalog-dialog__price-original st-num" :class="{ 'is-marked': row.rate !== 1 }">
-                        {{ formatDialogValue(line.original, line.kind) }}<span v-if="row.unit" class="catalog-dialog__price-unit-inline">{{ row.unit }}</span>
+                      <td class="catalog-dialog__price-original st-num" :class="{ 'is-marked': !row.referenceOnly && row.rate !== 1 }">
+                        {{ formatDialogValue(line.original, line.kind) }}<span class="catalog-dialog__price-unit-inline">{{ line.unit }}</span>
                       </td>
-                      <td class="catalog-dialog__price-current st-num">
-                        {{ formatDialogValue(line.original * row.rate, line.kind) }}<span v-if="row.unit" class="catalog-dialog__price-unit-inline">{{ row.unit }}</span>
+                      <td v-if="!row.referenceOnly" class="catalog-dialog__price-current st-num">
+                        {{ formatDialogValue(line.original * row.rate, line.kind) }}<span class="catalog-dialog__price-unit-inline">{{ line.unit }}</span>
                       </td>
                     </tr>
                   </tbody>
                 </table>
                 <p v-else class="catalog-dialog__no-price">{{ t('modelPlaza.detail.noPricing') }}</p>
+                <p v-if="row.referenceOnly" class="catalog-dialog__ref-note">{{ copy.referenceOnlyNote }}</p>
+
+                <div v-if="row.timePricing" class="catalog-dialog__time">
+                  <div class="catalog-dialog__time-head">
+                    <span>{{ copy.timePricing }}</span>
+                    <span>{{ row.timePricing.weekdaysOnly ? copy.weekdaysOnly + ' · ' : '' }}{{ row.timePricing.timezone }}</span>
+                  </div>
+                  <div v-for="period in row.timePricing.periods" :key="period.key" class="catalog-dialog__time-period">
+                    <div class="catalog-dialog__time-title">
+                      <b>{{ period.window }}</b>
+                      <span>×{{ period.rateText }}</span>
+                    </div>
+                    <div v-for="line in period.lines" :key="line.key" class="catalog-dialog__time-line">
+                      <span>{{ line.label }}</span>
+                      <span class="st-num">{{ formatDialogValue(line.value, line.kind) }}<span class="catalog-dialog__price-unit-inline">{{ line.unit }}</span></span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </AccordionContent>
           </AccordionItem>
         </AccordionRoot>
 
-        <p class="catalog-dialog__note">{{ copy.dialogNote }}</p>
+        <p v-if="dialogHasExact" class="catalog-dialog__note">{{ copy.dialogNote }}</p>
       </div>
     </BaseDialog>
   </div>
@@ -873,8 +1371,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-results { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .catalog-results__count { color: var(--st-ink); font-size: 0.875rem; font-weight: 650; }
 .catalog-grid__sentinel { grid-column: 1 / -1; display: block; height: 1px; }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--st-console-gap, 16px); }
-.catalog-placeholder { min-height: 212px; border-radius: var(--st-r-md); }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); gap: clamp(16px, 1.6vw, 20px); }
+.catalog-placeholder { min-height: 288px; border-radius: var(--st-r-md); }
 .catalog-state { display: grid; justify-items: center; gap: 12px; padding: 32px 16px; color: var(--st-ink-2); text-align: center; }
 
 .catalog-shelf__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -907,7 +1405,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-shelf__rule { flex: 1; height: 1px; background: var(--st-line); }
 
 .catalog-card {
-  padding: 15px;
+  gap: 14px;
+  padding: 18px;
   border-radius: var(--st-r-lg);
   transition: border-color var(--st-t) var(--st-ease), box-shadow var(--st-t) var(--st-ease),
     transform var(--st-t) var(--st-ease);
@@ -922,8 +1421,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border: 1px solid color-mix(in srgb, var(--mark-accent) 16%, var(--st-line));
   border-radius: var(--st-r-sm);
   background: color-mix(in srgb, var(--mark-accent) 6%, var(--st-bg-soft));
@@ -945,11 +1444,11 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--st-bg-soft);
   color: var(--st-ink-2);
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 550;
   line-height: 1.5;
   white-space: nowrap;
@@ -962,13 +1461,17 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .dark .catalog-card__tag--vendor {
   background: color-mix(in srgb, var(--tag-accent) 16%, var(--st-bg-sink));
 }
+.catalog-card__tag--effort {
+  background: var(--st-brand-soft);
+  color: var(--st-brand-text);
+}
 .catalog-card__name {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
   color: var(--st-ink);
   font-family: var(--st-font-mono);
-  font-size: 0.875rem;
+  font-size: 0.94rem;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -987,8 +1490,8 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 }
 .catalog-card__copy {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   margin-top: -2px;
   color: var(--st-ink-3);
 }
@@ -999,25 +1502,32 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: var(--st-r-sm);
+  gap: 10px;
+  padding: 14px 15px;
+  border: 1px solid color-mix(in srgb, var(--st-line) 62%, transparent);
+  border-radius: var(--st-r-md);
   background: var(--st-bg-soft);
 }
-.dark .catalog-card__well { background: var(--st-bg-sink); }
+.dark .catalog-card__well {
+  border-color: color-mix(in srgb, var(--st-line) 80%, transparent);
+  background: var(--st-bg-sink);
+}
+.catalog-card__switches { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.catalog-card__switches :deep(.st-tier-switch) { gap: 4px; }
+.catalog-card__switches :deep(.st-tier-switch--md .st-tier-switch__item) { padding-inline: 8px; }
 .catalog-card__prices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
+  gap: 12px 16px;
   margin: 0;
 }
 .catalog-card__prices--single { grid-template-columns: minmax(0, 1fr); }
-.catalog-card__price { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.catalog-card__price { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .catalog-card__price + .catalog-card__price {
   padding-inline-start: 16px;
-  border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 70%, transparent);
+  border-inline-start: 1px solid color-mix(in srgb, var(--st-line) 78%, transparent);
 }
-.catalog-card__price dt { color: var(--st-ink-3); font-size: 0.72rem; line-height: 1.3; }
+.catalog-card__price dt { color: var(--st-ink-2); font-size: 0.78rem; line-height: 1.35; }
 .catalog-card__price dd { margin: 0; overflow-wrap: anywhere; }
 .catalog-card__price dd:first-of-type {
   display: flex;
@@ -1028,18 +1538,13 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
 .catalog-card__amount {
   color: var(--st-ink);
   font-family: var(--st-font-display);
-  font-size: 1.06rem;
+  font-size: 1.42rem;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
-.catalog-card__unit { color: var(--st-ink-3); font-size: 0.68rem; font-weight: 500; }
-.catalog-card__from { color: var(--st-ink-3); font-size: 0.7rem; font-weight: 500; }
-.catalog-card__official {
-  color: var(--st-ink-3);
-  font-size: 0.7rem;
-  line-height: 1.3;
-}
+.catalog-card__unit { color: var(--st-ink-3); font-size: 0.76rem; font-weight: 500; }
+.catalog-card__from { color: var(--st-ink-3); font-size: 0.74rem; font-weight: 500; }
 .catalog-card__no-price { margin: 0; color: var(--st-ink-2); font-size: 0.78rem; }
 
 .catalog-card__footer {
@@ -1049,7 +1554,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   gap: 8px;
   margin-top: auto;
   color: var(--st-ink-3);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
 }
 .catalog-card__details {
   display: inline-flex;
@@ -1302,7 +1807,88 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
   .catalog-card__meta,
   .catalog-card__price dt,
   .catalog-card__well-meta,
-  .catalog-card__official,
   .catalog-card__from { font-size: 12px; }
 }
+.catalog-card__ref-tag {
+  margin-inline-start: 4px;
+  color: var(--st-warn);
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+.catalog-dialog__rate--muted {
+  color: var(--st-ink-3);
+  font-size: 0.72rem;
+}
+.catalog-dialog__ref-note {
+  margin: 8px 0 0;
+  color: var(--st-warn);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+.catalog-dialog__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-sm);
+  background: var(--st-bg-soft);
+}
+.catalog-dialog__controls-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+.catalog-dialog__official {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.catalog-dialog__time {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-soft);
+}
+.catalog-dialog__time-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-ink-2);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.catalog-dialog__time-period {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--st-line);
+}
+.catalog-dialog__time-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--st-brand-text);
+  font-size: 0.7rem;
+}
+.catalog-dialog__time-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 3px;
+  color: var(--st-ink-2);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+.catalog-dialog__time-line > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.catalog-dialog__time-line > span:last-child { flex: none; color: var(--st-ink); font-weight: 600; white-space: nowrap; }
 </style>

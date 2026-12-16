@@ -12,7 +12,7 @@
  *   - 登录只接受演示账号（登录页已预填，访客点一下即可），
  *     输错时返回 400 并把错误显示在登录框上，与真实站点行为一致。
  */
-import type { ApiKey, User, UserAnnouncement, UserSubscription } from '@/types'
+import type { ApiKey, Group, User, UserAnnouncement, UserSubscription } from '@/types'
 import { BILLING_MODE_TOKEN } from '@/utils/billingMode'
 import { DemoHttpError, type DemoRequest } from './adapter'
 import {
@@ -188,82 +188,442 @@ function recentLogs(days: number) {
   return state.usageLogs.filter((log) => log.created_at.slice(0, 10) >= from)
 }
 
-/** 演示模型广场数据 */
-function modelPlaza() {
-  const models = [
-    { name: 'gpt-4o', platform: 'openai', input: 2.5, output: 10 },
-    { name: 'gpt-4.1', platform: 'openai', input: 2, output: 8 },
-    { name: 'claude-sonnet-4-5', platform: 'anthropic', input: 3, output: 15 },
-    { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4 },
-    { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
-    { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4 },
-  ]
+interface DemoCatalogModel {
+  name: string
+  platform: string
+  /** 输入 / 输出价：美元 / 百万 token */
+  input: number
+  output: number
+  /** 可选：1h / 12h 缓存写入价（美元 / 百万 token） */
+  cacheWrite1h?: number
+  cacheWrite12h?: number
+  /** 是否提供官方参考价（默认 true；false 用于演示缺失时不显示） */
+  official?: boolean
+}
+
+const DEMO_CATALOG_MODELS: DemoCatalogModel[] = [
+  { name: 'gpt-4o', platform: 'openai', input: 2.5, output: 10, cacheWrite12h: 5 },
+  { name: 'gpt-4.1', platform: 'openai', input: 2, output: 8, cacheWrite12h: 4 },
+  { name: 'claude-sonnet-4-5', platform: 'anthropic', input: 3, output: 15, cacheWrite1h: 6 },
+  { name: 'claude-haiku-4-5', platform: 'anthropic', input: 0.8, output: 4, cacheWrite1h: 1.6 },
+  { name: 'gemini-2.5-pro', platform: 'gemini', input: 1.25, output: 10 },
+  { name: 'o3-mini', platform: 'openai', input: 1.1, output: 4.4, cacheWrite12h: 2.2 },
+  // 官方参考价缺失：用于演示 Token 模型缺少官方参考价时不显示该区块
+  { name: 'gpt-5-mini', platform: 'openai', input: 0.25, output: 2, official: false },
+  // 仅出现在「可用渠道」、不出现在模型广场：用于演示缺少同源定价时的参考价降级
+  { name: 'deepseek-v4-flash', platform: 'openai', input: 0.15, output: 0.6 },
+]
+
+/** 演示用户专属倍率：Claude 专用分组 1.5x → 1.2x */
+const DEMO_USER_GROUP_RATES: Record<number, number> = { 2: 1.2 }
+
+const DEMO_IMAGE_TIERS = [
+  { label: '1K', price: 0.06 },
+  { label: '2K', price: 0.12 },
+  { label: '4K', price: 0.24 },
+] as const
+
+const DEMO_VIDEO_TIERS = [
+  { label: '480p', price: 0.05 },
+  { label: '720p', price: 0.07 },
+  { label: '1080p', price: 0.1 },
+] as const
+
+const DEMO_REQUEST_TIERS = [
+  { label: 'standard', price: 0.02 },
+  { label: 'pro', price: 0.05 },
+] as const
+
+/** 模型广场各平台展示的模型（故意不包含 deepseek-v4-flash） */
+const DEMO_PLAZA_MODEL_NAMES: Record<string, string[]> = {
+  openai: ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-5-mini', 'gpt-image-1', 'gpt-4o-audio-preview'],
+  anthropic: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
+  gemini: ['gemini-2.5-pro'],
+  grok: ['grok-imagine-video'],
+}
+
+const perMillionToPerToken = (pricePerMillion: number) => pricePerMillion / 1_000_000
+
+interface DemoTokenPricing {
+  billing_mode: string
+  input_price: number
+  output_price: number
+  cache_write_price: number | null
+  cache_write_1h_price: number | null
+  cache_write_12h_price: number | null
+  cache_read_price: number | null
+  image_input_price: null
+  image_output_price: null
+  per_request_price: number | null
+  reasoning_effort_multipliers?: Record<string, number>
+  intervals: Array<ReturnType<typeof demoTokenInterval>>
+}
+
+/** 按 Token 计费的演示定价：缓存写入 1.25x、缓存读取 0.1x，支持按模型补充 1h / 12h 缓存写入价 */
+function demoTokenPricing(model: DemoCatalogModel): DemoTokenPricing {
+  const input = perMillionToPerToken(model.input)
   return {
-    description: '演示数据：价格为「每百万 token 的美元价」，仅用于展示排版。',
-    groups: DEMO_GROUPS.filter((g) => g.subscription_type === 'standard').map((group) => ({
+    billing_mode: BILLING_MODE_TOKEN,
+    input_price: input,
+    output_price: perMillionToPerToken(model.output),
+    cache_write_price: input * 1.25,
+    cache_write_1h_price: model.cacheWrite1h == null ? null : perMillionToPerToken(model.cacheWrite1h),
+    cache_write_12h_price: model.cacheWrite12h == null ? null : perMillionToPerToken(model.cacheWrite12h),
+    cache_read_price: input * 0.1,
+    image_input_price: null,
+    image_output_price: null,
+    per_request_price: null,
+    intervals: [],
+  }
+}
+
+/** 模拟真实后端：模型广场响应会把缺省的 1h 缓存写入价回填为 5m 缓存写入价（顶层与区间）。 */
+function backfillCacheWrite1h(pricing: DemoTokenPricing): DemoTokenPricing {
+  const top = pricing.cache_write_1h_price == null && pricing.cache_write_price != null
+    ? { ...pricing, cache_write_1h_price: pricing.cache_write_price }
+    : pricing
+  return {
+    ...top,
+    intervals: top.intervals.map(iv =>
+      iv.cache_write_1h_price == null && iv.cache_write_price != null
+        ? { ...iv, cache_write_1h_price: iv.cache_write_price }
+        : iv
+    ),
+  }
+}
+
+function demoTokenInterval(
+  tierLabel: string,
+  minTokens: number,
+  maxTokens: number | null,
+  inputPerMillion: number,
+  outputPerMillion: number,
+  cacheWritePerMillion: number | null,
+  cacheReadPerMillion: number | null,
+  cacheWrite1hPerMillion: number | null = null,
+  cacheWrite12hPerMillion: number | null = null,
+) {
+  const perMillionOrNull = (value: number | null) => value == null ? null : perMillionToPerToken(value)
+  return {
+    min_tokens: minTokens,
+    max_tokens: maxTokens,
+    tier_label: tierLabel,
+    input_price: perMillionToPerToken(inputPerMillion),
+    output_price: perMillionToPerToken(outputPerMillion),
+    cache_write_price: perMillionOrNull(cacheWritePerMillion),
+    cache_write_1h_price: perMillionOrNull(cacheWrite1hPerMillion),
+    cache_write_12h_price: perMillionOrNull(cacheWrite12hPerMillion),
+    cache_read_price: perMillionOrNull(cacheReadPerMillion),
+    per_request_price: null,
+  }
+}
+
+function demoRequestInterval(tierLabel: string, price: number) {
+  return {
+    min_tokens: 0,
+    max_tokens: null,
+    tier_label: tierLabel,
+    input_price: null,
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: null,
+    per_request_price: price,
+  }
+}
+
+function demoImageChannelPricing() {
+  return {
+    billing_mode: 'image',
+    input_price: null,
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: null,
+    image_input_price: null,
+    // 图片输出 token 价：只属于 token 模式，按张展示不应使用该字段
+    image_output_price: 0.00004,
+    per_request_price: DEMO_IMAGE_TIERS[0].price,
+    intervals: DEMO_IMAGE_TIERS.map(tier => demoRequestInterval(tier.label, tier.price)),
+  }
+}
+
+function demoPlazaImagePricing(group: Group) {
+  const base = demoImageChannelPricing()
+  const groupPrices = [group.image_price_1k, group.image_price_2k, group.image_price_4k]
+  const intervals = DEMO_IMAGE_TIERS.map((tier, index) => {
+    const groupPrice = groupPrices[index]
+    return demoRequestInterval(tier.label, groupPrice != null ? groupPrice : tier.price)
+  })
+  return { ...base, intervals }
+}
+
+function demoVideoPricing() {
+  return {
+    billing_mode: 'video',
+    input_price: null,
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: null,
+    image_input_price: null,
+    image_output_price: null,
+    per_request_price: DEMO_VIDEO_TIERS[0].price,
+    intervals: DEMO_VIDEO_TIERS.map(tier => demoRequestInterval(tier.label, tier.price)),
+  }
+}
+
+function demoPerRequestPricing() {
+  return {
+    billing_mode: 'per_request',
+    input_price: null,
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: null,
+    image_input_price: null,
+    image_output_price: null,
+    per_request_price: DEMO_REQUEST_TIERS[0].price,
+    intervals: DEMO_REQUEST_TIERS.map(tier => demoRequestInterval(tier.label, tier.price)),
+  }
+}
+
+function demoPlazaTokenPricing(model: DemoCatalogModel, group: Group): DemoTokenPricing {
+  const base = demoTokenPricing(model)
+  // 分组模型价覆盖：极速专线分组单独给 gpt-4o 提价
+  if (model.name === 'gpt-4o' && group.id === 5) {
+    const input = 3.5 / 1_000_000
+    return backfillCacheWrite1h({
+      ...base,
+      input_price: input,
+      output_price: 14 / 1_000_000,
+      cache_write_price: input * 1.25,
+      cache_write_12h_price: 7 / 1_000_000,
+      cache_read_price: input * 0.1,
+    })
+  }
+  // 长上下文阶梯：Claude 分组开启时展开两档；关闭时只给基础档
+  if (model.name === 'claude-sonnet-4-5' && group.long_context_pricing_enabled) {
+    const intervals = [
+      demoTokenInterval('≤200K', 0, 200_000, 3, 15, 3.75, 0.3, 6),
+      demoTokenInterval('>200K', 200_000, null, 6, 30, 7.5, 0.6, 12),
+    ]
+    return backfillCacheWrite1h({
+      ...base,
+      input_price: intervals[0].input_price,
+      output_price: intervals[0].output_price,
+      cache_write_price: intervals[0].cache_write_price,
+      cache_write_1h_price: base.cache_write_1h_price,
+      cache_read_price: intervals[0].cache_read_price,
+      intervals,
+    })
+  }
+  if (model.name === 'gemini-2.5-pro' && group.long_context_pricing_enabled) {
+    const intervals = [
+      demoTokenInterval('≤200K', 0, 200_000, 1.25, 10, 1.5625, 0.125),
+      demoTokenInterval('>200K', 200_000, null, 2.5, 20, 3.125, 0.25),
+    ]
+    return backfillCacheWrite1h({
+      ...base,
+      input_price: intervals[0].input_price,
+      output_price: intervals[0].output_price,
+      cache_write_price: intervals[0].cache_write_price,
+      cache_read_price: intervals[0].cache_read_price,
+      intervals,
+    })
+  }
+  if (model.name === 'o3-mini') {
+    return backfillCacheWrite1h({ ...base, reasoning_effort_multipliers: { low: 1, medium: 1.5, high: 2 } })
+  }
+  return backfillCacheWrite1h(base)
+}
+
+function demoOfficialPricing(model: DemoCatalogModel) {
+  if (model.official === false) return null
+  const input = perMillionToPerToken(model.input)
+  const official = {
+    input_price: input,
+    output_price: perMillionToPerToken(model.output),
+    cache_write_price: input * 1.25,
+    ...(model.cacheWrite1h == null ? {} : { cache_write_1h_price: perMillionToPerToken(model.cacheWrite1h) }),
+    ...(model.cacheWrite12h == null ? {} : { cache_write_12h_price: perMillionToPerToken(model.cacheWrite12h) }),
+    cache_read_price: input * 0.1,
+  }
+  // 官方长上下文阶梯（含分档缓存写入 1h 价），不受分组开关影响
+  if (model.name === 'claude-sonnet-4-5') {
+    return {
+      ...official,
+      intervals: [
+        demoTokenInterval('≤200K', 0, 200_000, 3, 15, 3.75, 0.3, 6),
+        demoTokenInterval('>200K', 200_000, null, 6, 30, 7.5, 0.6, 12),
+      ],
+    }
+  }
+  if (model.name === 'gemini-2.5-pro') {
+    return {
+      ...official,
+      intervals: [
+        demoTokenInterval('≤200K', 0, 200_000, 1.25, 10, 1.5625, 0.125),
+        demoTokenInterval('>200K', 200_000, null, 2.5, 20, 3.125, 0.25),
+      ],
+    }
+  }
+  return official
+}
+
+/** 非 Token 模型的官方参考价（仍是 Token 口径，用于验证非 Token 模式不展示） */
+function demoOfficialImagePricing() {
+  return {
+    input_price: perMillionToPerToken(5),
+    output_price: null,
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: perMillionToPerToken(1.25),
+  }
+}
+
+function demoOfficialAudioPricing() {
+  return {
+    input_price: perMillionToPerToken(2.5),
+    output_price: perMillionToPerToken(15),
+    cache_write_price: null,
+    cache_write_1h_price: null,
+    cache_write_12h_price: null,
+    cache_read_price: perMillionToPerToken(0.25),
+    intervals: [
+      demoTokenInterval('≤272K', 0, 272_000, 2.5, 15, null, 0.25),
+      demoTokenInterval('>272K', 272_000, null, 5, 22.5, null, 0.5),
+    ],
+  }
+}
+
+/** 演示模型广场数据：覆盖 token 分档、分时、高峰、图片独立倍率/档位、按次媒体歧义、视频与缺失同源定价 */
+function modelPlaza() {
+  const groups = DEMO_GROUPS.map((group) => {
+    const names = DEMO_PLAZA_MODEL_NAMES[group.platform] ?? []
+    const models: Array<Record<string, unknown>> = []
+    for (const name of names) {
+      if (name === 'gpt-image-1') {
+        models.push({
+          name,
+          platform: 'openai',
+          pricing: demoPlazaImagePricing(group),
+          official_pricing: demoOfficialImagePricing(),
+        })
+        continue
+      }
+      if (name === 'gpt-4o-audio-preview') {
+        models.push({
+          name,
+          platform: 'openai',
+          pricing: demoPerRequestPricing(),
+          official_pricing: demoOfficialAudioPricing(),
+        })
+        continue
+      }
+      if (name === 'grok-imagine-video') {
+        models.push({
+          name,
+          platform: 'grok',
+          pricing: demoVideoPricing(),
+          official_pricing: null,
+        })
+        continue
+      }
+      const model = DEMO_CATALOG_MODELS.find(item => item.name === name)
+      if (!model) continue
+      const entry: Record<string, unknown> = {
+        name,
+        platform: model.platform,
+        pricing: demoPlazaTokenPricing(model, group),
+        official_pricing: demoOfficialPricing(model),
+      }
+      if (name === 'gemini-2.5-pro' && group.long_context_pricing_enabled) {
+        entry.long_context_basis = 'marginal'
+      }
+      if (name === 'claude-haiku-4-5') {
+        entry.time_pricing = {
+          timezone: 'Asia/Shanghai',
+          weekdays_only: true,
+          periods: [{ start_time: '09:00', end_time: '18:00', multiplier: 0.8 }],
+        }
+      }
+      models.push(entry)
+    }
+    return {
       id: group.id,
       name: group.name,
       description: group.description ?? '',
       platform: group.platform,
       subscription_type: group.subscription_type,
       rate_multiplier: group.rate_multiplier,
-      peak_rate_enabled: false,
-      peak_start: '09:00',
-      peak_end: '18:00',
-      peak_rate_multiplier: 1,
-      is_exclusive: false,
-      image_rate_independent: false,
-      image_rate_multiplier: 1,
-      video_rate_independent: false,
-      video_rate_multiplier: 1,
-      long_context_pricing_enabled: false,
-      models: models.map((m) => ({
-        name: m.name,
-        platform: m.platform,
-        pricing: {
-          // 必须用 BILLING_MODE_TOKEN（'token'）：模型广场按它筛选计费方式与价格档，
-          // 写成 'per_token' 不在允许列表里，价格会被整段丢弃、卡片显示「未配置定价」。
-          billing_mode: BILLING_MODE_TOKEN,
-          input_price: m.input / 1_000_000,
-          output_price: m.output / 1_000_000,
-          cache_write_price: (m.input / 1_000_000) * 1.25,
-          cache_read_price: (m.input / 1_000_000) * 0.1,
-          image_input_price: null,
-          image_output_price: null,
-          per_request_price: null,
-          intervals: [],
-        },
-        official_pricing: {
-          input_price: m.input / 1_000_000,
-          output_price: m.output / 1_000_000,
-          cache_write_price: (m.input / 1_000_000) * 1.25,
-          cache_read_price: (m.input / 1_000_000) * 0.1,
-        },
-      })),
-    })),
+      ...(DEMO_USER_GROUP_RATES[group.id] == null ? {} : { user_rate_multiplier: DEMO_USER_GROUP_RATES[group.id] }),
+      peak_rate_enabled: group.peak_rate_enabled,
+      peak_start: group.peak_start,
+      peak_end: group.peak_end,
+      peak_rate_multiplier: group.peak_rate_multiplier,
+      is_exclusive: group.is_exclusive,
+      image_rate_independent: group.image_rate_independent,
+      image_rate_multiplier: group.image_rate_multiplier,
+      video_rate_independent: group.video_rate_independent,
+      video_rate_multiplier: group.video_rate_multiplier,
+      long_context_pricing_enabled: group.long_context_pricing_enabled,
+      models,
+    }
+  }).filter(group => group.models.length > 0)
+  return {
+    description: '演示数据：覆盖 Token 分档/分时/高峰、官方阶梯与分档缓存、官方参考价缺失、分组模型价、生图独立倍率与档位、按次媒体歧义、视频分组价与缺失同源定价降级。',
+    groups,
   }
 }
 
 /** 演示可用渠道 */
 function availableChannels() {
+  const groupsFor = (platformName: string) => DEMO_GROUPS
+    .filter((group) => group.platform === platformName)
+    .map((group) => ({
+      id: group.id,
+      name: group.name,
+      platform: group.platform,
+      description: group.description ?? '',
+      rate_multiplier: group.rate_multiplier,
+      subscription_type: group.subscription_type,
+      peak_rate_enabled: group.peak_rate_enabled,
+      peak_start: group.peak_start,
+      peak_end: group.peak_end,
+      peak_rate_multiplier: group.peak_rate_multiplier,
+      is_exclusive: group.is_exclusive,
+    }))
+  const pricingFor = (modelName: string) => {
+    if (modelName === 'gpt-image-1') return demoImageChannelPricing()
+    if (modelName === 'gpt-4o-audio-preview') return demoPerRequestPricing()
+    if (modelName === 'grok-imagine-video') return demoVideoPricing()
+    const model = DEMO_CATALOG_MODELS.find(item => item.name === modelName)
+    return model ? demoTokenPricing(model) : null
+  }
   const platform = (name: string, models: string[]) => ({
     platform: name,
-    groups: DEMO_GROUPS.map((g) => ({
-      id: g.id,
-      name: g.name,
-      description: g.description ?? '',
-      rate_multiplier: g.rate_multiplier,
-      subscription_type: g.subscription_type,
+    groups: groupsFor(name),
+    supported_models: models.map((modelName) => ({
+      name: modelName,
+      platform: DEMO_CATALOG_MODELS.find(item => item.name === modelName)?.platform ?? name,
+      pricing: pricingFor(modelName),
     })),
-    supported_models: models.map((m) => ({ name: m, platform: name, pricing: null })),
   })
   return [
     {
       name: '官方直连',
-      description: '演示数据：OpenAI / Anthropic 官方渠道',
+      description: '演示数据：可用渠道页覆盖所有定价与降级场景',
       platforms: [
-        platform('openai', ['gpt-4o', 'gpt-4.1', 'o3-mini']),
+        platform('openai', ['gpt-4o', 'gpt-4.1', 'o3-mini', 'gpt-5-mini', 'gpt-image-1', 'gpt-4o-audio-preview', 'deepseek-v4-flash']),
         platform('anthropic', ['claude-sonnet-4-5', 'claude-haiku-4-5']),
+        platform('gemini', ['gemini-2.5-pro']),
+        platform('grok', ['grok-imagine-video']),
       ],
     },
   ]
@@ -492,8 +852,16 @@ function methodLimits() {
 }
 
 function subscriptionPlans() {
+  const group = DEMO_GROUPS.find((item) => item.id === 3)
+  const peak = {
+    peak_rate_enabled: group?.peak_rate_enabled ?? false,
+    peak_start: group?.peak_start ?? '',
+    peak_end: group?.peak_end ?? '',
+    peak_rate_multiplier: group?.peak_rate_multiplier ?? 1,
+  }
   return [
     {
+      ...peak,
       id: 1,
       group_id: 3,
       group_platform: 'openai',
@@ -514,6 +882,7 @@ function subscriptionPlans() {
       sort_order: 1,
     },
     {
+      ...peak,
       id: 2,
       group_id: 3,
       group_platform: 'openai',
@@ -785,7 +1154,7 @@ export function handleDemoRequest(request: DemoRequest): unknown {
 
   // ==================== 分组 / 渠道 ====================
   if (p === '/groups/available') return clone(DEMO_GROUPS)
-  if (p === '/groups/rates') return {}
+  if (p === '/groups/rates') return clone(DEMO_USER_GROUP_RATES)
   if (p === '/channels/available') return availableChannels()
 
   // ==================== 用量 ====================

@@ -27,6 +27,7 @@
         <span v-if="platform && m.platform !== platform" class="pz-badge" :class="platformBadgeLightClass(m.platform)">
           {{ platformLabel(m.platform) }}
         </span>
+        <span v-if="isReferenceOnly(m)" class="pz-badge" :title="referenceTitle(m)">{{ lc('参考价', 'Reference') }}</span>
         <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-badge">{{ billingModeLabel(m) }}</span>
         <span
           v-if="m.long_context_basis === 'marginal'"
@@ -34,44 +35,68 @@
           :title="t('modelPlaza.table.tierHintMarginal')"
         >{{ t('modelPlaza.table.marginalBadge') }}</span>
         <span
-          v-for="([effort, multiplier]) in reasoningEffortMultipliers(m)"
+          v-for="([effort, multiplier]) in singleReasoningBadges(m)"
           :key="effort"
           class="pz-badge pz-badge--effort"
-          :title="t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier })"
+          :title="t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier: formatMultiplier(multiplier) })"
           :data-reasoning-effort="effort"
-        >{{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}</span>
+        >{{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier: formatMultiplier(multiplier) }) }}</span>
+      </div>
+
+      <div v-if="hasSwitches(m)" class="pz-model__switches">
+        <PricingTierSwitch
+          v-if="showTierSwitch(m)"
+          :model-value="selectedTierKey(m)"
+          :options="cardTierOptions(m)"
+          :label="lc('选择计费档位', 'Choose pricing tier')"
+          :caption="lc('档位', 'Tier')"
+          size="sm"
+          @update:model-value="setCardTier(m, $event)"
+        />
+        <PricingTierSwitch
+          v-if="reasoningEffortMultipliers(m).length > 1"
+          :model-value="selectedReasoning(m)?.[0] ?? ''"
+          :options="reasoningOptions(m)"
+          :label="lc('选择推理强度', 'Choose reasoning effort')"
+          :caption="lc('推理强度', 'Effort')"
+          size="sm"
+          @update:model-value="setCardEffort(m, $event)"
+        />
       </div>
 
       <div v-if="billingMode(m) === BILLING_MODE_TOKEN" class="pz-model__prices">
         <template v-if="tokenIntervals(m).length">
           <div
-            v-for="(iv, idx) in tokenIntervals(m)"
-            :key="idx"
+            v-for="iv in activeTokenIntervalItems(m)"
+            :key="tierLabel(iv)"
             class="pz-tier"
+            :class="{ 'pz-tier--no-label': showTierSwitch(m) }"
             :title="tierHint(m)"
           >
-            <span class="pz-tier__label">{{ tierLabel(iv) }}</span>
-            <span class="pz-tier__pair">
-              <span class="pz-tier__k">{{ t('modelPlaza.table.input') }}</span>
-              <span class="pz-tier__v">{{ paidPerMillion(iv.input_price, null) }}</span>
-            </span>
-            <span class="pz-tier__pair">
-              <span class="pz-tier__k">{{ t('modelPlaza.table.output') }}</span>
-              <span class="pz-tier__v">{{ paidPerMillion(iv.output_price, null) }}</span>
+            <span v-if="!showTierSwitch(m)" class="pz-tier__label">{{ tierLabel(iv) }}</span>
+            <span class="pz-tier__pairs">
+              <span class="pz-tier__pair">
+                <span class="pz-tier__k">{{ t('modelPlaza.table.input') }}</span>
+                <span class="pz-tier__v">{{ paidPerMillion(m, iv.input_price, null) }}</span>
+              </span>
+              <span class="pz-tier__pair">
+                <span class="pz-tier__k">{{ t('modelPlaza.table.output') }}</span>
+                <span class="pz-tier__v">{{ paidPerMillion(m, iv.output_price, null) }}</span>
+              </span>
             </span>
             <span class="pz-tier__cache">
               <template v-if="intervalHasCache(iv)">
-                <span class="pz-faint">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
-                {{ paidPerMillion(iv.cache_write_price, null) }}
+                <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>
+                {{ paidPerMillion(m, iv.cache_write_price, null) }}
                 <template v-if="iv.cache_write_1h_price != null"
-                  ><span class="pz-faint"> (1h </span>{{ paidPerMillion(iv.cache_write_1h_price, null)
+                  ><span class="pz-faint"> (1h </span>{{ paidPerMillion(m, iv.cache_write_1h_price, null)
                   }}<span class="pz-faint">)</span></template
                 ><template v-if="iv.cache_write_12h_price != null"
-                  ><span class="pz-faint"> (12h </span>{{ paidPerMillion(iv.cache_write_12h_price, null)
+                  ><span class="pz-faint"> (12h </span>{{ paidPerMillion(m, iv.cache_write_12h_price, null)
                   }}<span class="pz-faint">)</span></template
                 >
-                <span class="pz-faint"> {{ t('modelPlaza.table.cacheReadShort') }}</span>
-                {{ paidPerMillion(iv.cache_read_price, null) }}
+                <span class="pz-faint"> {{ c('plaza.price.cacheRead') }}</span>
+                {{ paidPerMillion(m, iv.cache_read_price, null) }}
               </template>
               <span v-else class="pz-faint">-</span>
             </span>
@@ -82,35 +107,35 @@
           <div class="pz-pair">
             <div class="pz-price">
               <span class="pz-price__k">{{ t('modelPlaza.table.input') }}</span>
-              <span class="pz-price__v">{{ paidPerMillion(m.pricing?.input_price, null) }}</span>
+              <span class="pz-price__v">{{ paidPerMillion(m, m.pricing?.input_price, null) }}</span>
             </div>
             <div class="pz-price">
               <span class="pz-price__k">{{ t('modelPlaza.table.output') }}</span>
-              <span class="pz-price__v">{{ paidPerMillion(m.pricing?.output_price, null) }}</span>
+              <span class="pz-price__v">{{ paidPerMillion(m, m.pricing?.output_price, null) }}</span>
             </div>
           </div>
           <p class="pz-model__unit">{{ c('plaza.unit') }}</p>
           <p v-if="hasCachePricing(m)" class="pz-model__cache">
-            <span class="pz-faint">{{ t('modelPlaza.table.cacheWrite') }}</span>
-            {{ paidPerMillion(m.pricing?.cache_write_price, null)
+            <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>
+            {{ paidPerMillion(m, m.pricing?.cache_write_price, null)
             }}<template v-if="m.pricing?.cache_write_1h_price != null"
-              ><span class="pz-faint"> (1h </span>{{ paidPerMillion(m.pricing.cache_write_1h_price, null)
+              ><span class="pz-faint"> (1h </span>{{ paidPerMillion(m, m.pricing.cache_write_1h_price, null)
               }}<span class="pz-faint">)</span></template
             ><template v-if="m.pricing?.cache_write_12h_price != null"
-              ><span class="pz-faint"> (12h </span>{{ paidPerMillion(m.pricing.cache_write_12h_price, null)
+              ><span class="pz-faint"> (12h </span>{{ paidPerMillion(m, m.pricing.cache_write_12h_price, null)
               }}<span class="pz-faint">)</span></template
             >
             <span class="pz-model__cache-sep" aria-hidden="true">·</span>
-            <span class="pz-faint">{{ t('modelPlaza.table.cacheRead') }}</span>
-            {{ paidPerMillion(m.pricing?.cache_read_price, null) }}
+            <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>
+            {{ paidPerMillion(m, m.pricing?.cache_read_price, null) }}
           </p>
         </template>
       </div>
 
       <div v-else class="pz-model__prices pz-model__prices--unit">
         <div v-if="requestIntervals(m).length" class="flex flex-wrap gap-1.5">
-          <span v-for="(iv, idx) in requestIntervals(m)" :key="idx" class="pz-unit">
-            <span class="pz-faint">{{ tierLabel(iv) }}</span>
+          <span v-for="iv in activeRequestIntervalItems(m)" :key="tierLabel(iv)" class="pz-unit">
+            <span v-if="!showTierSwitch(m)" class="pz-faint">{{ tierLabel(iv) }}</span>
             <b>{{ paidRequestPrice(m, iv.per_request_price) }}</b>
             <span class="pz-faint">{{ perUnitSuffix(m) }}</span>
           </span>
@@ -122,7 +147,7 @@
         <span v-else class="pz-faint">-</span>
       </div>
 
-      <div v-if="timePeriods(m).length" class="pz-model__time">
+      <div v-if="billingMode(m) === BILLING_MODE_TOKEN && timePeriods(m).length" class="pz-model__time">
         <p v-if="m.time_pricing?.weekdays_only" class="pz-model__time-title">
           <Icon name="clock" size="xs" aria-hidden="true" />
           <span>{{ t('modelPlaza.table.timePricingWeekdays') }}</span>
@@ -135,47 +160,75 @@
         >
           <span class="pz-time__win">{{ formatTimeWindow(p) }}</span>
           <span class="pz-time__prices">
-            {{ paidPerMillion(m.pricing?.input_price, p) }} / {{ paidPerMillion(m.pricing?.output_price, p) }}
+            <span v-for="(line, lineIdx) in timePricingLines(m, p)" :key="lineIdx" class="pz-time__line">{{ line }}</span>
           </span>
-          <span class="pz-time__rate">{{ periodRate(p) }}x</span>
+          <span class="pz-time__rate">{{ periodRate(m, p) }}x</span>
         </div>
       </div>
 
       <footer class="pz-model__foot">
-        <div class="min-w-0 flex flex-col gap-0.5">
+        <div v-if="hasOfficialPricing(m)" class="min-w-0 flex flex-col gap-0.5">
           <span class="pz-official__label">{{ t('modelPlaza.table.officialPrice') }}</span>
           <span class="pz-official__val">
-            <template v-if="officialIntervals(m).length">
-              <span v-for="(iv, idx) in officialIntervals(m)" :key="idx" class="pz-official__tier" :title="t('modelPlaza.table.tierHint')">
-                <span class="pz-faint">{{ tierLabel(iv) }}</span>
-                {{ official(iv.input_price) }} / {{ official(iv.output_price) }}
+            <template v-if="activeOfficialIntervals(m).length">
+              <span v-for="iv in activeOfficialIntervals(m)" :key="tierLabel(iv)" class="pz-official__tier" :title="t('modelPlaza.table.tierHint')">
+                <span class="pz-faint">{{ tierLabel(iv) }}</span>{{ ' ' }}<template v-if="intervalHasToken(iv)">
+                  <template v-if="iv.input_price != null">{{ t('modelPlaza.table.input') }} {{ official(iv.input_price) }}</template>
+                  <template v-if="iv.input_price != null && iv.output_price != null"> / </template>
+                  <template v-if="iv.output_price != null">{{ t('modelPlaza.table.output') }} {{ official(iv.output_price) }}</template>
+                </template>
+                <template v-if="intervalHasCache(iv)">
+                  <span v-if="intervalHasToken(iv)" class="pz-faint"> · </span>
+                  <template v-if="intervalHasCacheWrite(iv)">
+                    <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>{{ ' ' }}<template v-if="iv.cache_write_price != null">{{ official(iv.cache_write_price) }}</template>
+                    <template v-if="iv.cache_write_1h_price != null"><span class="pz-faint"> (1h </span>{{ official(iv.cache_write_1h_price) }}<span class="pz-faint">)</span></template>
+                    <template v-if="iv.cache_write_12h_price != null"><span class="pz-faint"> (12h </span>{{ official(iv.cache_write_12h_price) }}<span class="pz-faint">)</span></template>
+                  </template>
+                  <template v-if="iv.cache_read_price != null">
+                    <span v-if="intervalHasCacheWrite(iv)" class="pz-faint"> · </span>
+                    <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>{{ ' ' }}{{ official(iv.cache_read_price) }}
+                  </template>
+                </template>
               </span>
             </template>
-            <template v-else>{{ official(m.official_pricing?.input_price) }} / {{ official(m.official_pricing?.output_price) }}</template>
-            <template v-if="officialHasCache(m)">
-              <span class="pz-faint"> · {{ t('modelPlaza.table.cacheWriteShort') }}</span>
-              {{ official(m.official_pricing?.cache_write_price)
-              }}<template v-if="m.official_pricing?.cache_write_1h_price != null"
-                ><span class="pz-faint"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price)
-                }}<span class="pz-faint">)</span></template
-              ><template v-if="m.official_pricing?.cache_write_12h_price != null"
-                ><span class="pz-faint"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price)
-                }}<span class="pz-faint">)</span></template
-              >
-              <span class="pz-faint"> {{ t('modelPlaza.table.cacheReadShort') }}</span>
-              {{ official(m.official_pricing?.cache_read_price) }}
+            <template v-else-if="m.official_pricing?.input_price != null || m.official_pricing?.output_price != null">
+              <template v-if="m.official_pricing?.input_price != null">{{ t('modelPlaza.table.input') }} {{ official(m.official_pricing.input_price) }}</template>
+              <template v-if="m.official_pricing?.input_price != null && m.official_pricing?.output_price != null"> / </template>
+              <template v-if="m.official_pricing?.output_price != null">{{ t('modelPlaza.table.output') }} {{ official(m.official_pricing.output_price) }}</template>
             </template>
+            <template v-if="officialHasCache(m) && !officialIntervalsHaveCache(m)">
+              <span v-if="officialHasToken(m)" class="pz-faint"> · </span>
+              <template v-if="officialHasCacheWrite(m)">
+                <span class="pz-faint">{{ c('plaza.price.cacheWrite') }}</span>{{ ' ' }}<template v-if="m.official_pricing?.cache_write_price != null">{{ official(m.official_pricing.cache_write_price) }}</template>
+                <template v-if="m.official_pricing?.cache_write_1h_price != null">
+                  <span class="pz-faint"> (1h </span>{{ official(m.official_pricing.cache_write_1h_price) }}<span class="pz-faint">)</span>
+                </template>
+                <template v-if="m.official_pricing?.cache_write_12h_price != null">
+                  <span class="pz-faint"> (12h </span>{{ official(m.official_pricing.cache_write_12h_price) }}<span class="pz-faint">)</span>
+                </template>
+              </template>
+              <template v-if="m.official_pricing?.cache_read_price != null">
+                <span v-if="officialHasCacheWrite(m)" class="pz-faint"> · </span>
+                <span class="pz-faint">{{ c('plaza.price.cacheRead') }}</span>{{ ' ' }}{{ official(m.official_pricing.cache_read_price) }}
+              </template>
+            </template>
+            <span class="pz-official__unit">{{ c('plaza.unit') }}</span>
           </span>
         </div>
 
         <span class="pz-model__ratebox" :title="t('modelPlaza.table.rate')">
           <span class="pz-model__rate-k">{{ c('plaza.price.rate') }}</span>
-          <span v-if="usesIndependentMediaRate(m)" class="pz-model__rate" data-rate>{{ requestRate(m) }}x</span>
+          <span
+            v-if="isReferenceOnly(m)"
+            class="pz-model__rate pz-model__rate--muted"
+            :title="referenceTitle(m)"
+          >—</span>
+          <span v-else-if="usesIndependentMediaRate(m)" class="pz-model__rate" data-rate>{{ formatDisplayRate(requestRate(m)) }}x</span>
           <template v-else-if="hasCustomRate">
             <span class="pz-model__rate-old">{{ rateMultiplier }}x</span>
-            <span class="pz-model__rate" data-rate>{{ effectiveRate }}x</span>
+            <span class="pz-model__rate" data-rate>{{ formatDisplayRate(effectiveDisplayRate(m)) }}x</span>
           </template>
-          <span v-else class="pz-model__rate" data-rate>{{ effectiveRate }}x</span>
+          <span v-else class="pz-model__rate" data-rate>{{ formatDisplayRate(effectiveDisplayRate(m)) }}x</span>
         </span>
       </footer>
     </article>
@@ -183,32 +236,35 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
+import PricingTierSwitch from '@/theme/components/common/PricingTierSwitch.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useMiscCopy } from '@/composables/copy/misc'
-import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
+import { formatScaled } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import {
+  displayPeriodRate,
+  effectiveRateForMode,
+  isMediaPerRequestAmbiguous,
+  reasoningEffortEntries,
+  resolveIntervalPricing,
+  toRateFields,
+  type RateFields,
+} from '@/theme/utils/pricingDisplay'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
   BILLING_MODE_VIDEO,
-  REASONING_EFFORT_LEVELS,
   type BillingMode,
 } from '@/constants/channel'
 import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
-  const multipliers = model.pricing?.reasoning_effort_multipliers
-  return REASONING_EFFORT_LEVELS.flatMap((effort) => {
-    const multiplier = multipliers?.[effort]
-    return typeof multiplier === 'number' && Number.isFinite(multiplier) && multiplier > 0
-      ? [[effort, multiplier] as [string, number]]
-      : []
-  })
+  return reasoningEffortEntries(model.pricing?.reasoning_effort_multipliers)
 }
 
 const props = defineProps<{
@@ -224,9 +280,22 @@ const props = defineProps<{
   peakRateMultiplier?: number | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { c } = useMiscCopy()
 const { copyToClipboard } = useClipboard()
+
+const isZh = computed(() => locale.value.toLowerCase().startsWith('zh'))
+function lc(zh: string, en: string): string {
+  return isZh.value ? zh : en
+}
+
+const rateFields = computed<RateFields>(() => toRateFields({
+  rate_multiplier: props.rateMultiplier,
+  image_rate_independent: props.imageRateIndependent === true,
+  image_rate_multiplier: props.imageRateMultiplier ?? 1,
+  video_rate_independent: props.videoRateIndependent === true,
+  video_rate_multiplier: props.videoRateMultiplier ?? 1,
+}, props.userRateMultiplier ?? null))
 
 const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 
@@ -247,37 +316,151 @@ const sortedModels = computed(() => {
   })
 })
 
-const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
+const effectiveRate = computed(() => effectiveRateForMode(rateFields.value, BILLING_MODE_TOKEN))
 const hasCustomRate = computed(
   () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
 )
+
+const cardState = reactive<Record<string, { tier?: string; effort?: string }>>({})
+function cardKey(m: PlazaModel): string {
+  return `${m.platform}:${m.name}`
+}
+function cardStateOf(m: PlazaModel): { tier?: string; effort?: string } {
+  return cardState[cardKey(m)] ?? {}
+}
+function setCardTier(m: PlazaModel, tier: string): void {
+  const key = cardKey(m)
+  cardState[key] = { ...cardState[key], tier }
+}
+function setCardEffort(m: PlazaModel, effort: string): void {
+  const key = cardKey(m)
+  cardState[key] = { ...cardState[key], effort }
+}
+function uniqueLabels(labels: string[]): string[] {
+  return labels.filter((label, index) => Boolean(label) && labels.indexOf(label) === index)
+}
+function cardTierLabels(m: PlazaModel): string[] {
+  const paid = billingMode(m) === BILLING_MODE_TOKEN
+    ? uniqueLabels(tokenIntervals(m).map(tierLabel))
+    : uniqueLabels(requestIntervals(m).map(tierLabel))
+  if (paid.length > 1) return paid
+  const official = uniqueLabels(officialIntervals(m).map(tierLabel))
+  if (official.length > 1) return official
+  return paid.length ? paid : official
+}
+function cardTierOptions(m: PlazaModel): { value: string; label: string; hint?: string }[] {
+  const hint = billingMode(m) === BILLING_MODE_TOKEN ? tierHint(m) : undefined
+  return cardTierLabels(m).map(label => ({ value: label, label, hint }))
+}
+function showTierSwitch(m: PlazaModel): boolean {
+  return cardTierLabels(m).length > 1
+}
+function showTierLabel(m: PlazaModel): boolean {
+  return cardTierLabels(m).length <= 1
+}
+function selectedTierKey(m: PlazaModel): string {
+  const labels = cardTierLabels(m)
+  if (!labels.length) return ''
+  const stored = cardStateOf(m).tier
+  return stored && labels.includes(stored) ? stored : labels[0]
+}
+function pickCardInterval(m: PlazaModel, list: UserPricingInterval[]): UserPricingInterval[] {
+  if (!list.length) return []
+  const labels = cardTierLabels(m)
+  const key = selectedTierKey(m)
+  const index = labels.indexOf(key)
+  const byLabel = list.find(iv => tierLabel(iv) === key)
+  const chosen = byLabel ?? (index >= 0 ? list[index] : null) ?? list[0]
+  return chosen ? [chosen] : []
+}
+function activeTokenIntervalItems(m: PlazaModel): UserPricingInterval[] {
+  return pickCardInterval(m, tokenIntervals(m))
+}
+function activeRequestIntervalItems(m: PlazaModel): UserPricingInterval[] {
+  return pickCardInterval(m, requestIntervals(m))
+}
+function activeOfficialIntervals(m: PlazaModel): UserPricingInterval[] {
+  return pickCardInterval(m, officialIntervals(m))
+}
+function formatMultiplier(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000)
+}
+function formatDisplayRate(value: number): string {
+  return String(Math.round(value * 1000) / 1000)
+}
+function selectedReasoning(m: PlazaModel): [string, number] | null {
+  const entries = reasoningEffortMultipliers(m)
+  if (!entries.length) return null
+  const stored = cardStateOf(m).effort
+  return entries.find(([effort]) => effort === stored)
+    ?? entries.find(([, multiplier]) => multiplier === 1)
+    ?? entries[0]
+}
+function reasoningMultiplier(m: PlazaModel): number {
+  return selectedReasoning(m)?.[1] ?? 1
+}
+function reasoningOptions(m: PlazaModel): { value: string; label: string; meta: string; hint: string }[] {
+  return reasoningEffortMultipliers(m).map(([effort, multiplier]) => ({
+    value: effort,
+    label: effort,
+    meta: '×' + formatMultiplier(multiplier),
+    hint: t('modelPlaza.table.reasoningMultiplierHint', { effort, multiplier: formatMultiplier(multiplier) }),
+  }))
+}
+function singleReasoningBadges(m: PlazaModel): [string, number][] {
+  const entries = reasoningEffortMultipliers(m)
+  return entries.length === 1 ? entries : []
+}
+function hasSwitches(m: PlazaModel): boolean {
+  return showTierSwitch(m) || reasoningEffortMultipliers(m).length > 1
+}
+function effectiveDisplayRate(m: PlazaModel): number {
+  return effectiveRate.value * reasoningMultiplier(m)
+}
+
+function isReferenceOnly(m: PlazaModel): boolean {
+  const mode = billingMode(m)
+  if (mode === BILLING_MODE_VIDEO) return true
+  return isMediaPerRequestAmbiguous(rateFields.value, mode)
+}
+
+function referenceTitle(m: PlazaModel): string {
+  return billingMode(m) === BILLING_MODE_VIDEO
+    ? lc('分组视频按秒价无法确认，此处为参考价，实际以计费为准', 'Group video per-second pricing cannot be confirmed; reference price only and actual billing applies.')
+    : lc('按次媒体模型可能使用独立倍率，此处为参考价，实际以计费为准', 'Per-request media may use an independent rate; reference price only and actual billing applies.')
+}
 
 function billingMode(m: PlazaModel): BillingMode {
   return (m.pricing?.billing_mode || BILLING_MODE_TOKEN) as BillingMode
 }
 
 function billingModeLabel(m: PlazaModel): string {
-  return billingMode(m) === BILLING_MODE_IMAGE
-    ? t('modelPlaza.table.perImage')
-    : t('modelPlaza.table.perRequest')
+  if (billingMode(m) === BILLING_MODE_IMAGE) return t('modelPlaza.table.perImage')
+  if (billingMode(m) === BILLING_MODE_VIDEO) return lc('按视频', 'Per video')
+  return t('modelPlaza.table.perRequest')
 }
 
 function hasBadges(m: PlazaModel): boolean {
   return (
+    isReferenceOnly(m) ||
     (Boolean(props.platform) && m.platform !== props.platform) ||
     billingMode(m) !== BILLING_MODE_TOKEN ||
     m.long_context_basis === 'marginal' ||
-    reasoningEffortMultipliers(m).length > 0
+    singleReasoningBadges(m).length > 0
   )
 }
 
-function periodRate(period: PlazaTimePricingPeriod): number {
-  return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
+function periodRate(m: PlazaModel, period: PlazaTimePricingPeriod): number {
+  return displayPeriodRate(effectiveDisplayRate(m), period.multiplier)
 }
 
-function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
+function paidPerMillion(
+  m: PlazaModel,
+  value: number | null | undefined,
+  period: PlazaTimePricingPeriod | null = null,
+): string {
   if (value == null) return '-'
-  const rate = period ? periodRate(period) : effectiveRate.value
+  const rate = effectiveDisplayRate(m) * (period ? period.multiplier : 1)
   return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
 }
 
@@ -287,17 +470,13 @@ function usesIndependentMediaRate(m: PlazaModel): boolean {
 }
 
 function requestRate(m: PlazaModel): number {
-  if (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true) {
-    return Math.max(0, props.videoRateMultiplier ?? 1)
-  }
-  return billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true
-    ? (props.imageRateMultiplier ?? 1)
-    : effectiveRate.value
+  return effectiveRateForMode(rateFields.value, billingMode(m)) * reasoningMultiplier(m)
 }
 
 function paidRequestPrice(m: PlazaModel, value: number | null | undefined): string {
   if (value == null) return '-'
-  return formatScaled(value * requestRate(m), 1, MIN_DECIMALS)
+  const rate = isReferenceOnly(m) ? 1 : requestRate(m)
+  return formatScaled(value * rate, 1, MIN_DECIMALS)
 }
 
 function official(value: number | null | undefined): string {
@@ -306,9 +485,9 @@ function official(value: number | null | undefined): string {
 }
 
 function perUnitSuffix(m: PlazaModel): string {
-  return billingMode(m) === BILLING_MODE_IMAGE
-    ? t('modelPlaza.table.perUnitImage')
-    : t('modelPlaza.table.perUnitRequest')
+  if (billingMode(m) === BILLING_MODE_IMAGE) return t('modelPlaza.table.perUnitImage')
+  if (billingMode(m) === BILLING_MODE_VIDEO) return lc('/秒', '/s')
+  return t('modelPlaza.table.perUnitRequest')
 }
 
 function hasCachePricing(m: PlazaModel): boolean {
@@ -322,9 +501,36 @@ function officialHasCache(m: PlazaModel): boolean {
     o.cache_write_1h_price != null || o.cache_write_12h_price != null)
 }
 
-function intervalHasCache(iv: UserPricingInterval): boolean {
+function officialHasToken(m: PlazaModel): boolean {
+  const o = m.official_pricing
+  if (!o) return false
+  return o.input_price != null || o.output_price != null || officialIntervals(m).length > 0
+}
+
+function officialIntervalsHaveCache(m: PlazaModel): boolean {
+  return officialIntervals(m).some(intervalHasCache)
+}
+
+function officialHasCacheWrite(m: PlazaModel): boolean {
+  const o = m.official_pricing
+  return !!o && (o.cache_write_price != null || o.cache_write_1h_price != null || o.cache_write_12h_price != null)
+}
+
+function hasOfficialPricing(m: PlazaModel): boolean {
+  return billingMode(m) === BILLING_MODE_TOKEN && (officialHasToken(m) || officialHasCache(m))
+}
+
+function intervalHasToken(iv: UserPricingInterval): boolean {
+  return iv.input_price != null || iv.output_price != null
+}
+
+function intervalHasCacheWrite(iv: UserPricingInterval): boolean {
   return iv.cache_write_price != null || iv.cache_write_1h_price != null ||
-    iv.cache_write_12h_price != null || iv.cache_read_price != null
+    iv.cache_write_12h_price != null
+}
+
+function intervalHasCache(iv: UserPricingInterval): boolean {
+  return intervalHasCacheWrite(iv) || iv.cache_read_price != null
 }
 
 function timePeriods(m: PlazaModel): PlazaTimePricingPeriod[] {
@@ -355,11 +561,47 @@ function sortByContext(intervals: UserPricingInterval[]): UserPricingInterval[] 
 }
 
 function tokenIntervals(m: PlazaModel): UserPricingInterval[] {
-  return sortByContext(m.pricing?.intervals ?? []).map((iv) => resolveIntervalPrices(iv, m.pricing!))
+  return sortByContext(m.pricing?.intervals ?? []).map((iv) => resolveIntervalPricing(iv, m.pricing!))
+}
+
+function timePricingLines(m: PlazaModel, period: PlazaTimePricingPeriod): string[] {
+  const tiers = activeTokenIntervalItems(m)
+  const cacheText = (iv: {
+    cache_write_price?: number | null
+    cache_write_1h_price?: number | null
+    cache_write_12h_price?: number | null
+    cache_read_price?: number | null
+  }): string => {
+    const parts: string[] = []
+    if (iv.cache_write_price != null) {
+      parts.push(`${c('plaza.price.cacheWrite')} ${paidPerMillion(m, iv.cache_write_price, period)}`)
+    }
+    if (iv.cache_write_1h_price != null) parts.push(`(1h ${paidPerMillion(m, iv.cache_write_1h_price, period)})`)
+    if (iv.cache_write_12h_price != null) parts.push(`(12h ${paidPerMillion(m, iv.cache_write_12h_price, period)})`)
+    if (iv.cache_read_price != null) {
+      parts.push(`${c('plaza.price.cacheRead')} ${paidPerMillion(m, iv.cache_read_price, period)}`)
+    }
+    return parts.length ? ` · ${parts.join(' ')}` : ''
+  }
+  if (tiers.length) {
+    return tiers.map(iv => {
+      const tier = tierLabel(iv)
+      const prefix = tier && showTierLabel(m) ? `${tier}: ` : ''
+      return `${prefix}${paidPerMillion(m, iv.input_price, period)} / ${paidPerMillion(m, iv.output_price, period)}${cacheText(iv)}`
+    })
+  }
+  const flat = `${paidPerMillion(m, m.pricing?.input_price, period)} / ${paidPerMillion(m, m.pricing?.output_price, period)}`
+  return [flat + cacheText({
+    cache_write_price: m.pricing?.cache_write_price,
+    cache_write_1h_price: m.pricing?.cache_write_1h_price,
+    cache_write_12h_price: m.pricing?.cache_write_12h_price,
+    cache_read_price: m.pricing?.cache_read_price,
+  })]
 }
 
 function officialIntervals(m: PlazaModel): UserPricingInterval[] {
   return sortByContext(m.official_pricing?.intervals ?? [])
+    .filter((iv) => iv.input_price != null || iv.output_price != null || intervalHasCache(iv))
 }
 
 function tierHint(m: PlazaModel): string {
@@ -369,7 +611,7 @@ function tierHint(m: PlazaModel): string {
 }
 
 function requestIntervals(m: PlazaModel): UserPricingInterval[] {
-  return (m.pricing?.intervals ?? []).filter((iv) => iv.per_request_price != null)
+  return sortByContext(m.pricing?.intervals ?? []).filter((iv) => iv.per_request_price != null)
 }
 
 function tierLabel(iv: UserPricingInterval): string {
@@ -450,6 +692,7 @@ function trimZero(n: number): string {
 .pz-model__copy { width: 34px; height: 34px; flex-shrink: 0; }
 
 .pz-model__badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.pz-model__switches { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pz-badge {
   display: inline-flex;
   align-items: center;
@@ -497,13 +740,17 @@ function trimZero(n: number): string {
 
 .pz-tier {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'label pair cache';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'label pairs cache';
   align-items: baseline;
   gap: 8px;
   padding: 6px 0;
   border-top: 1px dashed var(--st-line);
   font-variant-numeric: tabular-nums;
+}
+.pz-tier.pz-tier--no-label {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'pairs cache';
 }
 .pz-tier:first-child { border-top: 0; }
 .pz-tier__label {
@@ -513,7 +760,15 @@ function trimZero(n: number): string {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-.pz-tier__pair { grid-area: pair; display: inline-flex; align-items: baseline; gap: 4px; }
+.pz-tier__pairs {
+  grid-area: pairs;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.pz-tier__pair { display: inline-flex; align-items: baseline; gap: 4px; }
 .pz-tier__k { font-size: 0.68rem; color: var(--st-ink-3); }
 .pz-tier__v { font-size: 0.9rem; font-weight: 600; color: var(--st-ink); }
 .pz-tier__cache {
@@ -562,9 +817,12 @@ function trimZero(n: number): string {
   font-variant-numeric: tabular-nums;
   color: var(--st-ink-2);
 }
+.pz-time + .pz-time { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--st-brand-line); }
 .pz-time__win { color: var(--st-ink); font-weight: 550; white-space: nowrap; }
-.pz-time__prices { flex: 1; }
-.pz-time__rate { color: var(--st-brand-text); font-weight: 600; }
+.pz-time__prices { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pz-time__line { line-height: 1.45; overflow-wrap: anywhere; }
+.pz-time__rate { color: var(--st-brand-text); font-weight: 600; flex: none; white-space: nowrap; }
+.pz-model__rate--muted { color: var(--st-ink-3); }
 
 .pz-model__foot {
   display: flex;
@@ -589,8 +847,10 @@ function trimZero(n: number): string {
   overflow-wrap: anywhere;
 }
 .pz-official__tier { display: block; }
+.pz-official__unit { display: block; font-size: 0.62rem; color: var(--st-ink-3); }
 .pz-model__ratebox {
   flex-shrink: 0;
+  margin-left: auto;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -622,7 +882,8 @@ function trimZero(n: number): string {
 
 @media (max-width: 480px) {
   .pz-store { padding-top: 10px; gap: 12px; }
-  .pz-tier { grid-template-columns: auto 1fr; grid-template-areas: 'label pair' 'cache cache'; }
+  .pz-tier { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'label pairs' 'cache cache'; }
+  .pz-tier.pz-tier--no-label { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'pairs' 'cache'; }
   .pz-tier__cache { text-align: left; max-width: none; }
   .pz-model__foot { flex-direction: column; align-items: flex-start; }
   .pz-model__ratebox { align-self: flex-end; }

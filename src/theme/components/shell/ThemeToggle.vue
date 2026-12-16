@@ -6,7 +6,16 @@
     type="single"
     :model-value="preference"
   >
-    <div v-bind="parentScopeAttrs" class="ttg-tabs" data-theme-group aria-label="主题">
+    <div
+      ref="tabsEl"
+      v-bind="parentScopeAttrs"
+      class="ttg-tabs"
+      :class="{ 'ttg-tabs--ready': indicatorVisible, 'ttg-tabs--motion': indicatorMoving }"
+      data-theme-group
+      aria-label="主题"
+    >
+      <!-- 滑块指示器：随当前主题档位平移，切换时是滑过去而不是瞬间跳 -->
+      <span class="ttg-tabs__indicator" :style="indicatorStyle" aria-hidden="true"></span>
       <ToggleGroupItem v-for="item in OPTIONS" :key="item.value" as-child :value="item.value">
         <button
           type="button"
@@ -51,9 +60,10 @@
 
 <script setup lang="ts">
 import { ToggleGroupItem, ToggleGroupRoot } from 'reka-ui'
-import { computed, getCurrentInstance } from 'vue'
-import { getRequestedThemePreference, setThemePreference, themePreference as preference, type ThemePreference } from '@/utils/theme-transition'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { getRequestedThemePreference, setThemePreference, themePreference as preference, themeUpdating, type ThemePreference } from '@/utils/theme-transition'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
+import { useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
 
 /**
  * 主题切换的两种形态：
@@ -86,6 +96,94 @@ const OPTIONS = computed<Array<{ value: ThemePreference; label: string; paths: s
 // Reka's as-child slot forwards the button with its component scope ID.
 const parentScopeId = getCurrentInstance()?.vnode.scopeId
 const parentScopeAttrs = parentScopeId ? { [parentScopeId]: '' } : {}
+
+const tabsEl = useTemplateRef<HTMLDivElement>('tabsEl')
+// 位移轴取 both：容器带内边距，滑块要同时带上 offsetTop 才能垂直居中
+const {
+  style: indicatorStyle,
+  moving: indicatorMoving,
+  visible: indicatorVisible,
+  place: placeIndicator,
+} = useSlidingIndicator({ axis: 'both', radius: true })
+
+let observer: ResizeObserver | undefined
+let pendingFrame = 0
+let pendingLayout = false
+// 主题切换期间全局会禁用 transition；等 View Transition 结束再滑动滑块，避免被冻结成瞬移
+let pendingSlide = false
+
+function buttons(): HTMLButtonElement[] {
+  return tabsEl.value ? Array.from(tabsEl.value.querySelectorAll<HTMLButtonElement>('.ttg-tabs__seg')) : []
+}
+
+function measure(layoutChanged = false): void {
+  if (pendingSlide && themeUpdating.value) return
+  const selected = buttons().find(button => button.classList.contains('ttg-tabs__seg--on'))
+  if (!tabsEl.value?.offsetWidth || !selected?.offsetWidth) {
+    placeIndicator(null)
+    return
+  }
+  placeIndicator(selected, { layout: layoutChanged })
+}
+
+function scheduleMeasure(layoutChanged: boolean): void {
+  if (layoutChanged) pendingLayout = true
+  if (pendingFrame) return
+  pendingFrame = requestAnimationFrame(() => {
+    pendingFrame = 0
+    const changed = pendingLayout
+    pendingLayout = false
+    measure(changed)
+  })
+}
+
+function observeLayout(): void {
+  const ro = observer
+  if (!ro) return
+  ro.disconnect()
+  if (!tabsEl.value) return
+  ro.observe(tabsEl.value)
+  buttons().forEach(button => ro.observe(button))
+}
+
+watch(tabsEl, (el) => {
+  if (!el) {
+    observer?.disconnect()
+    placeIndicator(null)
+    return
+  }
+  observeLayout()
+  scheduleMeasure(true)
+}, { flush: 'post' })
+
+watch(() => preference.value, () => {
+  if (!tabsEl.value) return
+  if (themeUpdating.value) {
+    pendingSlide = true
+    return
+  }
+  scheduleMeasure(false)
+}, { flush: 'post' })
+
+watch(themeUpdating, (updatingNow) => {
+  if (!updatingNow && pendingSlide) {
+    pendingSlide = false
+    scheduleMeasure(false)
+  }
+}, { flush: 'post' })
+
+onMounted(() => {
+  observer = new ResizeObserver(() => {
+    if (pendingSlide && themeUpdating.value) return
+    scheduleMeasure(true)
+  })
+  observeLayout()
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  cancelAnimationFrame(pendingFrame)
+})
 
 const label = computed(() => {
   const current = OPTIONS.value.find((item) => item.value === preference.value)?.label ?? ''
@@ -128,6 +226,8 @@ function cycle(event: MouseEvent) {
 
 /* ===== tab 模式：三段式分段控件，整块可点 ===== */
 .ttg-tabs {
+  position: relative;
+  isolation: isolate;
   display: flex;
   width: 100%;
   gap: 2px;
@@ -136,7 +236,23 @@ function cycle(event: MouseEvent) {
   border-radius: 12px;
   background: var(--st-bg-sink);
 }
+.ttg-tabs__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 9px;
+  pointer-events: none;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+  will-change: transform;
+}
+.ttg-tabs--motion > .ttg-tabs__indicator {
+  transition: transform var(--st-slide-duration) var(--st-slide-ease);
+}
 .ttg-tabs__seg {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 1 1 0;
   align-items: center;
@@ -164,10 +280,16 @@ function cycle(event: MouseEvent) {
   font-weight: 600;
   box-shadow: var(--st-shadow-1);
 }
+/* 滑块就位后由指示器负责底色，当前档位不再重复铺背景 */
+.ttg-tabs--ready > .ttg-tabs__seg--on,
+.ttg-tabs--ready > .ttg-tabs__seg--on:hover {
+  background: transparent;
+  box-shadow: none;
+}
 .ttg-tabs__ico { flex: none; }
 .ttg-tabs__label { overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ttg, .ttg-tabs__seg { transition: none; }
+  .ttg, .ttg-tabs__seg, .ttg-tabs--motion > .ttg-tabs__indicator { transition: none; }
 }
 </style>

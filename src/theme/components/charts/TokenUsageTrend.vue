@@ -110,7 +110,7 @@ const props = defineProps<{
 
 
 /* 系列色与分布图共用同一份固定顺序（见 seriesColors.ts），
-   顺序对齐原版趋势图：输入蓝、输出绿、缓存创建琥珀、缓存读取青、缓存命中紫 */
+   顺序对齐原版趋势图：输入蓝、输出绿、缓存写入琥珀、缓存读取青、缓存命中紫 */
 const chartColors = computed(() => ({
   text: chartTokens.value.ink2,
   grid: chartTokens.value.grid,

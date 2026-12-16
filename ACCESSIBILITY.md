@@ -25,7 +25,7 @@
 仓库自带 axe-core 扫描脚本，在亮 / 暗两套主题下检查 WCAG A / AA 违规：
 
 ```bash
-# 需要本地开发栈已启动（bun run dev）
+# 需要后端栈与前端已启动（bun run serve、bun run dev）
 SMOKE_EMAIL=user@local.com SMOKE_PASSWORD='<开发账号密码>' bun run a11y
 
 # 指定页面、主题与失败阈值

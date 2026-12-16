@@ -1298,7 +1298,7 @@ export default {
         },
         cacheTTLOverride: {
           label: '缓存 TTL 强制替换',
-          hint: '将所有缓存创建 token 强制按指定的 TTL 类型（5分钟或1小时）计费',
+          hint: '将所有缓存写入 token 强制按指定的 TTL 类型（5分钟或1小时）计费',
           target: '目标 TTL',
           targetHint: '选择计费使用的 TTL 类型'
         },

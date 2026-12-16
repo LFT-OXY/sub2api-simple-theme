@@ -69,6 +69,7 @@ import Icon from '@/theme/components/icons/Icon.vue'
 import GroupBadge from '@/theme/components/common/GroupBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
+import { BILLING_MODE_TOKEN } from '@/constants/channel'
 import type { GroupPlatform, SubscriptionType } from '@/types'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useAppStore } from '@/stores/app'
@@ -95,10 +96,7 @@ const peakWindow = computed(() => {
 
 const peakNote = computed(() => {
   if (!peakWindow.value) return ''
-  return t('modelPlaza.detail.peakNote', {
-    window: peakWindow.value,
-    multiplier: props.group.peak_rate_multiplier,
-  })
+  return t('modelPlaza.detail.peakNote', { window: peakWindow.value })
 })
 
 /**
@@ -108,7 +106,9 @@ const peakNote = computed(() => {
 const longContextNote = computed(() => {
   if (props.group.long_context_pricing_enabled !== false) return ''
   const hasOfficialLadder = props.group.models.some(
-    (m) => (m.official_pricing?.intervals?.length ?? 0) > 1
+    (m) =>
+      (m.pricing?.billing_mode || BILLING_MODE_TOKEN) === BILLING_MODE_TOKEN &&
+      (m.official_pricing?.intervals?.length ?? 0) > 1
   )
   return hasOfficialLadder ? t('modelPlaza.detail.longContextDisabledNote') : ''
 })

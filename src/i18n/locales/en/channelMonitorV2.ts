@@ -3,7 +3,7 @@ export default {
   channelMonitorV2: {
     title: 'Channel Monitor',
     updating: 'Updating data',
-    updatedTo: 'Updated to {time}',
+    updatedTo: 'Updated {time}',
     partialCoverage: 'Partial historical coverage',
     bootstrap: {
       title: 'Building historical monitor data',
@@ -34,7 +34,7 @@ export default {
     trendView: { label: 'Trend view', pulse: 'Pulse matrix', line: 'Line chart', cards: 'Cards', list: 'List' },
     list: { title: 'Channel list', health: 'Status', details: 'Channel details', range: 'Reporting window', openDetails: 'View channel details for {name}' },
     cards: { title: 'Channel overview', history: 'Recent intervals', healthy: 'Healthy', warning: 'Needs attention', critical: 'Critical', unknown: 'No samples' },
-    healthMode: { label: 'Health display', overall: 'Overall', success: 'Error rate', ttft: 'First token', cache: 'Cache rate' },
+    healthMode: { label: 'Health display', overall: 'Overall', success: 'Error rate', ttft: 'First token', cache: 'Cache hit rate' },
     tabs: { aria: 'Detail dimension', models: 'Models', errors: 'Error reasons', users: 'User ranking' },
     metrics: {
       rpm: 'RPM',
@@ -47,8 +47,8 @@ export default {
       ttft: 'First token',
       ttftP50: 'First token P50',
       durationP50: 'Duration P50',
-      cacheRate: 'Cache rate',
-      cacheDetail: 'Read cache share',
+      cacheRate: 'Cache hit rate',
+      cacheDetail: 'Cache read share',
       successRate: 'Success rate',
       successRateValue: 'Success rate {value}',
       errorRateValue: 'Error rate {value}',
@@ -57,7 +57,7 @@ export default {
       tpsValue: 'Tokens/s {value}',
       ttftValue: 'First token {value}',
       durationValue: 'Duration {value}',
-      cacheRateValue: 'Cache rate {value}',
+      cacheRateValue: 'Cache hit rate {value}',
     },
     table: { platformModel: 'Platform / Model', rank: 'Rank', user: 'User' },
     empty: { title: 'No data to display', description: 'Try changing the time range or filters' },
@@ -66,7 +66,7 @@ export default {
       title: 'Availability trend', description: 'Each row is a channel dimension and each block is an aggregate interval; hover for details', wheelZoom: 'Scroll over blocks to zoom in (narrower range, wider blocks)', wheelZoomX: 'Scroll over blocks to zoom in (narrower range, wider blocks)', dimension: 'Channel dimension', emptyTitle: 'No matrix data for the selected window', legendAria: 'Health score legend', bad: 'Bad', good: 'Good', healthyLegend: 'Healthy (≥80)', warningLegend: 'Watch (50–79)', criticalLegend: 'Critical (<50)', unknownLegend: 'No traffic / insufficient samples', noTraffic: 'No traffic in this interval', noTrafficAt: '{time} · no traffic', scoreLine: 'Health score {score}', resetZoom: 'Reset zoom'
     },
     chart: {
-      title: 'Availability trend', description: 'Smoothed trend: error rate · first token P50 · cache rate', emptyTitle: 'No trend data for the selected window', errorLegend: 'Error rate (left axis %)', cacheLegend: 'Cache rate (left axis %)', ttftLegend: 'First token P50 (right axis)', errorDataset: 'Error rate trend %', cacheDataset: 'Cache rate trend %', ttftDataset: 'First token trend P50 (ms)', percentAxis: 'Rate %', resetZoom: 'Reset zoom'
+      title: 'Availability trend', description: 'Smoothed trend: error rate · first token P50 · cache hit rate', emptyTitle: 'No trend data for the selected window', errorLegend: 'Error rate (left axis %)', cacheLegend: 'Cache hit rate (left axis %)', ttftLegend: 'First token P50 (right axis)', errorDataset: 'Error rate trend %', cacheDataset: 'Cache hit rate trend %', ttftDataset: 'First token trend P50 (ms)', percentAxis: 'Rate %', resetZoom: 'Reset zoom'
     },
     errorDetail: { http: 'HTTP {code}', upstream: 'Upstream {code}', noMessage: 'No error message', empty: 'Category rates only (sample messages are admin-only)' },
     errorCategories: {
@@ -117,7 +117,7 @@ export default {
       ignoredSummary: 'Ignored {ignored} categories · counted in error rate {counted} categories',
       healthTitle: 'Health thresholds',
       healthHint:
-        'Controls user-facing color bands and overall score. Defaults are tolerant so small error rates or low cache do not immediately show as unhealthy.',
+        'Controls user-facing color bands and overall score. Defaults are tolerant so small error rates or low cache hit rates do not immediately show as unhealthy.',
       fields: {
         minimumSample: 'Minimum samples',
         warningError: 'Error rate watch %',
@@ -125,15 +125,15 @@ export default {
         targetTtft: 'TTFT target ms',
         warningTtft: 'TTFT watch ms',
         criticalTtft: 'TTFT critical ms',
-        warningCache: 'Cache rate watch %',
-        criticalCache: 'Cache rate critical %',
+        warningCache: 'Cache hit rate watch %',
+        criticalCache: 'Cache hit rate critical %',
       },
       namedModelsEmpty: 'Platform model lists are empty: every real model name will be shown (not folded into “Other”).',
       namedModelsCount: 'Showing {count} named model dimensions; unlisted models fold into per-platform “Other”.',
       userContractTitle: 'User-facing display contract',
       userContract: {
-        health: 'Health color weights: error rate 60% + first-token P50 20% + cache rate 20% (thresholds configurable above)',
-        trend: 'Trend can switch between pulse matrix and line chart (error · cache · first token)',
+        health: 'Health color weights: error rate 60% + first-token P50 20% + cache hit rate 20% (thresholds configurable above)',
+        trend: 'Trend can switch between pulse matrix and line chart (error · cache hit rate · first token)',
         latency: 'Latency shows AVG · P50 · P90; absolute request / error counts are not shown',
         models: 'Empty model lists show real names and never dump everything into “Other”',
       },

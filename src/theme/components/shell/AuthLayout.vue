@@ -85,11 +85,12 @@ const enteredFrom = ref<'none' | 'left' | 'right'>(
 )
 
 const tabsEl = useTemplateRef<HTMLElement>('tabsEl')
+/* 位移轴取 both：容器带内边距，滑块要同时带上 offsetTop 才能垂直居中 */
 const {
   style: gliderStyle,
   moving: gliderMoving,
   place: placeGlider,
-} = useSlidingIndicator({ axis: 'x' })
+} = useSlidingIndicator({ axis: 'both' })
 
 /* 滑片位置量自当前 tab（与原来的 50% - 6px 完全等价，但不写死两列宽度）。
    从另一个 tab 切过来时先落在对面再滑回来；首次进入直接落位。 */

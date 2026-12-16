@@ -1,96 +1,100 @@
+<!-- 渠道状态详情：概览条 + 模型卡片网格，桌面双列 / 移动单列。 -->
 <template>
   <BaseDialog
     :show="show"
     :title="title"
+    :eyebrow="t('channelStatus.title')"
     width="wide"
     @close="$emit('close')"
   >
-    <div v-if="loading" class="py-8 text-center text-sm text-ui-2">
-      {{ t('common.loading') }}
+    <div v-if="loading" class="mdd__state">
+      <LoadingSpinner size="sm" color="secondary" />
+      <span>{{ t('common.loading') }}</span>
     </div>
-    <div v-else-if="!detail" class="py-8 text-center text-sm text-ui-2">
-      {{ t('channelStatus.detailLoadError') }}
-    </div>
-    <template v-else>
-      <!-- 桌面：多列表格；窄屏改用卡片列表，避免 5~7 列被横向裁切 -->
-      <div class="mdd__table overflow-x-auto">
-        <table class="w-full text-left text-sm">
-          <thead class="border-b border-line">
-            <tr class="text-xs uppercase tracking-wider text-ui-2">
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.model') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.latestStatus') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.latestLatency') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability7d') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability15d') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability30d') }}</th>
-              <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.avgLatency7d') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="m in detail.models"
-              :key="m.model"
-              class="border-b border-line"
-            >
-              <td class="py-2 pr-3 font-medium text-ui">{{ formatMonitorModel(m.model) }}</td>
-              <td class="py-2 pr-3">
-                <span
-                  class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]"
-                  :class="statusBadgeClass(m.latest_status)"
-                >
-                  {{ statusLabel(m.latest_status) }}
-                </span>
-              </td>
-              <td class="py-2 pr-3 text-ui-2">{{ formatLatency(m.latest_latency_ms) }}</td>
-              <td class="py-2 pr-3 text-ui-2">{{ formatPercent(m.availability_7d) }}</td>
-              <td class="py-2 pr-3 text-ui-2">{{ formatPercent(m.availability_15d) }}</td>
-              <td class="py-2 pr-3 text-ui-2">{{ formatPercent(m.availability_30d) }}</td>
-              <td class="py-2 pr-3 text-ui-2">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
 
-      <ul class="mdd__cards">
-        <li v-for="m in detail.models" :key="m.model" class="mdd__card">
-          <div class="flex items-start justify-between gap-2.5">
-            <span class="mdd__model">{{ formatMonitorModel(m.model) }}</span>
-            <span
-              class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px]"
-              :class="statusBadgeClass(m.latest_status)"
-            >
-              {{ statusLabel(m.latest_status) }}
-            </span>
+    <div v-else-if="!detail" class="mdd__state mdd__state--error" role="alert">
+      <Icon name="exclamationCircle" size="md" aria-hidden="true" />
+      <span>{{ t('channelStatus.detailLoadError') }}</span>
+    </div>
+
+    <div v-else class="mdd">
+      <section class="mdd__hero">
+        <div class="mdd__hero-main">
+          <span class="mdd__provider" :class="providerTileClass">
+            <ProviderIcon :provider="detail.provider" :size="24" brand />
+          </span>
+          <div class="mdd__hero-copy">
+            <p class="mdd__hero-title">{{ providerName }}</p>
+            <p class="mdd__hero-meta">
+              <span v-if="detail.group_name" class="mdd__meta-piece">
+                <span class="mdd__meta-k">{{ t('channelStatus.columns.groupName') }}</span>
+                <span>{{ detail.group_name }}</span>
+              </span>
+              <span v-if="detail.group_name" class="mdd__meta-sep" aria-hidden="true">/</span>
+              <span class="mdd__meta-piece">{{ modelCountLabel }}</span>
+            </p>
           </div>
-          <dl class="mdd__metrics">
-            <div class="mdd__metric">
-              <dt>{{ t('channelStatus.detailColumns.latestLatency') }}</dt>
-              <dd class="st-num">{{ formatLatency(m.latest_latency_ms) }}</dd>
+        </div>
+
+        <div v-if="overallStatus" class="mdd__hero-state">
+          <span class="mdd__hero-state-k">{{ c('status.detailOverall') }}</span>
+          <span class="st-pill st-pill--dot" :class="overallStatusClass">
+            {{ statusLabel(overallStatus) }}
+          </span>
+        </div>
+      </section>
+
+      <ul v-if="rows.length" class="mdd__grid">
+        <li v-for="row in rows" :key="row.key" class="mdd__card">
+          <header class="mdd__card-head">
+            <span class="mdd__model-icon" aria-hidden="true">
+              <ModelIcon :model="row.model.model" size="18px" />
+            </span>
+            <h4 class="mdd__model" :title="row.name">{{ row.name }}</h4>
+            <span class="st-pill st-pill--dot mdd__status" :class="row.statusClass">
+              {{ row.statusText }}
+            </span>
+          </header>
+
+          <section class="mdd__section">
+            <p class="mdd__section-k">{{ c('status.availability') }}</p>
+            <ul class="mdd__avail">
+              <li
+                v-for="win in row.windows"
+                :key="win.key"
+                class="mdd__avail-item"
+                :aria-label="win.ariaLabel"
+              >
+                <span class="mdd__avail-k">{{ win.label }}</span>
+                <strong class="mdd__avail-v st-num">{{ win.display }}</strong>
+                <span class="mdd__track" aria-hidden="true">
+                  <i class="mdd__fill" :style="win.barStyle"></i>
+                </span>
+              </li>
+            </ul>
+          </section>
+
+          <dl class="mdd__latency">
+            <div class="mdd__latency-item">
+              <dt>{{ c('status.detailLatestLatency') }}</dt>
+              <dd class="st-num">
+                {{ row.latestLatency }}<small v-if="row.latestHasUnit">ms</small>
+              </dd>
             </div>
-            <div class="mdd__metric">
-              <dt>{{ t('channelStatus.detailColumns.avgLatency7d') }}</dt>
-              <dd class="st-num">{{ formatLatency(m.avg_latency_7d_ms) }}</dd>
-            </div>
-            <div class="mdd__metric">
-              <dt>{{ t('channelStatus.detailColumns.availability7d') }}</dt>
-              <dd class="st-num">{{ formatPercent(m.availability_7d) }}</dd>
-            </div>
-            <div class="mdd__metric">
-              <dt>{{ t('channelStatus.detailColumns.availability15d') }}</dt>
-              <dd class="st-num">{{ formatPercent(m.availability_15d) }}</dd>
-            </div>
-            <div class="mdd__metric">
-              <dt>{{ t('channelStatus.detailColumns.availability30d') }}</dt>
-              <dd class="st-num">{{ formatPercent(m.availability_30d) }}</dd>
+            <div class="mdd__latency-item">
+              <dt>{{ c('status.detailAvgLatency') }}</dt>
+              <dd class="st-num mdd__latency-v--muted">
+                {{ row.avgLatency }}<small v-if="row.avgHasUnit">ms</small>
+              </dd>
             </div>
           </dl>
         </li>
       </ul>
-    </template>
+    </div>
 
     <template #footer>
-      <div class="flex justify-end">
-        <button @click="$emit('close')" class="btn btn-secondary">
+      <div class="flex w-full justify-end">
+        <button type="button" class="btn btn-secondary" @click="$emit('close')">
           {{ t('channelStatus.closeDetail') }}
         </button>
       </div>
@@ -99,16 +103,50 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import {
   status as fetchChannelMonitorDetail,
+  type MonitorStatus,
   type UserMonitorDetail,
+  type UserMonitorModelDetail,
 } from '@/api/channelMonitor'
+import {
+  STATUS_DEGRADED,
+  STATUS_ERROR,
+  STATUS_FAILED,
+  STATUS_OPERATIONAL,
+} from '@/constants/channelMonitor'
+import { useChannelMonitorFormat, hslForPct, providerGradient } from '@/composables/useChannelMonitorFormat'
+import { useMiscCopy } from '@/composables/copy/misc'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
-import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import LoadingSpinner from '@/theme/components/common/LoadingSpinner.vue'
+import ModelIcon from '@/theme/components/common/ModelIcon.vue'
+import Icon from '@/theme/components/icons/Icon.vue'
+import ProviderIcon from '@/theme/components/icons/ProviderIcon.vue'
+
+interface AvailabilityWindow {
+  key: '7d' | '15d' | '30d'
+  label: string
+  display: string
+  ariaLabel: string
+  barStyle: Record<string, string>
+}
+
+interface DetailRow {
+  key: string
+  model: UserMonitorModelDetail
+  name: string
+  statusClass: string
+  statusText: string
+  windows: AvailabilityWindow[]
+  latestLatency: string
+  latestHasUnit: boolean
+  avgLatency: string
+  avgHasUnit: boolean
+}
 
 const props = defineProps<{
   show: boolean
@@ -120,20 +158,102 @@ defineEmits<{
   (e: 'close'): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { c } = useMiscCopy()
 const appStore = useAppStore()
-const { statusLabel, statusBadgeClass, formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
+const {
+  statusLabel,
+  providerLabel,
+  formatLatency,
+  formatPercent,
+  formatMonitorModel,
+} = useChannelMonitorFormat()
 
 const detail = ref<UserMonitorDetail | null>(null)
 const loading = ref(false)
-const loadedId = ref<number | null>(null)
 let requestVersion = 0
 
-async function preload(id: number): Promise<void> {
-  if (loadedId.value === id && !loading.value) return
-  await load(id)
-  loadedId.value = id
+const STATUS_WEIGHT: Record<string, number> = {
+  [STATUS_OPERATIONAL]: 0,
+  [STATUS_DEGRADED]: 1,
+  [STATUS_ERROR]: 2,
+  [STATUS_FAILED]: 3,
 }
+
+function statusToneClass(status: MonitorStatus | ''): string {
+  switch (status) {
+    case STATUS_OPERATIONAL:
+      return 'st-pill--ok'
+    case STATUS_DEGRADED:
+      return 'st-pill--warn'
+    case STATUS_FAILED:
+      return 'st-pill--danger'
+    default:
+      return ''
+  }
+}
+
+function availabilityBarStyle(value: number | null | undefined): Record<string, string> {
+  const pct = typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, value))
+    : 0
+  return {
+    width: `${pct}%`,
+    background: hslForPct(value) ?? 'var(--st-ink-3)',
+  }
+}
+
+function availabilityWindows(model: UserMonitorModelDetail): AvailabilityWindow[] {
+  const defs: Array<{ key: '7d' | '15d' | '30d'; value: number; column: string }> = [
+    { key: '7d', value: model.availability_7d, column: 'availability7d' },
+    { key: '15d', value: model.availability_15d, column: 'availability15d' },
+    { key: '30d', value: model.availability_30d, column: 'availability30d' },
+  ]
+  return defs.map(({ key, value, column }) => ({
+    key,
+    label: t(`channelStatus.windowTab.${key}`),
+    display: formatPercent(value),
+    ariaLabel: `${t(`channelStatus.detailColumns.${column}`)} ${formatPercent(value)}`,
+    barStyle: availabilityBarStyle(value),
+  }))
+}
+
+const providerName = computed(() => (detail.value ? providerLabel(detail.value.provider) : ''))
+const providerTileClass = computed(() => (detail.value ? providerGradient(detail.value.provider) : ''))
+
+const modelCountLabel = computed(() => {
+  const count = detail.value?.models.length ?? 0
+  if (locale.value.startsWith('zh')) return `${count} 个模型`
+  return count === 1 ? '1 model' : `${count} models`
+})
+
+const overallStatus = computed<MonitorStatus | ''>(() => {
+  const models = detail.value?.models ?? []
+  if (!models.length) return ''
+  let worst: MonitorStatus = STATUS_OPERATIONAL
+  for (const model of models) {
+    if (STATUS_WEIGHT[model.latest_status] > STATUS_WEIGHT[worst]) worst = model.latest_status
+  }
+  return worst
+})
+
+const overallStatusClass = computed(() => statusToneClass(overallStatus.value))
+
+const rows = computed<DetailRow[]>(() => {
+  const models = detail.value?.models ?? []
+  return models.map((model) => ({
+    key: model.model,
+    model,
+    name: formatMonitorModel(model.model),
+    statusClass: statusToneClass(model.latest_status),
+    statusText: statusLabel(model.latest_status),
+    windows: availabilityWindows(model),
+    latestLatency: formatLatency(model.latest_latency_ms),
+    latestHasUnit: model.latest_latency_ms != null,
+    avgLatency: formatLatency(model.avg_latency_7d_ms),
+    avgHasUnit: model.avg_latency_7d_ms != null,
+  }))
+})
 
 async function load(id: number) {
   const version = ++requestVersion
@@ -156,49 +276,241 @@ watch(
     onCleanup(() => { requestVersion++ })
     if (!show) {
       detail.value = null
-      loadedId.value = null
       loading.value = false
       return
     }
-    if (id != null && loadedId.value !== id) void load(id)
+    if (id != null) void load(id)
   },
   { immediate: true },
 )
-
-defineExpose({ preload })
 </script>
 
 <style scoped>
-/* 宽屏走表格；≤639px 改卡片列表，长模型名可换行，不再横向裁切 */
-.mdd__cards { display: none; }
+.mdd {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---- 概览条 ---- */
+.mdd__hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-bg-soft);
+}
+.mdd__hero-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.mdd__provider {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-sm);
+}
+.mdd__hero-copy { min-width: 0; }
+.mdd__hero-title {
+  margin: 0;
+  font-family: var(--st-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--st-ink);
+}
+.mdd__hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--st-ink-2);
+}
+.mdd__meta-piece { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; }
+.mdd__meta-k {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--st-ink-3);
+}
+.mdd__meta-sep { color: var(--st-line-2); }
+.mdd__hero-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.mdd__hero-state-k {
+  font-size: 0.7rem;
+  color: var(--st-ink-3);
+}
+
+/* ---- 模型卡片 ---- */
+.mdd__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mdd__card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 15px 16px 14px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-bg-soft);
+}
+.mdd__card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.mdd__model-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-sm);
+  background: var(--st-bg);
+}
+.mdd__model {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--st-font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--st-ink);
+  overflow-wrap: anywhere;
+}
+.mdd__status { flex: none; }
+
+.mdd__section { display: flex; flex-direction: column; gap: 8px; }
+.mdd__section-k {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--st-ink-3);
+}
+.mdd__avail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mdd__avail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.mdd__avail-k {
+  font-size: 0.7rem;
+  color: var(--st-ink-3);
+  white-space: nowrap;
+}
+.mdd__avail-v {
+  font-family: var(--st-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--st-ink);
+  white-space: nowrap;
+}
+.mdd__track {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+  overflow: hidden;
+}
+.mdd__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.mdd__latency {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--st-line);
+}
+.mdd__latency-item { min-width: 0; }
+.mdd__latency-item dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--st-ink-3);
+}
+.mdd__latency-item dd {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 3px 0 0;
+  font-family: var(--st-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--st-ink);
+}
+.mdd__latency-item dd.mdd__latency-v--muted {
+  color: var(--st-ink-2);
+  font-weight: 500;
+}
+.mdd__latency-item dd small {
+  font-family: var(--st-font-body);
+  font-size: 0.68rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--st-ink-3);
+}
+
+/* ---- 加载 / 错误 ---- */
+.mdd__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 176px;
+  padding: 24px 16px;
+  font-size: 0.88rem;
+  color: var(--st-ink-2);
+  text-align: center;
+}
+.mdd__state--error :deep(svg) { color: var(--st-danger); }
 
 @media (max-width: 639px) {
-  .mdd__table { display: none; }
-  .mdd__cards { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-  .mdd__card {
-    border: 1px solid var(--st-line);
-    border-radius: var(--st-r-md);
-    background: var(--st-bg-soft);
-    padding: 12px 14px;
-  }
-
-  .mdd__model {
-    min-width: 0;
-    font-size: 0.92rem;
-    font-weight: 600;
-    color: var(--st-ink);
-    overflow-wrap: anywhere;
-  }
-  .mdd__metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 14px;
-    margin: 10px 0 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--st-line);
-  }
-  .mdd__metric { min-width: 0; }
-  .mdd__metric dt { font-size: 0.72rem; color: var(--st-ink-3); }
-  .mdd__metric dd { margin: 2px 0 0; font-size: 0.92rem; font-weight: 500; color: var(--st-ink); }
+  .mdd { gap: 12px; }
+  .mdd__hero { padding: 12px 14px; }
+  .mdd__provider { width: 42px; height: 42px; }
+  .mdd__card { padding: 14px; gap: 12px; }
+  .mdd__hero-state { margin-left: 0; }
 }
 </style>

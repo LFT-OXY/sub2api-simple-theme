@@ -130,7 +130,7 @@ bun run upstream:info                     # 当前版本与上游最新 tag
 
 ## 排查
 
-- 登录失败或数据库结构过期：`bun run devstack:reset && bun run dev`。
+- 登录失败或数据库结构过期：`bun run devstack:reset && bun run serve`。
 - 初始化失败：查看 `.devstack/logs/backend.log`，重置后重跑。
 - 路径含非 ASCII 字符时 PostgreSQL 便携版无法初始化，请把项目移到纯 ASCII 路径。
 - 端口冲突：先确认占用进程，再用 `bun run devstack:stop` 停止本项目会话。

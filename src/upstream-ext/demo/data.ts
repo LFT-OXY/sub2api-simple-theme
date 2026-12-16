@@ -193,6 +193,7 @@ function makeGroup(input: {
   rate_multiplier: number
   subscription_type?: Group['subscription_type']
   daily_limit_usd?: number | null
+  overrides?: Partial<Group>
 }): Group {
   return {
     id: input.id,
@@ -240,30 +241,100 @@ function makeGroup(input: {
     require_privacy_set: false,
     created_at: iso(80),
     updated_at: iso(2),
+    ...input.overrides,
   }
 }
 
 export const DEMO_GROUPS: Group[] = [
-  makeGroup({ id: 1, name: '默认分组', description: '通用模型，全平台可用', platform: 'openai', rate_multiplier: 1 }),
-  makeGroup({ id: 2, name: 'Claude 专用', description: 'Anthropic 官方渠道', platform: 'anthropic', rate_multiplier: 1.5 }),
+  makeGroup({
+    id: 1,
+    name: '默认分组',
+    description: '通用模型；生图独立 0.5x + 分组图片档位价',
+    platform: 'openai',
+    rate_multiplier: 1,
+    overrides: {
+      long_context_pricing_enabled: true,
+      image_rate_independent: true,
+      image_rate_multiplier: 0.5,
+      image_price_1k: 0.04,
+      image_price_2k: 0.08,
+      image_price_4k: 0.16,
+    },
+  }),
+  makeGroup({
+    id: 2,
+    name: 'Claude 专用',
+    description: 'Anthropic 官方渠道；用户专属 1.2x + 长上下文阶梯',
+    platform: 'anthropic',
+    rate_multiplier: 1.5,
+    overrides: { long_context_pricing_enabled: true },
+  }),
   // 演示站不展示批量生图入口：该入口要求存在「gemini 平台 + 开启批量生图」的可用密钥
   // （见 src/composables/useBatchImageAccess.ts），因此这里保持关闭。
   makeGroup({
     id: 4,
     name: 'Gemini 专用',
-    description: 'Gemini 官方渠道',
+    description: 'Gemini 官方渠道；长上下文边际阶梯',
     platform: 'gemini',
     rate_multiplier: 1,
+    overrides: { long_context_pricing_enabled: true },
   }),
-  
   makeGroup({
     id: 3,
     name: '订阅套餐 A',
-    description: '每日限额的订阅分组',
+    description: '订阅 0.8x + 高峰 1.5x（09:00–18:00）',
     platform: 'openai',
     rate_multiplier: 0.8,
     subscription_type: 'subscription',
     daily_limit_usd: 5,
+    overrides: {
+      peak_rate_enabled: true,
+      peak_start: '09:00',
+      peak_end: '18:00',
+      peak_rate_multiplier: 1.5,
+    },
+  }),
+  makeGroup({
+    id: 5,
+    name: '极速专线',
+    description: '分组模型价覆盖 gpt-4o（3.5 / 14）+ 专属分组',
+    platform: 'openai',
+    rate_multiplier: 1.25,
+    overrides: { is_exclusive: true },
+  }),
+  makeGroup({
+    id: 6,
+    name: 'Claude 轻量包',
+    description: '订阅分组；关闭长上下文阶梯（只展示基础档）',
+    platform: 'anthropic',
+    rate_multiplier: 1.2,
+    subscription_type: 'subscription',
+    overrides: { long_context_pricing_enabled: false },
+  }),
+  makeGroup({
+    id: 7,
+    name: 'Grok 视频独立倍率',
+    description: '视频独立倍率 1.5x（未配置分组视频绝对价）',
+    platform: 'grok',
+    rate_multiplier: 1.2,
+    overrides: {
+      video_rate_independent: true,
+      video_rate_multiplier: 1.5,
+    },
+  }),
+  makeGroup({
+    id: 8,
+    name: 'Grok 视频分组价',
+    description: '配置了分组视频绝对价（展示降级为参考价）',
+    platform: 'grok',
+    rate_multiplier: 1.1,
+    overrides: {
+      video_rate_independent: true,
+      video_rate_multiplier: 1.2,
+      video_price_480p: 0.06,
+      video_price_720p: 0.09,
+      video_price_1080p: 0.14,
+    },
   }),
 ]
 
@@ -705,7 +776,7 @@ export function makeSubscriptions(): UserSubscription[] {
       created_at: iso(12),
       updated_at: iso(0),
       expires_at: iso(-18),
-      group: DEMO_GROUPS[2],
+      group: DEMO_GROUPS.find((group) => group.id === 3),
     },
   ]
 }

@@ -146,10 +146,13 @@
             />
             <div
               v-if="trendView !== 'line'"
+              ref="healthTabsEl"
               class="tabs inline-flex shrink-0"
+              :class="{ 'monitor-v2__tabs--ready': healthTabsVisible, 'monitor-v2__tabs--motion': healthTabsMoving }"
               role="group"
               :aria-label="t('channelMonitorV2.healthMode.label')"
             >
+              <span class="monitor-v2__tabs-indicator" :style="healthTabsStyle" aria-hidden="true"></span>
               <button
                 v-for="option in healthModeOptions"
                 :key="option.value"
@@ -256,7 +259,15 @@
       <section ref="detailPanel" :style="detailPanelHeight ? { minHeight: detailPanelHeight + 'px' } : undefined">
         <div class="card monitor-v2__panel flex min-h-0 flex-col overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-line">
           <div class="monitor-v2__panel-head border-b px-5 pt-4 sm:px-6">
-            <nav class="tabs w-full max-w-md sm:w-auto" role="tablist" :aria-label="t('channelMonitorV2.tabs.aria')" @keydown="onDetailTabKeydown">
+            <nav
+              ref="detailTabsEl"
+              class="tabs w-full max-w-md sm:w-auto"
+              :class="{ 'monitor-v2__tabs--ready': detailTabsVisible, 'monitor-v2__tabs--motion': detailTabsMoving }"
+              role="tablist"
+              :aria-label="t('channelMonitorV2.tabs.aria')"
+              @keydown="onDetailTabKeydown"
+            >
+              <span class="monitor-v2__tabs-indicator" :style="detailTabsStyle" aria-hidden="true"></span>
               <button
                 v-for="item in tabs"
                 :key="item.value"
@@ -447,7 +458,8 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { useI18n } from 'vue-i18n'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
 import { useMiscCopy } from '@/composables/copy/misc'
 import { useRoute, useRouter } from 'vue-router'
 import UserShell from '@/theme/components/shell/UserShell.vue'
@@ -543,6 +555,103 @@ const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
 const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
+
+const healthTabsEl = useTemplateRef<HTMLElement>('healthTabsEl')
+const detailTabsEl = useTemplateRef<HTMLElement>('detailTabsEl')
+
+/** 给既有 .tabs 风格的分段 Tab 加滑块：保留原标记与无障碍语义，只接管选中底色 */
+function createTabsIndicator(root: () => HTMLElement | null) {
+  const {
+    style,
+    moving,
+    visible,
+    place,
+  } = useSlidingIndicator({ axis: 'both', radius: true })
+  let observer: ResizeObserver | undefined
+  let pendingFrame = 0
+  let pendingLayout = false
+
+  function buttons(): HTMLButtonElement[] {
+    const el = root()
+    return el ? Array.from(el.querySelectorAll<HTMLButtonElement>('.tab')) : []
+  }
+
+  function measure(layoutChanged = false): void {
+    const selected = buttons().find(button => button.classList.contains('tab-active'))
+    const el = root()
+    if (!el?.offsetWidth || !selected?.offsetWidth) {
+      place(null)
+      return
+    }
+    place(selected, { layout: layoutChanged })
+  }
+
+  function schedule(layoutChanged: boolean): void {
+    if (layoutChanged) pendingLayout = true
+    if (pendingFrame) return
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = 0
+      const changed = pendingLayout
+      pendingLayout = false
+      measure(changed)
+    })
+  }
+
+  function observeLayout(): void {
+    const ro = observer
+    if (!ro) return
+    ro.disconnect()
+    const el = root()
+    if (!el) return
+    ro.observe(el)
+    buttons().forEach(button => ro.observe(button))
+  }
+
+  watch(root, (el) => {
+    if (!el) {
+      observer?.disconnect()
+      place(null)
+      return
+    }
+    observeLayout()
+    schedule(true)
+  }, { flush: 'post' })
+
+  onMounted(() => {
+    observer = new ResizeObserver(() => schedule(true))
+    observeLayout()
+  })
+
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    cancelAnimationFrame(pendingFrame)
+  })
+
+  return {
+    style,
+    moving,
+    visible,
+    refresh: () => schedule(false),
+  }
+}
+
+const {
+  style: healthTabsStyle,
+  moving: healthTabsMoving,
+  visible: healthTabsVisible,
+  refresh: refreshHealthTabs,
+} = createTabsIndicator(() => healthTabsEl.value)
+const {
+  style: detailTabsStyle,
+  moving: detailTabsMoving,
+  visible: detailTabsVisible,
+  refresh: refreshDetailTabs,
+} = createTabsIndicator(() => detailTabsEl.value)
+
+watch(healthMode, refreshHealthTabs, { flush: 'post' })
+watch(activeTab, refreshDetailTabs, { flush: 'post' })
+watch(tabs, refreshDetailTabs, { deep: true, flush: 'post' })
+
 const dimensions = ref<MonitorDimensions>({ platforms: [], groups: [], models: [] })
 const snapshot = ref<MonitorSnapshot | null>(null)
 const overallState = computed(() => snapshot.value?.health.overall ?? 'unknown')
@@ -1096,12 +1205,31 @@ details > summary::-webkit-details-marker {
 .monitor-v2__chevron { color: var(--st-ink-3); }
 .monitor-v2__error-detail { border-color: var(--st-line); }
 .monitor-v2__tab-state { color: var(--st-ink-3); }
-.monitor-v2 :deep(.tabs) { border-radius: var(--st-r-md); }
+.monitor-v2 :deep(.tabs) { position: relative; isolation: isolate; border-radius: var(--st-r-md); }
+.monitor-v2 :deep(.tabs > .tab) { position: relative; z-index: 1; }
+.monitor-v2__tabs-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 8px;
+  pointer-events: none;
+  background: var(--st-bg-sink);
+  box-shadow: inset 0 0 0 1px var(--st-line);
+  will-change: transform;
+}
+.monitor-v2__tabs--motion > .monitor-v2__tabs-indicator {
+  transition: transform var(--st-slide-duration) var(--st-slide-ease);
+}
 .monitor-v2 :deep(.tab) { color: var(--st-ink-2); }
 .monitor-v2 :deep(.tab-active) {
   background: var(--st-bg-sink) !important;
   color: var(--st-ink) !important;
   box-shadow: inset 0 0 0 1px var(--st-line);
+}
+.monitor-v2 :deep(.monitor-v2__tabs--ready .tab-active) {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .monitor-v2__panel :deep(.monitor-table thead th) {
   background: var(--st-bg-soft) !important;
@@ -1113,6 +1241,10 @@ details > summary::-webkit-details-marker {
   border-bottom-color: var(--st-line) !important;
 }
 .monitor-v2__panel :deep(.monitor-table tbody tr:hover) { background: var(--st-bg-soft) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .monitor-v2__tabs--motion > .monitor-v2__tabs-indicator { transition: none; }
+}
 
 @media (max-width: 720px) {
   .monitor-v2 { padding-block: 16px clamp(40px, 7vw, 64px); }
