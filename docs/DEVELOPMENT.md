@@ -82,7 +82,7 @@ dev server **不做类型检查**：原先由 `vite-plugin-checker` 在启动时
 | `bun scripts/dev/assert-layout.ts` | 布局断言（溢出、列数、尺寸、可见性），输出一行 JSON |
 | `bun scripts/dev/verify.ts` | 多路由多断点巡检，报告溢出与 console 错误 |
 | `bun scripts/dev/visual-diff.ts` | 视觉基线比对，只报告变化的页面组合 |
-| `bun scripts/dev/shot.ts` | 无头浏览器截图，支持 `--clip` 与 `--max-width` |
+| `bun scripts/dev/shot.ts` | 无头浏览器截图，支持 `--clip`、`--max-width`、`--locale`、`--dpr` 与 `--full-page` |
 | `bun scripts/dev/montage.ts` | 多张截图拼成网格图 |
 | `bun run a11y` | 可访问性扫描 |
 | `bun run size:report` | 构建产物体积报告 |
