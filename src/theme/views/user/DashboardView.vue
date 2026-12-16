@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
   <UserShell>
     <section class="st-section dash">
       <div class="st-shell dash__inner">
-        <div class="dash__notice-row" :class="{ 'dash__notice-row--with-group': hasContactChannels }">
+        <div class="dash__notice-row" :class="{ 'dash__notice-row--with-group': hasContactChannels }" data-tour="dash-notice">
           <button
             type="button"
             class="st-card dash__notice"
@@ -220,6 +220,7 @@ onBeforeUnmount(() => {
         </div>
 
         <UserDashboardCharts
+          data-tour="dash-charts"
           v-model:range="range"
           v-model:granularity="granularity"
           :loading="loadingCharts"
@@ -230,8 +231,8 @@ onBeforeUnmount(() => {
         />
 
         <div class="dash__bottom" :class="{ 'dash__bottom--with-status': monitorEnabled }">
-          <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
-          <UserDashboardServiceStatus v-if="monitorEnabled" />
+          <UserDashboardRecentUsage data-tour="dash-recent" :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
+          <UserDashboardServiceStatus v-if="monitorEnabled" data-tour="dash-status" />
         </div>
       </div>
     </section>

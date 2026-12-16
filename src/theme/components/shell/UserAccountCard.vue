@@ -84,15 +84,6 @@
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <button v-if="showTour" type="button" class="uac__link uac__tour" @click="emit('startTour')">
-        <span class="uac__ico" aria-hidden="true">
-          <Icon name="questionCircle" size="sm" :stroke-width="1.6" />
-        </span>
-        <span class="uac__label">{{ tourCopy('tour.menu') }}</span>
-        <svg class="uac__chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path d="M6 3.5l4 4.5-4 4.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
       <button class="uac__logout" type="button" @click="emit('logout')">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M15 4h3a1 1 0 011 1v14a1 1 0 01-1 1h-3" stroke-linecap="round" stroke-linejoin="round" />
@@ -111,7 +102,6 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 import Icon from '@/theme/components/icons/Icon.vue'
 import { useAuthStore } from '@/stores'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
-import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
 import { useNavLinks } from '@/composables/useNavLinks'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
 import { iconForAccount } from './navIcons'
@@ -127,13 +117,11 @@ import { paletteOptions, type UserPalette } from './userPalette'
 const props = defineProps<{
   palette?: UserPalette
   paletteName?: string
-  showTour?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'navigate'): void
   (e: 'logout'): void
-  (e: 'startTour'): void
   (e: 'selectPalette', palette: UserPalette): void
 }>()
 
@@ -142,7 +130,6 @@ defineOptions({ inheritAttrs: false })
 
 const authStore = useAuthStore()
 const { c } = useSimpleCopy()
-const { c: tourCopy } = useConsoleTourCopy()
 const { accountMenu } = useNavLinks()
 const { billing } = useConsoleCapabilities()
 
@@ -285,8 +272,7 @@ function selectPalette(option: UserPalette) {
 .uac__chev { flex: none; color: var(--st-ink-3); }
 .uac__foot { padding-top: 4px; border-top: 1px solid var(--st-line); }
 /* 配色：Reka Popover + 预设色板 */
-.uac__palette,
-.uac__tour {
+.uac__palette {
   border: 0;
   background: none;
   font-family: inherit;

@@ -203,6 +203,16 @@ const routes: RouteRecordRaw[] = [
     redirect: '/home'
   },
   {
+    path: '/guide',
+    name: 'UserGuide',
+    component: () => import('@/theme/views/user/GuideView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'User Guide'
+    }
+  },
+  {
     path: '/dashboard',
     name: 'Dashboard',
     component: () => import('@/theme/views/user/DashboardView.vue'),

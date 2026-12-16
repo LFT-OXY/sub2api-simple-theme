@@ -1,5 +1,5 @@
 <template>
-  <div class="pv" :class="'pv--' + stepId" aria-hidden="true">
+  <div class="pv" :class="'pv--' + kind" aria-hidden="true">
     <div class="pv-window">
       <aside class="pv-side">
         <span class="pv-logo"></span>
@@ -36,18 +36,18 @@
 
         <div v-if="showKeys" class="pv-keys">
           <div class="pv-toolbar">
-            <span class="pv-search" :class="{ 'pv-search--active': stepId === 'search' }">
+            <span class="pv-search" :class="{ 'pv-search--active': kind === 'search' }">
               <svg viewBox="0 0 16 16" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
                 <circle cx="7" cy="7" r="4.2" />
                 <path d="M10.2 10.2 13.5 13.5" stroke-linecap="round" />
               </svg>
-              <span v-if="stepId === 'search'" class="pv-search-text">{{ c('tour.searchFallback') }}</span>
+              <span v-if="kind === 'search'" class="pv-search-text">{{ c('tour.searchFallback') }}</span>
               <span v-else class="pv-search-placeholder">{{ c('tour.previewSearch') }}</span>
             </span>
             <span class="pv-create-btn">{{ c('tour.previewCreate') }}</span>
           </div>
 
-          <div v-if="stepId === 'endpoint'" class="pv-endpoint">
+          <div v-if="kind === 'endpoint'" class="pv-endpoint">
             <span class="pv-endpoint-label">{{ c('tour.previewEndpoint') }}</span>
             <code>http://localhost:3000</code>
             <span class="pv-copy">
@@ -75,12 +75,68 @@
             </div>
           </div>
 
-          <div v-if="stepId === 'create'" class="pv-modal">
+          <div v-if="kind === 'create'" class="pv-modal">
             <span class="pv-modal-title"></span>
             <span class="pv-input"></span>
             <span class="pv-input pv-input--short"></span>
             <span class="pv-modal-btn">{{ c('tour.previewCreate') }}</span>
           </div>
+        </div>
+
+        <div v-if="showGeneric" class="pv-generic">
+          <template v-if="kind === 'range'">
+            <div class="pv-pills"><span>24h</span><span>7d</span><span>30d</span></div>
+            <div class="pv-chart pv-chart--tall"><span v-for="n in 6" :key="n"></span></div>
+          </template>
+          <template v-else-if="kind === 'stats'">
+            <div class="pv-statgrid">
+              <div v-for="n in 4" :key="n" class="pv-statmini"><i></i><b></b></div>
+            </div>
+            <div class="pv-rows"><span v-for="n in 3" :key="n"></span></div>
+          </template>
+          <template v-else-if="kind === 'chart'">
+            <div class="pv-chartsolo"><span v-for="n in 6" :key="n"></span></div>
+            <div class="pv-rows"><span v-for="n in 2" :key="n"></span></div>
+          </template>
+          <template v-else-if="kind === 'filters'">
+            <div class="pv-filters"><span v-for="n in 3" :key="n"></span></div>
+            <div class="pv-rows"><span v-for="n in 3" :key="n"></span></div>
+          </template>
+          <template v-else-if="kind === 'table'">
+            <div class="pv-table">
+              <span v-for="n in 5" :key="n" class="pv-tr"><i></i><i></i><i></i></span>
+            </div>
+          </template>
+          <template v-else-if="kind === 'cards'">
+            <div class="pv-cards">
+              <div v-for="n in 2" :key="n" class="pv-key-card">
+                <span class="pv-key-name"></span>
+                <span class="pv-key-bar"></span>
+                <span class="pv-key-bar pv-key-bar--short"></span>
+              </div>
+            </div>
+            <div class="pv-rows"><span v-for="n in 2" :key="n"></span></div>
+          </template>
+          <template v-else-if="kind === 'toggle'">
+            <div class="pv-toolbar">
+              <span class="pv-seg"><i class="pv-seg-thumb"></i><span></span><span></span></span>
+              <span class="pv-mini-add">+</span>
+            </div>
+            <div class="pv-cards">
+              <div v-for="n in 2" :key="n" class="pv-key-card">
+                <span class="pv-key-name"></span>
+                <span class="pv-key-bar"></span>
+                <span class="pv-key-bar pv-key-bar--short"></span>
+              </div>
+            </div>
+          </template>
+          <template v-else-if="kind === 'click'">
+            <div class="pv-clickcard">
+              <span class="pv-clickline"></span>
+              <span class="pv-clickline pv-clickline--short"></span>
+              <span class="pv-action pv-action--primary">{{ c('tour.previewCreate') }}</span>
+            </div>
+          </template>
         </div>
       </div>
     </div>
@@ -96,12 +152,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
+import type { TourPreviewKind } from './types'
 
-const props = defineProps<{ stepId: string }>()
+const props = defineProps<{ kind: TourPreviewKind }>()
 const { c } = useConsoleTourCopy()
 
-const showDash = computed(() => ['welcome', 'overview', 'goto-keys'].includes(props.stepId))
-const showKeys = computed(() => ['goto-keys', 'endpoint', 'search', 'create'].includes(props.stepId))
+const BASIC_KINDS: TourPreviewKind[] = ['welcome', 'overview', 'goto-keys', 'endpoint', 'search', 'create']
+const showDash = computed(() => ['welcome', 'overview', 'goto-keys'].includes(props.kind))
+const showKeys = computed(() => ['goto-keys', 'endpoint', 'search', 'create'].includes(props.kind))
+const showGeneric = computed(() => !BASIC_KINDS.includes(props.kind))
 </script>
 
 <style scoped>
@@ -825,6 +884,341 @@ const showKeys = computed(() => ['goto-keys', 'endpoint', 'search', 'create'].in
 @keyframes pv-modal-in {
   0%, 46% { opacity: 0; transform: translateY(5px) scale(0.95); }
   66%, 100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+
+/* 通用动画模板：模块引导的迷你演示 */
+.pv--range { --pv-dur: 2.4s; --to-x: 57%; --to-y: 28%; }
+.pv--stats { --pv-dur: 2.1s; --to-x: 29%; --to-y: 34%; }
+.pv--chart { --pv-dur: 2.3s; --to-x: 57%; --to-y: 48%; }
+.pv--filters { --pv-dur: 2.2s; --to-x: 32%; --to-y: 28%; }
+.pv--table { --pv-dur: 2.2s; --to-x: 57%; --to-y: 27%; }
+.pv--cards { --pv-dur: 2s; --to-x: 38%; --to-y: 42%; }
+.pv--toggle { --pv-dur: 2.3s; --to-x: 41%; --to-y: 28%; }
+.pv--click { --pv-dur: 2.1s; --to-x: 33%; --to-y: 48%; }
+
+.pv-generic {
+  position: absolute;
+  top: 24px;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pv-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.pv-pills span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg-soft);
+  color: var(--st-ink-3);
+  font-size: 0.48rem;
+  line-height: 1;
+}
+
+.pv--range .pv-pills span:nth-child(2) {
+  animation: pv-pill-on var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-chart--tall {
+  flex: 1;
+  height: auto;
+}
+
+.pv--range .pv-chart--tall span {
+  transform-origin: bottom;
+  animation: pv-bar-rise var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-statgrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.pv-statmini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 36px;
+  padding: 5px 4px;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-bg);
+}
+
+.pv-statmini i {
+  width: 60%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-statmini b {
+  width: 78%;
+  height: 7px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--st-brand) 60%, var(--st-bg));
+}
+
+.pv--stats .pv-statmini:first-child {
+  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.pv-rows span {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-rows span:nth-child(2) { width: 82%; }
+.pv-rows span:nth-child(3) { width: 64%; }
+
+.pv-chartsolo {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  background: var(--st-bg-soft);
+}
+
+.pv-chartsolo span {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--st-brand) 46%, var(--st-bg));
+}
+
+.pv-chartsolo span:nth-child(1) { height: 34%; }
+.pv-chartsolo span:nth-child(2) { height: 58%; }
+.pv-chartsolo span:nth-child(3) { height: 46%; }
+.pv-chartsolo span:nth-child(4) { height: 78%; }
+.pv-chartsolo span:nth-child(5) { height: 62%; }
+.pv-chartsolo span:nth-child(6) { height: 90%; }
+
+.pv--chart .pv-chartsolo {
+  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-filters {
+  display: flex;
+  gap: 4px;
+}
+
+.pv-filters span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--st-line);
+  border-radius: 5px;
+  background: var(--st-bg-soft);
+}
+
+.pv-filters span i {
+  width: 58%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv--filters .pv-filters span:first-child {
+  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pv-tr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 13px;
+  padding: 0 5px;
+  border: 1px solid var(--st-line);
+  border-radius: 4px;
+  background: var(--st-bg);
+}
+
+.pv-tr i {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-tr i:first-child { flex: 0.7; }
+.pv-tr i:last-child { flex: 0.5; }
+
+.pv--table .pv-tr:first-child {
+  animation: pv-row-glow var(--pv-dur) var(--st-ease) both;
+}
+
+.pv--cards .pv-cards {
+  margin-top: 0;
+}
+
+.pv--cards .pv-key-card:first-child {
+  animation: pv-box-glow var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-seg {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 86px;
+  height: 18px;
+  padding: 2px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-seg > span {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+}
+
+.pv-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  border-radius: 999px;
+  background: var(--st-brand-soft);
+  animation: pv-thumb var(--pv-dur) var(--st-ease) both;
+}
+
+.pv-mini-add {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 5px;
+  background: var(--st-brand);
+  color: var(--st-brand-ink);
+  font-size: 0.68rem;
+  line-height: 1;
+}
+
+.pv--toggle .pv-cards {
+  margin-top: 7px;
+}
+
+.pv-clickcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 6px;
+  background: var(--st-bg);
+}
+
+.pv-clickline {
+  width: 62%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--st-bg-sink);
+}
+
+.pv-clickline--short {
+  width: 42%;
+}
+
+.pv-clickcard .pv-action--primary {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.pv--click .pv-clickcard .pv-action--primary {
+  animation: pv-btn-press var(--pv-dur) var(--st-ease) both;
+}
+
+.pv--range .pv-cursor,
+.pv--stats .pv-cursor,
+.pv--chart .pv-cursor,
+.pv--filters .pv-cursor,
+.pv--table .pv-cursor,
+.pv--cards .pv-cursor,
+.pv--toggle .pv-cursor,
+.pv--click .pv-cursor {
+  animation-name: pv-cursor-generic;
+}
+
+@keyframes pv-cursor-generic {
+  0% { left: 88%; top: 94%; opacity: 0; }
+  10% { opacity: 1; }
+  52% { left: var(--to-x); top: var(--to-y); }
+  100% { left: var(--to-x); top: var(--to-y); opacity: 1; }
+}
+
+.pv--range .pv-ripple,
+.pv--filters .pv-ripple,
+.pv--toggle .pv-ripple,
+.pv--click .pv-ripple {
+  left: var(--to-x);
+  top: var(--to-y);
+  animation-name: pv-r-generic;
+}
+
+@keyframes pv-r-generic {
+  0%, 42% { opacity: 0; transform: scale(0.4); }
+  48% { opacity: 0.9; transform: scale(0.65); }
+  62%, 100% { opacity: 0; transform: scale(2.1); }
+}
+
+@keyframes pv-pill-on {
+  0%, 48% { border-color: var(--st-line); background: var(--st-bg-soft); color: var(--st-ink-3); }
+  56%, 100% { border-color: var(--st-brand); background: var(--st-brand); color: var(--st-brand-ink); }
+}
+
+@keyframes pv-box-glow {
+  0%, 46% { border-color: var(--st-line); box-shadow: 0 0 0 0 transparent; }
+  54%, 100% { border-color: var(--st-brand); box-shadow: 0 0 0 2px var(--st-brand-soft); }
+}
+
+@keyframes pv-bar-rise {
+  0%, 40% { transform: scaleY(0.35); }
+  72%, 100% { transform: scaleY(1); }
+}
+
+@keyframes pv-row-glow {
+  0%, 46% { border-color: var(--st-line); background: var(--st-bg); }
+  54%, 100% { border-color: var(--st-brand-line); background: var(--st-brand-soft); }
+}
+
+@keyframes pv-thumb {
+  0%, 46% { transform: translateX(0); }
+  58%, 100% { transform: translateX(100%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

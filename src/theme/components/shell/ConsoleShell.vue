@@ -123,11 +123,9 @@
                     <div class="cc__user-card">
                       <UserAccountCard
                         :palette="palette"
-                        show-tour
                         @select-palette="palette = $event"
                         @navigate="menuOpen = false"
                         @logout="signOut"
-                        @start-tour="startTourFromMenu"
                       />
                     </div>
                   </PopoverContent>
@@ -182,7 +180,7 @@
 
     </div>
     <UserContextMenu />
-    <ConsoleTourHost ref="tourHostRef" />
+    <ConsoleTourHost />
   </div>
 </template>
 
@@ -336,6 +334,11 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
         ...(caps.affiliate.value ? [{ to: '/affiliate', label: c('account.affiliate') }] : []),
       ],
     },
+    {
+      key: 'help',
+      label: c('console.groups.help'),
+      items: [{ to: '/guide', label: c('nav.guide') }],
+    },
     // 管理员才出现的入口：管理端页面自带 AppLayout，点击即离开用户端外壳。
     ...(authStore.isAdmin
       ? [{
@@ -463,12 +466,6 @@ watch(
 
 /* ---- 头像卡片 ---- */
 const menuOpen = ref(false)
-const tourHostRef = ref<InstanceType<typeof ConsoleTourHost> | null>(null)
-
-function startTourFromMenu() {
-  menuOpen.value = false
-  void nextTick().then(() => tourHostRef.value?.startTour())
-}
 const palette = useUserPalette()
 
 function closeDrawerOnEsc(e: KeyboardEvent) {

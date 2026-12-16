@@ -3,7 +3,7 @@
     <section class="st-section usage">
       <div class="st-shell usage__wrap">
         <!-- 时间范围：整页共用的筛选条件，独立成卡放在最上面 -->
-        <div class="st-card st-card--pad usage-range">
+        <div class="st-card st-card--pad usage-range" data-tour="usage-range">
           <div class="usage-range__row">
             <UserDateRangePicker
               class="usage-range__interval"
@@ -19,7 +19,7 @@
           </div>
         </div>
 
-        <div class="st-card stats" :aria-busy="showStatsSkeleton">
+        <div class="st-card stats" data-tour="usage-stats" :aria-busy="showStatsSkeleton">
           <article v-for="card in summaryCards" :key="card.label" class="stat">
             <span class="stat__top">
               <template v-if="showStatsSkeleton">
@@ -47,7 +47,7 @@
       <div class="st-shell">
         <div class="charts">
           <div class="charts__trend">
-            <article class="st-card st-card--pad chart chart--trend">
+            <article class="st-card st-card--pad chart chart--trend" data-tour="usage-charts">
                           <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading || !chartRevealed.trend" />
                         </article>
 
@@ -98,7 +98,7 @@
     </section>
 
     <!-- 明细 -->
-    <section class="st-section--tight logs-sec" :aria-label="c('usage.logs.title')">
+    <section class="st-section--tight logs-sec" data-tour="usage-logs" :aria-label="c('usage.logs.title')">
       <div class="st-shell">
         <header v-if="errorViewEnabled" class="logs__head">
           <SegmentedControl :model-value="activeTab"
@@ -106,7 +106,7 @@
             :label="c('usage.logs.title')" @update:model-value="value => value === 'usage' ? switchToUsage() : switchToErrors()" />
         </header>
 
-        <div class="st-card st-card--pad filters" role="group" :aria-label="c('usage.filters.title')">
+        <div class="st-card st-card--pad filters" data-tour="usage-filters" role="group" :aria-label="c('usage.filters.title')">
           <div v-if="activeTab === 'usage'" class="filters__grid">
             <div>
               <label class="st-label" for="usage-filter-key">{{ t('usage.apiKeyFilter') }}</label>

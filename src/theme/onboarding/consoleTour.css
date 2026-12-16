@@ -114,8 +114,6 @@
 /* 教程小窗：像一个小视频播放器，固定在右下角；移动端为底部卡片 */
 .st-tour-card {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
   z-index: 100000040;
   width: 344px;
   max-height: calc(100dvh - 24px);
@@ -139,9 +137,15 @@
   pointer-events: none;
 }
 
+.st-tour-card--center {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 @keyframes st-tour-card-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; scale: 0.985; }
+  to { opacity: 1; scale: 1; }
 }
 
 .st-tour-head {
@@ -314,11 +318,14 @@
 }
 
 @media (max-width: 639px) {
-  .st-tour-card {
-    left: 12px;
+  .st-tour-card,
+  .st-tour-card--center {
+    left: 12px !important;
     right: 12px;
+    top: auto !important;
     bottom: calc(12px + env(safe-area-inset-bottom));
     width: auto;
+    transform: none !important;
     padding: 13px 14px 12px;
   }
 

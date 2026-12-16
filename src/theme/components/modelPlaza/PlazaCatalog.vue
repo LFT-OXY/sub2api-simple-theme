@@ -947,7 +947,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
         <div class="catalog-notes__body" v-html="descriptionHtml"></div>
       </section>
 
-      <div v-if="models.length" class="st-card catalog-filters">
+      <div v-if="models.length" class="st-card catalog-filters" data-tour="plaza-filters">
         <div class="catalog-filter" role="group" :aria-label="c('plaza.filter.platform')">
           <span class="catalog-filter__label" aria-hidden="true">{{ c('plaza.filter.platform') }}</span>
           <div class="catalog-filter__options">
@@ -984,7 +984,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
         </div>
       </div>
 
-      <div v-if="models.length" class="catalog-results">
+      <div v-if="models.length" class="catalog-results" data-tour="plaza-results">
         <p class="catalog-results__count st-num" role="status">{{ copy.modelCount(cards.length) }}</p>
       </div>
 
@@ -1000,7 +1000,7 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading))
             <span class="catalog-shelf__rule" aria-hidden="true"></span>
           </header>
 
-          <div class="catalog-grid">
+          <div class="catalog-grid" data-tour="plaza-cards">
             <article
               v-for="card in section.items"
               :key="card.key"

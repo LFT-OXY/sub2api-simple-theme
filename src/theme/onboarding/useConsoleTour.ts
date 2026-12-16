@@ -1,53 +1,27 @@
 import { computed, nextTick, reactive, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
+import { createGuides } from './guides'
+import type {
+  ActionHintState,
+  CursorState,
+  RippleState,
+  TourActionType,
+  TourRect,
+  TourStep,
+} from './types'
 
-export interface TourRect {
-  x: number
-  y: number
-  width: number
-  height: number
+type Starter = (guideId: string) => void
+let guideStarter: Starter | null = null
+
+export function bindGuideStarter(starter: Starter | null): void {
+  guideStarter = starter
 }
 
-export type TourPlacement = 'top' | 'bottom' | 'left' | 'right'
-
-export type TourActionType =
-  | 'point-overview'
-  | 'point-quick-keys'
-  | 'navigate-keys'
-  | 'copy-endpoint'
-  | 'type-search'
-  | 'point-create'
-
-export interface TourStep {
-  id: string
-  route?: string
-  target?: string
-  placement?: TourPlacement
-  title: string
-  body: string
-  action?: TourActionType
-  nextAction?: TourActionType
-}
-
-export interface CursorState {
-  visible: boolean
-  x: number
-  y: number
-  pressing: boolean
-}
-
-export interface RippleState {
-  id: number
-  x: number
-  y: number
-}
-
-export interface ActionHintState {
-  id: number
-  x: number
-  y: number
-  text: string
+export function requestGuideStart(guideId: string): boolean {
+  if (!guideStarter) return false
+  guideStarter(guideId)
+  return true
 }
 
 function sleep(ms: number): Promise<void> {
@@ -91,66 +65,23 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-export function useConsoleTour() {
+function selectorForStep(step: TourStep): string | undefined {
+  if (window.innerWidth < 1024 && step.targetMobile) return step.targetMobile
+  return step.target
+}
+
+export interface UseConsoleTourOptions {
+  onClose?: (result: { guideId: string; completed: boolean }) => void
+}
+
+export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   const route = useRoute()
   const router = useRouter()
   const { c } = useConsoleTourCopy()
-
-  const steps = computed<TourStep[]>(() => [
-    {
-      id: 'welcome',
-      title: c('tour.welcome.title'),
-      body: c('tour.welcome.body'),
-    },
-    {
-      id: 'overview',
-      route: '/dashboard',
-      target: '[data-tour="dash-stats"]',
-      placement: 'bottom',
-      title: c('tour.overview.title'),
-      body: c('tour.overview.body'),
-      action: 'point-overview',
-    },
-    {
-      id: 'goto-keys',
-      route: '/dashboard',
-      target: '[data-tour="dash-quick-keys"]',
-      placement: 'top',
-      title: c('tour.gotoKeys.title'),
-      body: c('tour.gotoKeys.body'),
-      action: 'point-quick-keys',
-      nextAction: 'navigate-keys',
-    },
-    {
-      id: 'endpoint',
-      route: '/keys',
-      target: '[data-tour="keys-endpoint"]',
-      placement: 'bottom',
-      title: c('tour.endpoint.title'),
-      body: c('tour.endpoint.body'),
-      action: 'copy-endpoint',
-    },
-    {
-      id: 'search',
-      route: '/keys',
-      target: '[data-tour="keys-search"]',
-      placement: 'bottom',
-      title: c('tour.search.title'),
-      body: c('tour.search.body'),
-      action: 'type-search',
-    },
-    {
-      id: 'create',
-      route: '/keys',
-      target: '[data-tour="keys-create-btn"]',
-      placement: 'bottom',
-      title: c('tour.create.title'),
-      body: c('tour.create.body'),
-      action: 'point-create',
-    },
-  ])
+  const guides = computed(() => createGuides(c))
 
   const active = ref(false)
+  const currentGuideId = ref('basic')
   const index = ref(0)
   const ready = ref(false)
   const busy = ref(false)
@@ -165,6 +96,8 @@ export function useConsoleTour() {
   let previousFocus: HTMLElement | null = null
   let typedInput: { el: HTMLInputElement; previous: string } | null = null
 
+  const currentGuide = computed(() => guides.value.find((guide) => guide.id === currentGuideId.value) ?? guides.value[0])
+  const steps = computed<TourStep[]>(() => currentGuide.value?.steps ?? [])
   const currentStep = computed<TourStep | null>(() => steps.value[index.value] ?? null)
   const total = computed(() => steps.value.length)
 
@@ -393,7 +326,6 @@ export function useConsoleTour() {
       if (!isCurrent(token)) return
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
-      // 演示分支只播放点击反馈，不真正写入剪贴板，避免没有用户手势时弹出复制失败提示。
       actionHint.value = { id: ++rippleSeq, x: p.x, y: p.y - 22, text: c('tour.copiedHint') }
       await sleep(720)
       return
@@ -453,8 +385,9 @@ export function useConsoleTour() {
         await sleep(100)
       }
 
-      if (step.target) {
-        const el = await waitForElement(step.target, 8000)
+      const selector = selectorForStep(step)
+      if (step.target && selector) {
+        const el = await waitForElement(selector, 8000)
         if (!isCurrent(token)) return
         if (!el) {
           if (targetIndex + 1 < steps.value.length) {
@@ -467,7 +400,7 @@ export function useConsoleTour() {
         }
         await ensureInView(el)
         if (!isCurrent(token)) return
-        const liveEl = queryVisible(step.target) ?? el
+        const liveEl = queryVisible(selector) ?? el
         targetEl.value = liveEl
         targetRect.value = rectOf(liveEl)
         ready.value = true
@@ -493,7 +426,7 @@ export function useConsoleTour() {
     }
   }
 
-  function closeTour(completed: boolean, restoreFocus = true): void {
+  function closeTour(completed: boolean, restoreFocus = true, notify = true): void {
     if (!active.value) return
     active.value = false
     actionToken += 1
@@ -514,11 +447,15 @@ export function useConsoleTour() {
     if (restoreFocus && fallback) {
       void nextTick().then(() => fallback.focus?.({ preventScroll: true }))
     }
+    if (notify) options.onClose?.({ guideId: currentGuideId.value, completed })
   }
 
-  async function start(): Promise<void> {
+  async function startGuide(guideId: string): Promise<void> {
     if (active.value) return
+    const guide = guides.value.find((item) => item.id === guideId)
+    if (!guide) return
     previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    currentGuideId.value = guideId
     active.value = true
     index.value = 0
     ready.value = false
@@ -531,14 +468,7 @@ export function useConsoleTour() {
     actionHint.value = null
     actionToken += 1
     addGlobalListeners()
-
-    if (route.path !== '/dashboard') {
-      await router.replace('/dashboard')
-    }
-    if (!active.value) return
-    index.value = 0
-    ready.value = true
-    focusCardPrimary()
+    await activateStep(0, { runEnterAction: true })
   }
 
   async function next(): Promise<void> {
@@ -583,11 +513,12 @@ export function useConsoleTour() {
   }
 
   function stopSilently(): void {
-    closeTour(false, false)
+    closeTour(false, false, false)
   }
 
   return {
     active,
+    currentGuideId,
     index,
     total,
     ready,
@@ -597,7 +528,7 @@ export function useConsoleTour() {
     ripple,
     actionHint,
     currentStep,
-    start,
+    startGuide,
     next,
     prev,
     skip,

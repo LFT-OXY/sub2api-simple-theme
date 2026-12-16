@@ -53,8 +53,10 @@
       <section
         v-if="ready"
         ref="cardRef"
-        class="st-tour-card st-tour-window"
+        class="st-tour-card"
         :data-step="step.id"
+        :class="{ 'st-tour-card--center': !targetRect }"
+        :style="cardStyle"
         role="dialog"
         aria-modal="true"
         aria-labelledby="st-tour-title"
@@ -77,7 +79,7 @@
         </div>
 
         <div class="st-tour-preview">
-          <TourPreviewScene :key="'preview-' + step.id + '-' + replayKey" :step-id="step.id" />
+          <TourPreviewScene :key="'preview-' + step.preview + '-' + replayKey" :kind="step.preview" />
           <button
             type="button"
             class="st-tour-replay"
@@ -126,10 +128,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
 import TourPreviewScene from './TourPreviewScene.vue'
-import type { ActionHintState, CursorState, RippleState, TourRect, TourStep } from './useConsoleTour'
+import type { ActionHintState, CursorState, RippleState, TourPlacement, TourRect, TourStep } from './types'
 
 const props = defineProps<{
   step: TourStep
@@ -152,6 +154,8 @@ const emit = defineEmits<{
 const { c } = useConsoleTourCopy()
 const cardRef = ref<HTMLElement | null>(null)
 const replayKey = ref(0)
+const isMobile = ref(false)
+const cardStyle = ref<Record<string, string>>({})
 
 const holeStyle = computed<Record<string, string>>((): Record<string, string> => {
   const rect = props.targetRect
@@ -175,6 +179,80 @@ const primaryLabel = computed(() => {
   return c('tour.next')
 })
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}
+
+function updateMedia(): void {
+  isMobile.value = window.innerWidth < 640
+}
+
+function updateCardPosition(): void {
+  const card = cardRef.value
+  const rect = props.targetRect
+  if (!card || !rect || isMobile.value) {
+    cardStyle.value = {}
+    return
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const cardW = card.offsetWidth || 344
+  const cardH = card.offsetHeight || 320
+  const gap = 18
+  const margin = 12
+
+  const candidates: TourPlacement[] = []
+  const push = (value: TourPlacement | undefined) => {
+    if (value && !candidates.includes(value)) candidates.push(value)
+  }
+  push(props.step.placement)
+  push('right')
+  push('left')
+  push('bottom')
+  push('top')
+
+  const positions: Record<TourPlacement, { left: number; top: number }> = {
+    right: { left: rect.x + rect.width + gap, top: rect.y + rect.height / 2 - cardH / 2 },
+    left: { left: rect.x - cardW - gap, top: rect.y + rect.height / 2 - cardH / 2 },
+    bottom: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y + rect.height + gap },
+    top: { left: rect.x + rect.width / 2 - cardW / 2, top: rect.y - cardH - gap },
+  }
+
+  let chosen: { left: number; top: number } | null = null
+  for (const side of candidates) {
+    const pos = positions[side]
+    if (pos.left >= margin && pos.left + cardW <= vw - margin && pos.top >= margin && pos.top + cardH <= vh - margin) {
+      chosen = pos
+      break
+    }
+  }
+
+  if (!chosen) {
+    // 放不下时选一个离目标最近且尽量不遮住目标的视口内位置
+    let best = positions.bottom
+    let bestScore = -Infinity
+    for (const side of candidates) {
+      const pos = positions[side]
+      const left = clamp(pos.left, margin, Math.max(margin, vw - cardW - margin))
+      const top = clamp(pos.top, margin, Math.max(margin, vh - cardH - margin))
+      const overlapX = Math.max(0, Math.min(left + cardW, rect.x + rect.width) - Math.max(left, rect.x))
+      const overlapY = Math.max(0, Math.min(top + cardH, rect.y + rect.height) - Math.max(top, rect.y))
+      const dist = Math.hypot(left + cardW / 2 - (rect.x + rect.width / 2), top + cardH / 2 - (rect.y + rect.height / 2))
+      const score = -overlapX * overlapY - dist * 0.1
+      if (score > bestScore) {
+        bestScore = score
+        best = { left, top }
+      }
+    }
+    chosen = best
+  }
+
+  cardStyle.value = {
+    left: clamp(chosen.left, margin, Math.max(margin, vw - cardW - margin)) + 'px',
+    top: clamp(chosen.top, margin, Math.max(margin, vh - cardH - margin)) + 'px',
+  }
+}
+
 function replayPreview(): void {
   replayKey.value += 1
 }
@@ -188,14 +266,39 @@ function focusCard(): void {
   })
 }
 
+function onResize(): void {
+  updateMedia()
+  updateCardPosition()
+}
+
 watch(
   [() => props.ready, () => props.step.id],
-  () => {
+  async () => {
     replayKey.value += 1
+    await nextTick()
+    updateCardPosition()
     focusCard()
   },
   { immediate: true },
 )
+
+watch(
+  [() => props.targetRect, isMobile],
+  async () => {
+    await nextTick()
+    updateCardPosition()
+  },
+)
+
+onMounted(() => {
+  updateMedia()
+  updateCardPosition()
+  window.addEventListener('resize', onResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+})
 </script>
 
 <style src="./consoleTour.css"></style>

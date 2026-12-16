@@ -12,17 +12,18 @@
           @create="showCreateModal = true"
         />
 
-        <div v-else-if="viewMode === 'table'" class="keys__table-wrap">
+        <div v-else-if="viewMode === 'table'" class="keys__table-wrap" data-tour="keys-list">
           <LoadingOverlay :show="pagingKeys" :label="t('common.loading')" />
           <KeysTable :rows="apiKeys" :vm="keysTableVm" />
         </div>
 
         <div v-else class="keys__grid" role="list" :aria-busy="loading">
           <KeyCard
-            v-for="row in apiKeys"
+            v-for="(row, index) in apiKeys"
             :key="row.id"
             :row="row"
             :vm="keyCardVm"
+            :data-tour="index === 0 ? 'keys-list' : undefined"
           />
         </div>
 
