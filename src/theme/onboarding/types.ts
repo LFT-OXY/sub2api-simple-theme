@@ -19,6 +19,8 @@ export interface TourStep {
   route?: string
   target?: string
   targetMobile?: string
+  /** 仅移动虚拟光标，不改变高亮目标（用于弹窗类步骤指向弹窗内的实际点击位置） */
+  cursorTarget?: string
   placement?: TourPlacement
   title: string
   body: string

@@ -125,11 +125,12 @@ onBeforeUnmount(() => {
 <style scoped>
 .st-tour-prompt-wrap {
   position: fixed;
-  top: calc(var(--cc-top-safe, 72px) + 10px);
+  /* 黄金分割点：卡片中心放在视口高度约 37% 处，略高于中线 */
+  top: clamp(calc(var(--cc-top-safe, 72px) + 80px), 37vh, calc(100vh - 140px));
   left: 50%;
   z-index: 46;
   width: min(640px, calc(100vw - 32px));
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   pointer-events: none;
   font-family: var(--st-font-body);
   font-size: 14px;
@@ -369,7 +370,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 639px) {
   .st-tour-prompt-wrap {
-    top: calc(var(--cc-top-safe, 60px) + 6px);
+    top: clamp(calc(var(--cc-top-safe, 60px) + 92px), 37vh, calc(100vh - 140px));
     width: calc(100vw - 20px);
   }
 

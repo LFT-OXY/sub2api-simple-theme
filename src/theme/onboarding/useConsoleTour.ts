@@ -73,6 +73,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   let actionToken = 0
   let rippleSeq = 0
   let previousFocus: HTMLElement | null = null
+  type TourPhase = 'idle' | 'activating' | 'acting' | 'nextAction'
+  let phase: TourPhase = 'idle'
+  let activationStartedAt = 0
 
   const currentStep = computed<TourStep | null>(() => steps.value[index.value] ?? null)
   const total = computed(() => steps.value.length)
@@ -248,9 +251,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   async function pressAt(x: number, y: number, token: number): Promise<void> {
     showRipple(x, y)
     cursor.pressing = true
-    await sleep(90)
+    await sleep(45)
     cursor.pressing = false
-    await sleep(110)
+    await sleep(35)
     if (!isCurrent(token)) return
   }
 
@@ -318,29 +321,40 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     await sleep(animate ? 150 : 60)
   }
 
-  async function selectKeyGroup(token: number): Promise<void> {
+  async function selectKeyGroup(token: number, animate = true): Promise<void> {
     const trigger = queryVisible('#key-form-group') ?? queryVisible('[data-tour="key-form-group"] button')
     if (!trigger) return
-    const p = centerOf(trigger)
-    await moveCursorTo(p.x, p.y, token)
-    if (!isCurrent(token)) return
-    await pressAt(p.x, p.y, token)
-    if (!isCurrent(token)) return
-    trigger.click()
-    const option = await waitForElement('[role="option"]', 3000)
+    let option = queryVisible('[role="option"]')
     if (!option) {
+      if (animate) {
+        const p = centerOf(trigger)
+        await moveCursorTo(p.x, p.y, token)
+        if (!isCurrent(token)) return
+        await pressAt(p.x, p.y, token)
+        if (!isCurrent(token)) return
+      }
       trigger.click()
-      return
+      option = await waitForElement('[role="option"]', 3000)
+      if (!option) {
+        trigger.click()
+        return
+      }
     }
     if (!isCurrent(token)) return
-    await sleep(220)
-    const op = centerOf(option)
-    await moveCursorTo(op.x, op.y, token)
-    if (!isCurrent(token)) return
-    await pressAt(op.x, op.y, token)
-    if (!isCurrent(token)) return
-    option.click()
-    await sleep(320)
+    if (animate) {
+      await sleep(120)
+      const op = centerOf(option)
+      await moveCursorTo(op.x, op.y, token)
+      if (!isCurrent(token)) return
+      await pressAt(op.x, op.y, token)
+      if (!isCurrent(token)) return
+      option.click()
+      await sleep(200)
+    } else {
+      await sleep(40)
+      option.click()
+      await sleep(80)
+    }
   }
 
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
@@ -397,15 +411,16 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     }
 
     if (action === 'submit-create-key') {
+      const expected = c('tour.exampleKeyName')
       const nameInput = queryVisible('[data-tour="key-form-name"]') as HTMLInputElement | null
-      if (nameInput && !nameInput.value.trim()) {
+      if (nameInput && nameInput.value.trim() !== expected) {
         await fillKeyName(token, false)
         if (!isCurrent(token)) return
       }
       const groupTrigger = queryVisible('#key-form-group')
       const needsGroup = !groupTrigger || !!groupTrigger.querySelector('.keys-hint')
       if (needsGroup) {
-        await selectKeyGroup(token)
+        await selectKeyGroup(token, false)
         if (!isCurrent(token)) return
       }
       const el = queryVisible('[data-tour="key-form-submit"]')
@@ -416,7 +431,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
       el.click()
-      const expected = c('tour.exampleKeyName')
       const deadline = Date.now() + 8000
       while (Date.now() < deadline) {
         if (!isCurrent(token)) return
@@ -446,11 +460,14 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   async function activateStep(targetIndex: number): Promise<void> {
     const token = ++actionToken
     busy.value = true
+    phase = 'activating'
+    activationStartedAt = Date.now()
     // 卡片与高亮保持上一帧位置，等新目标定位后平滑过渡，避免切步时卡片消失闪烁
     index.value = targetIndex
 
     const step = steps.value[targetIndex]
     if (!step) {
+      phase = 'idle'
       busy.value = false
       return
     }
@@ -459,7 +476,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       if (step.route && route.path !== step.route) {
         await router.replace(step.route)
         if (!isCurrent(token)) return
-        await sleep(120)
+        await sleep(80)
       }
 
       await ensureStepContext(step, token)
@@ -488,16 +505,40 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         ready.value = true
         focusCardPrimary()
         await nextTick()
-        await sleep(260)
-        if (!isCurrent(token)) return
+        // 弹窗刚打开时等它自己的过渡结束再对齐高亮；已经打开的弹窗无需空等
+        if (targetEl.value instanceof HTMLElement) {
+          await sleep(16)
+          if (!isCurrent(token)) return
+          let running: Animation[] = []
+          try {
+            running = targetEl.value.getAnimations().filter((animation) => animation.playState === 'running')
+          } catch {
+            running = []
+          }
+          if (running.length > 0) {
+            await Promise.race([
+              Promise.all(running.map((animation) => animation.finished.catch(() => undefined))),
+              sleep(280),
+            ])
+            if (!isCurrent(token)) return
+          }
+        }
         if (targetEl.value && targetEl.value.isConnected) targetRect.value = rectOf(targetEl.value)
-        if (kind !== 'modal') {
-          const p = centerOf(liveEl)
-          await moveCursorTo(p.x, p.y, token)
-          if (isCurrent(token)) await sleep(100)
+        if (!step.action) {
+          const cursorSelector = step.cursorTarget ?? (kind !== 'modal' ? selector : undefined)
+          const cursorEl = cursorSelector
+            ? (queryVisible(cursorSelector) ?? (cursorSelector === selector ? liveEl : null))
+            : null
+          if (cursorEl) {
+            const p = centerOf(cursorEl)
+            await moveCursorTo(p.x, p.y, token)
+            if (isCurrent(token)) await sleep(80)
+          }
         }
         if (isCurrent(token) && step.action) {
+          phase = 'acting'
           await runAction(step.action, token)
+          if (token === actionToken) phase = 'activating'
           if (isCurrent(token)) {
             focusCardPrimary()
             await nextTick()
@@ -514,7 +555,10 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         await sleep(120)
       }
     } finally {
-      if (token === actionToken) busy.value = false
+      if (token === actionToken) {
+        phase = 'idle'
+        busy.value = false
+      }
     }
   }
 
@@ -523,6 +567,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     active.value = false
     document.body.classList.remove('st-tour-active')
     actionToken += 1
+    phase = 'idle'
+    activationStartedAt = 0
     busy.value = false
     ready.value = false
     targetRect.value = null
@@ -555,22 +601,19 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     cursor.visible = false
     cursor.pressing = false
     ripple.value = null
+    phase = 'idle'
+    activationStartedAt = 0
     actionToken += 1
     addGlobalListeners()
     await activateStep(0)
   }
 
-  async function next(): Promise<void> {
-    if (busy.value || !active.value) return
-    const step = currentStep.value
-    if (!step) return
-    if (index.value >= steps.value.length - 1) {
-      closeTour(true)
-      return
-    }
+  async function proceedNext(step: TourStep): Promise<void> {
     if (step.nextAction) {
       const token = ++actionToken
       busy.value = true
+      phase = 'nextAction'
+      activationStartedAt = Date.now()
       try {
         await runAction(step.nextAction, token)
         if (!isCurrent(token)) return
@@ -579,7 +622,10 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
           if (!isCurrent(token)) return
         }
       } finally {
-        if (token === actionToken) busy.value = false
+        if (token === actionToken) {
+          phase = 'idle'
+          busy.value = false
+        }
       }
       if (token !== actionToken || !active.value) return
       await activateStep(index.value + 1)
@@ -588,8 +634,37 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     await activateStep(index.value + 1)
   }
 
+  async function next(): Promise<void> {
+    if (!active.value) return
+    const step = currentStep.value
+    if (!step) return
+    if (index.value >= steps.value.length - 1) {
+      closeTour(true)
+      return
+    }
+    if (busy.value) {
+      // 自动演示（打字 / 选分组）期间允许直接打断进入下一步；
+      // 切步动画刚开始的 180ms 防抖，避免双击直接跨两步。
+      if (phase === 'acting') {
+        await proceedNext(step)
+        return
+      }
+      if (phase === 'activating' && Date.now() - activationStartedAt >= 180) {
+        await proceedNext(step)
+      }
+      return
+    }
+    await proceedNext(step)
+  }
+
   async function prev(): Promise<void> {
-    if (busy.value || !active.value || index.value === 0) return
+    if (!active.value || index.value === 0) return
+    if (busy.value) {
+      if (phase === 'acting' || (phase === 'activating' && Date.now() - activationStartedAt >= 180)) {
+        await activateStep(index.value - 1)
+      }
+      return
+    }
     await activateStep(index.value - 1)
   }
 
