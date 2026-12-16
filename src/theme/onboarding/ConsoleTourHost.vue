@@ -9,7 +9,6 @@
     :target-rect="targetRect"
     :cursor="cursor"
     :ripple="ripple"
-    :action-hint="actionHint"
     @next="next"
     @prev="prev"
     @skip="skip"
@@ -73,7 +72,7 @@ const tour = useConsoleTour({
     }
   },
 })
-const { active, index, total, ready, busy, targetRect, cursor, ripple, actionHint, currentStep, start, next, prev, skip, stopSilently } = tour
+const { active, index, total, ready, busy, targetRect, cursor, ripple, currentStep, start, next, prev, skip, stopSilently } = tour
 
 function hasOpenDialog(): boolean {
   const nodes = document.querySelectorAll<HTMLElement>(

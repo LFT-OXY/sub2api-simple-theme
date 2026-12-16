@@ -37,19 +37,6 @@
         aria-hidden="true"
       ></span>
 
-      <span
-        v-if="actionHint"
-        :key="actionHint.id"
-        class="st-tour-hint"
-        :style="{ left: actionHint.x + 'px', top: actionHint.y + 'px' }"
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M3 8.5l3.2 3.2L13 5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        {{ actionHint.text }}
-      </span>
-
       <section
         v-if="ready"
         ref="cardRef"
@@ -64,63 +51,45 @@
         tabindex="-1"
       >
         <header class="st-tour-head">
-          <div class="st-tour-heading">
-            <span class="st-tour-eyebrow">{{ c('tour.eyebrow') }}</span>
-            <span class="st-tour-badge">
-              <span class="st-tour-badge-dot" aria-hidden="true"></span>
-              {{ c('tour.demoBadge') }}
-            </span>
+          <span class="st-tour-eyebrow">{{ c('tour.eyebrow') }}</span>
+          <div class="st-tour-head-meta">
+            <span class="st-tour-count st-num">{{ index + 1 }} / {{ total }}</span>
+            <button
+              type="button"
+              class="st-tour-skip"
+              @click="emit('skip')"
+            >
+              {{ c('tour.skip') }}
+            </button>
           </div>
-          <span class="st-tour-count st-num">{{ index + 1 }} / {{ total }}</span>
         </header>
 
-        <div class="st-tour-bars" aria-hidden="true">
-          <span v-for="n in total" :key="n" :class="{ 'is-on': n <= index + 1 }"></span>
-        </div>
-
-        <div class="st-tour-preview">
-          <TourPreviewScene :key="'preview-' + step.preview + '-' + replayKey" :kind="step.preview" />
-          <button
-            type="button"
-            class="st-tour-replay"
-            :aria-label="c('tour.replay')"
-            :title="c('tour.replay')"
-            @click="replayPreview"
-          >
-            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <path d="M15.5 10a5.5 5.5 0 1 1-1.7-4" stroke-linecap="round" />
-              <path d="M14 3.5v3h-3" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </button>
+        <div class="st-tour-progress" aria-hidden="true">
+          <span :style="{ width: progressWidth }"></span>
         </div>
 
         <h2 id="st-tour-title" class="st-tour-title">{{ step.title }}</h2>
         <p id="st-tour-body" class="st-tour-body">{{ step.body }}</p>
 
         <footer class="st-tour-foot">
-          <button type="button" class="st-tour-skip" @click="emit('skip')">
-            {{ c('tour.skip') }}
+          <button
+            v-if="index > 0"
+            type="button"
+            class="st-tour-back"
+            :disabled="busy"
+            @click="emit('prev')"
+          >
+            {{ c('tour.prev') }}
           </button>
-          <div class="st-tour-actions">
-            <button
-              v-if="index > 0"
-              type="button"
-              class="st-btn st-btn--quiet st-btn--sm"
-              :disabled="busy"
-              @click="emit('prev')"
-            >
-              {{ c('tour.prev') }}
-            </button>
-            <button
-              type="button"
-              class="st-btn st-btn--primary st-btn--sm"
-              data-tour-primary
-              :disabled="busy"
-              @click="emit('next')"
-            >
-              {{ primaryLabel }}
-            </button>
-          </div>
+          <button
+            type="button"
+            class="st-btn st-btn--primary st-btn--sm"
+            data-tour-primary
+            :disabled="busy"
+            @click="emit('next')"
+          >
+            {{ primaryLabel }}
+          </button>
         </footer>
       </section>
     </div>
@@ -130,8 +99,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
-import TourPreviewScene from './TourPreviewScene.vue'
-import type { ActionHintState, CursorState, RippleState, TourPlacement, TourRect, TourStep } from './types'
+import type { CursorState, RippleState, TourPlacement, TourRect, TourStep } from './types'
 
 const props = defineProps<{
   step: TourStep
@@ -142,7 +110,6 @@ const props = defineProps<{
   targetRect: TourRect | null
   cursor: CursorState
   ripple: RippleState | null
-  actionHint: ActionHintState | null
 }>()
 
 const emit = defineEmits<{
@@ -153,7 +120,6 @@ const emit = defineEmits<{
 
 const { c } = useConsoleTourCopy()
 const cardRef = ref<HTMLElement | null>(null)
-const replayKey = ref(0)
 const isMobile = ref(false)
 const mobileAtTop = ref(false)
 const cardStyle = ref<Record<string, string>>({})
@@ -171,13 +137,18 @@ const holeStyle = computed<Record<string, string>>((): Record<string, string> =>
 })
 
 const cursorStyle = computed<Record<string, string>>(() => ({
-  transform: `translate3d(${props.cursor.x}px, ${props.cursor.y}px, 0)`,
+  transform: 'translate3d(' + props.cursor.x + 'px, ' + props.cursor.y + 'px, 0)',
 }))
 
 const primaryLabel = computed(() => {
   if (props.index === 0) return c('tour.start')
   if (props.index >= props.total - 1) return c('tour.done')
   return c('tour.next')
+})
+
+const progressWidth = computed(() => {
+  const total = Math.max(1, props.total)
+  return Math.round(((props.index + 1) / total) * 100) + '%'
 })
 
 function clamp(value: number, min: number, max: number): number {
@@ -192,7 +163,7 @@ function updateCardPosition(): void {
   const card = cardRef.value
   const rect = props.targetRect
   if (isMobile.value) {
-    const cardH = card?.offsetHeight || 420
+    const cardH = card?.offsetHeight || 230
     const bottomTop = window.innerHeight - 12 - cardH
     const topBottom = 12 + cardH
     const bottomOverlap = rect ? Math.max(0, rect.y + rect.height - bottomTop) : 0
@@ -208,8 +179,8 @@ function updateCardPosition(): void {
   }
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const cardW = card.offsetWidth || 456
-  const cardH = card.offsetHeight || 430
+  const cardW = card.offsetWidth || 372
+  const cardH = card.offsetHeight || 230
   const gap = 18
   const margin = 12
 
@@ -296,10 +267,6 @@ function updateCardPosition(): void {
   }
 }
 
-function replayPreview(): void {
-  replayKey.value += 1
-}
-
 function focusCard(): void {
   if (!props.ready) return
   void nextTick().then(() => {
@@ -317,7 +284,6 @@ function onResize(): void {
 watch(
   [() => props.ready, () => props.step.id],
   async () => {
-    replayKey.value += 1
     await nextTick()
     updateCardPosition()
     focusCard()

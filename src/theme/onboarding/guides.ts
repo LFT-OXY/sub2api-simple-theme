@@ -1,15 +1,8 @@
 import type { TourStep } from './types'
 
-/** 单条新手引导：在真实页面上配合假数据完成建密钥并走到快捷导入，由用户自行选择 Agent。 */
+/** 单条新手引导：真实页面 + 假数据，从首页快捷入口走到快捷导入，共 6 步。 */
 export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
   return [
-    {
-      id: 'welcome',
-      route: '/dashboard',
-      title: c('tour.welcome.title'),
-      body: c('tour.welcome.body'),
-      preview: 'welcome',
-    },
     {
       id: 'goto-keys',
       route: '/dashboard',
@@ -17,7 +10,6 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       placement: 'left',
       title: c('tour.gotoKeys.title'),
       body: c('tour.gotoKeys.body'),
-      preview: 'goto-keys',
       nextAction: 'navigate-keys',
     },
     {
@@ -27,37 +19,17 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       placement: 'left',
       title: c('tour.keys.create.title'),
       body: c('tour.keys.create.body'),
-      preview: 'create',
       nextAction: 'open-create-modal',
     },
     {
-      id: 'keys-name',
+      id: 'keys-fill',
       route: '/keys',
-      target: '[data-tour="key-form-name"]',
+      target: '.modal-content',
+      targetMobile: '[data-tour="key-form-group"]',
       placement: 'right',
-      title: c('tour.keys.name.title'),
-      body: c('tour.keys.name.body'),
-      preview: 'input',
-      action: 'fill-key-name',
-    },
-    {
-      id: 'keys-provider',
-      route: '/keys',
-      target: '[data-tour="key-form-provider"]',
-      placement: 'right',
-      title: c('tour.keys.provider.title'),
-      body: c('tour.keys.provider.body'),
-      preview: 'provider',
-    },
-    {
-      id: 'keys-group',
-      route: '/keys',
-      target: '[data-tour="key-form-group"]',
-      placement: 'right',
-      title: c('tour.keys.group.title'),
-      body: c('tour.keys.group.body'),
-      preview: 'select',
-      action: 'select-key-group',
+      title: c('tour.keys.fill.title'),
+      body: c('tour.keys.fill.body'),
+      action: 'fill-key-form',
     },
     {
       id: 'keys-submit',
@@ -66,7 +38,6 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       placement: 'right',
       title: c('tour.keys.submit.title'),
       body: c('tour.keys.submit.body'),
-      preview: 'submit',
       nextAction: 'submit-create-key',
     },
     {
@@ -76,7 +47,6 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       placement: 'top',
       title: c('tour.quickImport.title'),
       body: c('tour.quickImport.body'),
-      preview: 'import-card',
       nextAction: 'open-quick-import',
     },
     {
@@ -86,7 +56,6 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       placement: 'right',
       title: c('tour.quickImport.chooseTitle'),
       body: c('tour.quickImport.chooseBody'),
-      preview: 'import-pick',
     },
   ]
 }

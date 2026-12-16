@@ -3,7 +3,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
 import { createQuickTourSteps } from './guides'
 import type {
-  ActionHintState,
   CursorState,
   RippleState,
   TourActionType,
@@ -47,6 +46,10 @@ function centerOf(el: Element): { x: number; y: number } {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
+function selectorForStep(step: TourStep): string | undefined {
+  return window.innerWidth < 640 && step.targetMobile ? step.targetMobile : step.target
+}
+
 export interface UseConsoleTourOptions {
   onClose?: (result: { completed: boolean }) => void
 }
@@ -65,7 +68,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   const targetEl = shallowRef<HTMLElement | null>(null)
   const cursor = reactive<CursorState>({ visible: false, x: 0, y: 0, pressing: false })
   const ripple = ref<RippleState | null>(null)
-  const actionHint = ref<ActionHintState | null>(null)
 
   let actionToken = 0
   let rippleSeq = 0
@@ -292,7 +294,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       if (!isCurrent(token)) return
     }
     input.focus({ preventScroll: true })
-    const value = c('tour.previewKeyName')
+    const value = c('tour.exampleKeyName')
     setInputValue(input, '')
     await sleep(animate ? 120 : 40)
     for (const ch of value) {
@@ -330,7 +332,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
 
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
     const target = step.target ?? ''
-    const needsCreateForm = target.includes('key-form-')
+    const needsCreateForm = target.includes('key-form-') || target === '.modal-content'
     const needsImportDialog = target === '[data-tour="quick-import-options"]'
     if (needsImportDialog) {
       if (isModalOpen() && !isQuickImportOpen()) await closeOpenModal()
@@ -374,12 +376,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       return
     }
 
-    if (action === 'fill-key-name') {
+    if (action === 'fill-key-form') {
       await fillKeyName(token, true)
-      return
-    }
-
-    if (action === 'select-key-group') {
+      if (!isCurrent(token)) return
       await selectKeyGroup(token)
       return
     }
@@ -404,7 +403,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
       el.click()
-      const expected = c('tour.previewKeyName')
+      const expected = c('tour.exampleKeyName')
       const deadline = Date.now() + 8000
       while (Date.now() < deadline) {
         if (!isCurrent(token)) return
@@ -437,7 +436,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     ready.value = false
     targetRect.value = null
     targetEl.value = null
-    actionHint.value = null
     index.value = targetIndex
 
     const step = steps.value[targetIndex]
@@ -456,8 +454,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await ensureStepContext(step, token)
       if (!isCurrent(token)) return
 
-      if (step.target) {
-        const el = await waitForElement(step.target, 8000)
+      const selector = selectorForStep(step)
+      if (step.target && selector) {
+        const el = await waitForElement(selector, 8000)
         if (!isCurrent(token)) return
         if (!el) {
           if (targetIndex + 1 < steps.value.length) {
@@ -470,7 +469,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         }
         await ensureInView(el)
         if (!isCurrent(token)) return
-        const liveEl = queryVisible(step.target) ?? el
+        const liveEl = queryVisible(selector) ?? el
         targetEl.value = liveEl
         targetRect.value = rectOf(liveEl)
         ready.value = true
@@ -515,7 +514,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     cursor.visible = false
     cursor.pressing = false
     ripple.value = null
-    actionHint.value = null
     removeGlobalListeners()
     const modalOpen = isModalOpen()
     const fallback = modalOpen ? null : previousFocus && previousFocus.isConnected ? previousFocus : null
@@ -539,7 +537,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     cursor.visible = false
     cursor.pressing = false
     ripple.value = null
-    actionHint.value = null
     actionToken += 1
     addGlobalListeners()
     await activateStep(0)
@@ -599,7 +596,6 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     targetRect,
     cursor,
     ripple,
-    actionHint,
     currentStep,
     start,
     next,
