@@ -171,7 +171,6 @@ const {
 
 const detail = ref<UserMonitorDetail | null>(null)
 const loading = ref(false)
-const loadedId = ref<number | null>(null)
 let requestVersion = 0
 
 const STATUS_WEIGHT: Record<string, number> = {
@@ -256,12 +255,6 @@ const rows = computed<DetailRow[]>(() => {
   }))
 })
 
-async function preload(id: number): Promise<void> {
-  if (loadedId.value === id && !loading.value) return
-  await load(id)
-  loadedId.value = id
-}
-
 async function load(id: number) {
   const version = ++requestVersion
   detail.value = null
@@ -283,16 +276,13 @@ watch(
     onCleanup(() => { requestVersion++ })
     if (!show) {
       detail.value = null
-      loadedId.value = null
       loading.value = false
       return
     }
-    if (id != null && loadedId.value !== id) void load(id)
+    if (id != null) void load(id)
   },
   { immediate: true },
 )
-
-defineExpose({ preload })
 </script>
 
 <style scoped>
