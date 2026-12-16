@@ -1,5 +1,21 @@
 /* 用户端新手引导：高亮目标 + 虚拟光标 + 精简教练卡，全部基于 --st-* 令牌。 */
 
+/* 引导自带的聚光遮罩已负责压暗页面，弹窗自带的整页 scrim 不再叠加，避免开关弹窗时整页忽暗忽亮 */
+body.st-tour-active:has(.st-root)::before {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+/* 引导内提交成功后弹窗立刻退场，把画面交给新密钥与下一步高亮，避免留下空气高亮框 */
+body.st-tour-active .st-dialog-overlay--simple[data-state='closed'] {
+  animation: none !important;
+}
+
+body.st-tour-active .modal-content--simple[data-state='closed'] {
+  animation: none !important;
+  transition-duration: 1ms !important;
+}
+
 .st-tour-layer {
   /* 弹窗打开时 modal 会锁住 body 的 pointer-events，引导层需显式恢复可点击 */
   pointer-events: auto;
@@ -33,6 +49,10 @@
     top 360ms var(--st-ease),
     width 360ms var(--st-ease),
     height 360ms var(--st-ease);
+}
+
+.st-tour-hole.is-snap {
+  transition: none;
 }
 
 .st-tour-cursor {
@@ -89,6 +109,7 @@
   z-index: 100000040;
   pointer-events: auto;
   width: 372px;
+  min-height: 204px;
   max-height: calc(100dvh - 24px);
   padding: 16px 18px 14px;
   overflow-y: auto;
@@ -98,6 +119,7 @@
   color: var(--st-ink);
   box-shadow: var(--st-shadow-3);
   outline: none;
+  transition: top 300ms var(--st-ease), left 300ms var(--st-ease);
   animation: st-tour-card-in 200ms var(--st-ease) both;
 }
 
@@ -250,21 +272,19 @@
 }
 
 @media (max-width: 639px) {
+  /* 移动端弹窗内多个小目标间距小，聚光孔直接对齐新目标，避免高亮框滑过其他控件 */
+  .st-tour-hole {
+    transition: none;
+  }
+
   .st-tour-card,
   .st-tour-card--center {
     left: 12px !important;
     right: 12px;
-    top: auto !important;
-    bottom: calc(12px + env(safe-area-inset-bottom));
     width: auto;
+    min-height: 200px;
     transform: none !important;
     padding: 14px 15px 13px;
-  }
-
-  .st-tour-card--m-top,
-  .st-tour-card--m-top.st-tour-card--center {
-    top: calc(12px + env(safe-area-inset-top)) !important;
-    bottom: auto !important;
   }
 
   .st-tour-skip {

@@ -65,6 +65,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   const ready = ref(false)
   const busy = ref(false)
   const targetRect = ref<TourRect | null>(null)
+  const targetKind = ref<'page' | 'modal' | null>(null)
   const targetEl = shallowRef<HTMLElement | null>(null)
   const cursor = reactive<CursorState>({ visible: false, x: 0, y: 0, pressing: false })
   const ripple = ref<RippleState | null>(null)
@@ -85,21 +86,31 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     while (Date.now() - startedAt < timeout) {
       const el = queryVisible(selector)
       if (el) return el
-      await sleep(100)
+      await sleep(20)
     }
     return null
   }
 
-  async function waitForRoute(path: string, timeout = 8000): Promise<boolean> {
-    const startedAt = Date.now()
-    while (Date.now() - startedAt < timeout) {
-      if (route.path === path) return true
-      await sleep(80)
-    }
-    return false
+  function waitForRoute(path: string, timeout = 8000): Promise<boolean> {
+    if (route.path === path) return Promise.resolve(true)
+    return new Promise<boolean>((resolve) => {
+      let stop: (() => void) | null = null
+      const timer = setTimeout(() => {
+        stop?.()
+        resolve(false)
+      }, timeout)
+      stop = router.afterEach((to) => {
+        if (to.path !== path) return
+        clearTimeout(timer)
+        stop?.()
+        resolve(true)
+      })
+    })
   }
 
   async function ensureInView(el: HTMLElement): Promise<void> {
+    // 弹窗本身固定居中，内部滚动由弹窗负责；这里滚动页面只会延迟切步并让遮罩停在旧位置
+    if (el.closest('.modal-content')) return
     const r = el.getBoundingClientRect()
     const topLimit = 76
     const bottomLimit = window.innerWidth < 640 ? 260 : 76
@@ -265,14 +276,16 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     const btn = queryVisible('[data-tour="keys-create-btn"]')
     if (!btn) return
     btn.click()
-    await sleep(320)
+    await nextTick()
+    await sleep(40)
   }
 
   async function openQuickImportModal(): Promise<void> {
     const btn = queryVisible('[data-tour="keys-list"] .keys__quick-import')
     if (!btn) return
     btn.click()
-    await sleep(320)
+    await nextTick()
+    await sleep(40)
   }
 
   function setInputValue(input: HTMLInputElement, value: string): void {
@@ -331,9 +344,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   }
 
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
-    const target = step.target ?? ''
-    const needsCreateForm = target.includes('key-form-') || target === '.modal-content'
-    const needsImportDialog = target === '[data-tour="quick-import-options"]'
+    const needsImportDialog = step.id === 'quick-import'
+    const needsCreateForm = step.id === 'keys-fill' || step.id === 'keys-submit'
     if (needsImportDialog) {
       if (isModalOpen() && !isQuickImportOpen()) await closeOpenModal()
       if (!isQuickImportOpen()) await openQuickImportModal()
@@ -359,7 +371,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
       el.click()
-      await sleep(140)
+      await nextTick()
       return
     }
 
@@ -372,7 +384,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
       el.click()
-      await sleep(320)
+      await nextTick()
+      await sleep(30)
       return
     }
 
@@ -411,9 +424,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
           const firstName = document.querySelector<HTMLElement>('.keys__name')?.textContent?.trim()
           if (firstName === expected) break
         }
-        await sleep(120)
+        await sleep(16)
       }
-      await sleep(260)
       return
     }
 
@@ -426,16 +438,15 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
       el.click()
-      await sleep(320)
+      await nextTick()
+      await sleep(30)
     }
   }
 
   async function activateStep(targetIndex: number): Promise<void> {
     const token = ++actionToken
     busy.value = true
-    ready.value = false
-    targetRect.value = null
-    targetEl.value = null
+    // 卡片与高亮保持上一帧位置，等新目标定位后平滑过渡，避免切步时卡片消失闪烁
     index.value = targetIndex
 
     const step = steps.value[targetIndex]
@@ -470,7 +481,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         await ensureInView(el)
         if (!isCurrent(token)) return
         const liveEl = queryVisible(selector) ?? el
+        const kind = liveEl.closest('.modal-content') ? 'modal' : 'page'
         targetEl.value = liveEl
+        targetKind.value = kind
         targetRect.value = rectOf(liveEl)
         ready.value = true
         focusCardPrimary()
@@ -478,9 +491,11 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         await sleep(260)
         if (!isCurrent(token)) return
         if (targetEl.value && targetEl.value.isConnected) targetRect.value = rectOf(targetEl.value)
-        const p = centerOf(liveEl)
-        await moveCursorTo(p.x, p.y, token)
-        if (isCurrent(token)) await sleep(100)
+        if (kind !== 'modal') {
+          const p = centerOf(liveEl)
+          await moveCursorTo(p.x, p.y, token)
+          if (isCurrent(token)) await sleep(100)
+        }
         if (isCurrent(token) && step.action) {
           await runAction(step.action, token)
           if (isCurrent(token)) {
@@ -493,6 +508,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         cursor.visible = false
         cursor.pressing = false
         ripple.value = null
+        targetKind.value = null
         ready.value = true
         focusCardPrimary()
         await sleep(120)
@@ -510,6 +526,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     busy.value = false
     ready.value = false
     targetRect.value = null
+    targetKind.value = null
     targetEl.value = null
     cursor.visible = false
     cursor.pressing = false
@@ -533,6 +550,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     ready.value = false
     busy.value = false
     targetRect.value = null
+    targetKind.value = null
     targetEl.value = null
     cursor.visible = false
     cursor.pressing = false
@@ -594,6 +612,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     ready,
     busy,
     targetRect,
+    targetKind,
     cursor,
     ripple,
     currentStep,

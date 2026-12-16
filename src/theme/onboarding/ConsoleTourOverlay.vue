@@ -9,7 +9,13 @@
         @click.prevent.stop
       ></div>
 
-      <div v-if="targetRect" class="st-tour-hole" :style="holeStyle" aria-hidden="true"></div>
+      <div
+        v-if="targetRect"
+        class="st-tour-hole"
+        :class="{ 'is-snap': holeSnap }"
+        :style="holeStyle"
+        aria-hidden="true"
+      ></div>
 
       <div
         v-if="cursor.visible"
@@ -42,8 +48,9 @@
         ref="cardRef"
         class="st-tour-card"
         :data-step="step.id"
-        :class="{ 'st-tour-card--center': !targetRect, 'st-tour-card--m-top': mobileAtTop }"
+        :class="{ 'st-tour-card--center': !targetRect }"
         :style="cardStyle"
+        :aria-busy="busy"
         role="dialog"
         aria-modal="true"
         aria-labelledby="st-tour-title"
@@ -76,7 +83,6 @@
             v-if="index > 0"
             type="button"
             class="st-tour-back"
-            :disabled="busy"
             @click="emit('prev')"
           >
             {{ c('tour.prev') }}
@@ -85,7 +91,6 @@
             type="button"
             class="st-btn st-btn--primary st-btn--sm"
             data-tour-primary
-            :disabled="busy"
             @click="emit('next')"
           >
             {{ primaryLabel }}
@@ -108,6 +113,7 @@ const props = defineProps<{
   ready: boolean
   busy: boolean
   targetRect: TourRect | null
+  targetKind: 'page' | 'modal' | null
   cursor: CursorState
   ripple: RippleState | null
 }>()
@@ -121,8 +127,26 @@ const emit = defineEmits<{
 const { c } = useConsoleTourCopy()
 const cardRef = ref<HTMLElement | null>(null)
 const isMobile = ref(false)
-const mobileAtTop = ref(false)
 const cardStyle = ref<Record<string, string>>({})
+const holeSnap = ref(false)
+let holeSnapRaf = 0
+
+// 聚光孔在「页面控件 ↔ 弹窗」之间切换时直接对齐新目标，避免高亮框扫过弹窗造成假闪白/假变暗
+watch(
+  () => props.targetKind,
+  (kind, prev) => {
+    if (!prev || !kind || prev === kind) return
+    if (prev !== 'modal' && kind !== 'modal') return
+    holeSnap.value = true
+    if (holeSnapRaf) cancelAnimationFrame(holeSnapRaf)
+    holeSnapRaf = requestAnimationFrame(() => {
+      holeSnapRaf = requestAnimationFrame(() => {
+        holeSnapRaf = 0
+        holeSnap.value = false
+      })
+    })
+  },
+)
 
 const holeStyle = computed<Record<string, string>>((): Record<string, string> => {
   const rect = props.targetRect
@@ -168,11 +192,14 @@ function updateCardPosition(): void {
     const topBottom = 12 + cardH
     const bottomOverlap = rect ? Math.max(0, rect.y + rect.height - bottomTop) : 0
     const topOverlap = rect ? Math.max(0, topBottom - rect.y) : 0
-    mobileAtTop.value = bottomOverlap > 0 && (topOverlap <= 0 || topOverlap < bottomOverlap)
-    cardStyle.value = {}
+    const atTop = bottomOverlap > 0 && (topOverlap <= 0 || topOverlap < bottomOverlap)
+    cardStyle.value = {
+      top: atTop
+        ? 'calc(12px + env(safe-area-inset-top))'
+        : 'calc(100dvh - 12px - ' + cardH + 'px - env(safe-area-inset-bottom))',
+    }
     return
   }
-  mobileAtTop.value = false
   if (!card || !rect) {
     cardStyle.value = {}
     return
@@ -212,33 +239,23 @@ function updateCardPosition(): void {
   }
 
   let chosen: { left: number; top: number } | null = null
+  const maxLeft = Math.max(margin, vw - cardW - margin)
+  const maxTop = Math.max(margin, vh - cardH - margin)
   for (const side of candidates) {
     const pos = positions[side]
-    if (pos.left >= margin && pos.left + cardW <= vw - margin && pos.top >= margin && pos.top + cardH <= vh - margin) {
-      chosen = pos
+    if (side === 'right' || side === 'left') {
+      if (pos.left < margin || pos.left + cardW > vw - margin) continue
+      chosen = { left: pos.left, top: clamp(pos.top, margin, maxTop) }
       break
     }
-  }
-  if (!chosen) {
-    // 第二优先：主轴方向能放到目标/弹窗旁边时，允许把另一轴夹到视口内
-    for (const side of candidates) {
-      const pos = positions[side]
-      if (side === 'right' || side === 'left') {
-        if (pos.left < margin || pos.left + cardW > vw - margin) continue
-        const top = clamp(pos.top, margin, Math.max(margin, vh - cardH - margin))
-        if (top + cardH <= vh - margin) {
-          chosen = { left: pos.left, top }
-          break
-        }
-      } else {
-        if (pos.top < margin || pos.top + cardH > vh - margin) continue
-        const left = clamp(pos.left, margin, Math.max(margin, vw - cardW - margin))
-        if (left + cardW <= vw - margin) {
-          chosen = { left, top: pos.top }
-          break
-        }
-      }
-    }
+    // 上下放置：允许纵向小幅夹到视口内，但不能压住目标/弹窗；横向同样夹紧
+    if (side === 'bottom' && pos.top < margin) continue
+    if (side === 'top' && pos.top + cardH > vh - margin) continue
+    const top = clamp(pos.top, margin, maxTop)
+    if (side === 'bottom' && top < anchor.y + anchor.height + 8) continue
+    if (side === 'top' && top + cardH > anchor.y - 8) continue
+    chosen = { left: clamp(pos.left, margin, maxLeft), top }
+    break
   }
 
   if (!chosen) {
@@ -282,7 +299,7 @@ function onResize(): void {
 }
 
 watch(
-  [() => props.ready, () => props.step.id],
+  () => props.ready,
   async () => {
     await nextTick()
     updateCardPosition()
@@ -306,6 +323,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (holeSnapRaf) cancelAnimationFrame(holeSnapRaf)
   window.removeEventListener('resize', onResize)
 })
 </script>

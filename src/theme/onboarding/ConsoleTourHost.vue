@@ -7,6 +7,7 @@
     :ready="ready"
     :busy="busy"
     :target-rect="targetRect"
+    :target-kind="targetKind"
     :cursor="cursor"
     :ripple="ripple"
     @next="next"
@@ -19,7 +20,7 @@
 import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAnnouncementStore, useAuthStore, useSubscriptionStore } from '@/stores'
-import type { User } from '@/types'
+import type { User, UserAnnouncement, UserSubscription } from '@/types'
 import { installTourSandbox, uninstallTourSandbox } from '@/composables/tourSandboxBridge'
 import ConsoleTourOverlay from './ConsoleTourOverlay.vue'
 import { useConsoleTour } from './useConsoleTour'
@@ -47,9 +48,8 @@ let autoDisposed = false
 let transitioning = false
 let exiting = false
 let preSandboxUser: User | null = null
-let sandboxWatcher: ReturnType<typeof setInterval> | null = null
-let sandboxClickHandler: ((event: MouseEvent) => void) | null = null
-let sandboxExitTimer: ReturnType<typeof setTimeout> | null = null
+let preSandboxAnnouncements: UserAnnouncement[] | null = null
+let preSandboxSubscriptions: UserSubscription[] | null = null
 
 function ownerUserId(): number | string | null {
   return tourOwnerUserId() ?? authStore.user?.id ?? null
@@ -63,16 +63,13 @@ const tour = useConsoleTour({
       else if (previousStatus !== 'completed') writeTourStatus(userId, 'skipped')
     }
     previousStatus = null
-    if (!isTourSandboxActive()) return
-    // 最后一步停在快捷导入弹窗，让用户选完或关闭弹窗后再恢复真实数据。
-    if (completed && document.querySelector('[data-tour="quick-import-options"]')) {
-      armSandboxExitAfterImport()
-    } else {
+    // 点击「完成」或「跳过」的那一刻立即回到用户真实页面（关闭演示弹窗、卸载沙箱、原地重挂当前页）
+    if (isTourSandboxActive()) {
       void exitSandboxInPlace({ closeModals: true })
     }
   },
 })
-const { active, index, total, ready, busy, targetRect, cursor, ripple, currentStep, start, next, prev, skip, stopSilently } = tour
+const { active, index, total, ready, busy, targetRect, targetKind, cursor, ripple, currentStep, start, next, prev, skip, stopSilently } = tour
 
 function hasOpenDialog(): boolean {
   const nodes = document.querySelectorAll<HTMLElement>(
@@ -93,39 +90,18 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function closeAnyModal(): Promise<void> {
+function closeAnyModal(): void {
   const closer = document.querySelector<HTMLElement>('.modal-content .modal-close')
   if (closer) closer.click()
-  const deadline = Date.now() + 1000
-  while (Date.now() < deadline) {
-    if (!document.querySelector('.modal-content')) return
-    await sleep(50)
-  }
 }
 
-function stopSandboxWatcher(): void {
-  if (sandboxWatcher) {
-    clearInterval(sandboxWatcher)
-    sandboxWatcher = null
-  }
-  if (sandboxClickHandler) {
-    window.removeEventListener('click', sandboxClickHandler, true)
-    sandboxClickHandler = null
-  }
-}
-
-/** 原地退出沙箱：卸载拦截、恢复用户缓存与偏好、重挂载当前页面取真实数据，不整页刷新。 */
+/** 原地退出沙箱：先恢复缓存页面与偏好并重挂当前页，再后台刷新真实数据，避免闪帧。 */
 async function exitSandboxInPlace(options: { closeModals?: boolean } = {}): Promise<void> {
   if (exiting) return
   exiting = true
   transitioning = true
-  stopSandboxWatcher()
-  if (sandboxExitTimer) {
-    clearTimeout(sandboxExitTimer)
-    sandboxExitTimer = null
-  }
   try {
-    if (options.closeModals) await closeAnyModal()
+    if (options.closeModals) closeAnyModal()
     await uninstallTourSandbox()
     exitTourSandbox()
     if (preSandboxUser) {
@@ -139,52 +115,24 @@ async function exitSandboxInPlace(options: { closeModals?: boolean } = {}): Prom
         /* ignore */
       }
     }
-    try {
-      await authStore.refreshUser()
-    } catch {
-      /* 保留恢复的缓存用户 */
+    if (preSandboxAnnouncements) {
+      announcementStore.announcements = preSandboxAnnouncements
+      preSandboxAnnouncements = null
     }
-    try {
-      await announcementStore.fetchAnnouncements(true)
-    } catch {
-      /* ignore */
-    }
-    try {
-      await subscriptionStore.fetchActiveSubscriptions(true)
-    } catch {
-      /* ignore */
+    if (preSandboxSubscriptions) {
+      subscriptionStore.activeSubscriptions = preSandboxSubscriptions
+      preSandboxSubscriptions = null
     }
     tourSandboxEpoch.value += 1
     await nextTick()
+    // 真实页面帧已经排好，再异步刷新真实接口数据
+    void authStore.refreshUser().catch(() => {})
+    void announcementStore.fetchAnnouncements(true).catch(() => {})
+    void subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
   } finally {
     exiting = false
     transitioning = false
   }
-}
-
-function armSandboxExitAfterImport(): void {
-  if (sandboxWatcher) return
-  let optionClicked = false
-  sandboxClickHandler = (event: MouseEvent) => {
-    const target = event.target
-    if (!(target instanceof Element) || !target.closest('.quick-import__option')) return
-    if (optionClicked) return
-    optionClicked = true
-    // 选完导入目标后让客户端协议/写入先完成，再原地恢复真实页面。
-    sandboxExitTimer = setTimeout(() => {
-      void exitSandboxInPlace({ closeModals: true })
-    }, 1200)
-  }
-  window.addEventListener('click', sandboxClickHandler, true)
-  sandboxWatcher = setInterval(() => {
-    if (!isTourSandboxActive()) {
-      stopSandboxWatcher()
-      return
-    }
-    if (document.querySelector('[data-tour="quick-import-options"]')) return
-    stopSandboxWatcher()
-    if (!optionClicked) void exitSandboxInPlace({ closeModals: false })
-  }, 200)
 }
 
 async function startTourNow(): Promise<void> {
@@ -197,7 +145,7 @@ async function startTourNow(): Promise<void> {
   await start()
 }
 
-/** 进入沙箱并直接开始引导：安装内存数据适配器、切假账号、原地重挂载页面，不刷新整页。 */
+/** 进入沙箱并直接开始引导：运行时安装数据适配器、切假账号、原地重挂页面，不刷新整页。 */
 async function enterSandboxAndStart(): Promise<void> {
   if (transitioning || active.value || exiting) return
   if (isTourSandboxActive()) {
@@ -208,12 +156,16 @@ async function enterSandboxAndStart(): Promise<void> {
   if (userId == null) return
   transitioning = true
   preSandboxUser = authStore.user ? { ...authStore.user } : null
+  preSandboxAnnouncements = announcementStore.announcements.map((item) => ({ ...item }))
+  preSandboxSubscriptions = subscriptionStore.activeSubscriptions.map((item) => ({ ...item }))
   try {
     enterTourSandbox(userId)
     const installed = await installTourSandbox()
     if (!installed) {
       exitTourSandbox()
       preSandboxUser = null
+      preSandboxAnnouncements = null
+      preSandboxSubscriptions = null
       return
     }
     try {
@@ -289,7 +241,7 @@ let stopRouteWatch: (() => void) | null = null
 onMounted(() => {
   if (isTourSandboxActive()) {
     autoAttempted = true
-    // 引导中途刷新页面：数据沙箱已由 main.ts 安装，这里原地恢复真实数据，避免假数据滞留。
+    // 引导中途刷新页面：主入口已临时安装沙箱，这里原地恢复真实数据，避免假数据滞留。
     void exitSandboxInPlace({ closeModals: true })
   } else {
     scheduleAutoCheck()
@@ -308,11 +260,6 @@ onBeforeUnmount(() => {
     clearTimeout(autoTimer)
     autoTimer = null
   }
-  if (sandboxExitTimer) {
-    clearTimeout(sandboxExitTimer)
-    sandboxExitTimer = null
-  }
-  stopSandboxWatcher()
   stopRouteWatch?.()
   stopSilently()
   if (isTourSandboxActive()) {
