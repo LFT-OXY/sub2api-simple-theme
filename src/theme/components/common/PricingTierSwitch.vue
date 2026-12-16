@@ -112,8 +112,10 @@ function choose(value: string) {
         :title="option.hint"
         @click="choose(option.value)"
       >
-        <span class="st-tier-switch__label">{{ option.label }}</span>
-        <span v-if="option.meta" class="st-tier-switch__meta">{{ option.meta }}</span>
+        <span class="st-tier-switch__content">
+          <span class="st-tier-switch__label">{{ option.label }}</span>
+          <span v-if="option.meta" class="st-tier-switch__meta">{{ option.meta }}</span>
+        </span>
       </button>
     </div>
   </div>
@@ -169,8 +171,8 @@ function choose(value: string) {
   position: relative;
   z-index: 1;
   display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
+  align-items: center;
+  justify-content: center;
   margin: 0;
   border: 0;
   background: transparent;
@@ -193,6 +195,12 @@ function choose(value: string) {
   padding: 3px 10px;
   border-radius: 9px;
   font-size: 0.74rem;
+}
+.st-tier-switch__content {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
 }
 .st-tier-switch__item:hover { color: var(--st-ink-2); }
 .st-tier-switch__item.is-active {
@@ -217,7 +225,7 @@ function choose(value: string) {
 }
 .st-tier-switch__item.is-active .st-tier-switch__meta { color: var(--st-brand-text); }
 .st-tier-switch--stretch .st-tier-switch__track { width: 100%; }
-.st-tier-switch--stretch .st-tier-switch__item { flex: 1 1 auto; justify-content: center; }
+.st-tier-switch--stretch .st-tier-switch__item { flex: 1 1 auto; }
 @media (prefers-reduced-motion: reduce) {
   .st-tier-switch--motion .st-tier-switch__indicator { transition: none; }
 }
