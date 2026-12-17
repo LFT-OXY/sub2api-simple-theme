@@ -1,16 +1,25 @@
 import type { TourStep } from './types'
 
-/** 单条新手引导：真实页面 + 假数据，从首页快捷入口走到快捷导入，共 6 步。 */
+/** 单条新手引导：真实页面 + 假数据，从左侧功能菜单进入密钥页，讲清端点与密钥后再演示快捷导入，共 8 步。 */
 export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
   return [
     {
-      id: 'goto-keys',
+      id: 'sidebar-menu',
       route: '/dashboard',
-      target: '[data-tour="dash-quick-keys"]',
-      placement: 'left',
-      title: c('tour.gotoKeys.title'),
-      body: c('tour.gotoKeys.body'),
+      target: '[data-tour="rail-nav"], [data-tour="drawer-nav"]',
+      cursorTarget: '[data-tour="rail-keys"], [data-tour="drawer-keys"]',
+      placement: 'right',
+      title: c('tour.sidebar.title'),
+      body: c('tour.sidebar.body'),
       nextAction: 'navigate-keys',
+    },
+    {
+      id: 'keys-endpoint',
+      route: '/keys',
+      target: '[data-tour="keys-endpoint"]',
+      placement: 'bottom',
+      title: c('tour.endpoint.title'),
+      body: c('tour.endpoint.body'),
     },
     {
       id: 'keys-create',
@@ -41,6 +50,14 @@ export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
       title: c('tour.keys.submit.title'),
       body: c('tour.keys.submit.body'),
       nextAction: 'submit-create-key',
+    },
+    {
+      id: 'key-secret',
+      route: '/keys',
+      target: '[data-tour="keys-list"] .keys__sk',
+      placement: 'right',
+      title: c('tour.keys.secretTitle'),
+      body: c('tour.keys.secretBody'),
     },
     {
       id: 'keys-quick-import',

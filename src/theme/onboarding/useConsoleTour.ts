@@ -360,6 +360,24 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   async function ensureStepContext(step: TourStep, token: number): Promise<void> {
     const needsImportDialog = step.id === 'quick-import'
     const needsCreateForm = step.id === 'keys-fill' || step.id === 'keys-submit'
+    if (step.id === 'sidebar-menu') {
+      // 移动端/平板侧栏收在顶栏抽屉里：先打开抽屉，让引导能看到并点击功能菜单
+      if (!queryVisible('[data-tour="rail-nav"]') && !queryVisible('[data-tour="drawer-nav"]')) {
+        const burger = queryVisible('.cc__burger')
+        if (burger) {
+          burger.click()
+          await waitForElement('[data-tour="drawer-nav"]', 1500)
+          await sleep(240)
+        }
+      }
+    }
+    if (step.id === 'keys-endpoint') {
+      // 移动端从抽屉点进密钥页后，等抽屉退场再把高亮定位到 API 端点
+      const startedAt = Date.now()
+      while (Date.now() - startedAt < 700 && queryVisible('[data-tour="drawer-nav"]')) {
+        await sleep(40)
+      }
+    }
     if (needsImportDialog) {
       if (isModalOpen() && !isQuickImportOpen()) await closeOpenModal()
       if (!isQuickImportOpen()) await openQuickImportModal()
@@ -377,7 +395,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     if (!isCurrent(token)) return
 
     if (action === 'navigate-keys') {
-      const el = queryVisible('[data-tour="dash-quick-keys"]')
+      const el = queryVisible('[data-tour="rail-keys"], [data-tour="drawer-keys"]')
+        ?? queryVisible('[data-tour="dash-quick-keys"]')
       if (!el) return
       const p = centerOf(el)
       await moveCursorTo(p.x, p.y, token)

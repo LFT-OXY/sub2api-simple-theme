@@ -7,7 +7,7 @@
           <span v-if="railVersion" class="cc__rail-version st-num" :title="railVersion" :aria-hidden="railCollapsed">{{ railVersion }}</span>
         </div>
 
-        <nav id="cc-rail-nav" ref="railNavEl" class="cc__rail-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
+        <nav id="cc-rail-nav" ref="railNavEl" class="cc__rail-nav" data-tour="rail-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
           <span class="cc__rail-slider" :class="{ 'cc__rail-slider--motion': railSliderMoving }"
             :style="railSliderStyle" aria-hidden="true"></span>
           <div v-for="group in railGroups" :key="group.key" class="cc__rail-group" role="group" :aria-label="group.label">
@@ -17,6 +17,7 @@
               :key="item.to"
               :to="item.to"
               class="cc__rail-item"
+              :data-tour="item.to === '/keys' ? 'rail-keys' : undefined"
               :aria-label="item.label"
               :title="railCollapsed ? item.label : undefined"
               :class="{ 'cc__rail-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
@@ -137,7 +138,7 @@
           </div>
           <transition name="cc-drawer">
             <div v-if="drawerOpen" id="cc-drawer" ref="drawerRef" class="cc__drawer" @click.stop>
-              <nav ref="drawerLinksEl" class="cc__drawer-links" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
+              <nav ref="drawerLinksEl" class="cc__drawer-links" data-tour="drawer-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
                 <span class="cc__drawer-slider" :class="{ 'cc__drawer-slider--motion': drawerSliderMoving }"
                   :style="drawerSliderStyle" aria-hidden="true"></span>
                 <div v-for="group in railGroups" :key="group.key" class="cc__drawer-group" role="group" :aria-label="group.label">
@@ -147,6 +148,7 @@
                     :key="item.to"
                     :to="item.to"
                     class="cc__drawer-item"
+                    :data-tour="item.to === '/keys' ? 'drawer-keys' : undefined"
                     :class="{ 'cc__drawer-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
                     @pointerenter="preloadRouteFromEvent(item.to)"
                     @pointerdown="preloadRouteFromEvent(item.to)"
