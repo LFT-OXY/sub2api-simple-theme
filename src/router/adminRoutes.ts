@@ -95,18 +95,6 @@ export const adminRoutes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/monitor',
-    name: 'ChannelStatus',
-    component: () => import('@/theme/views/user/ChannelStatusView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: false,
-      title: 'Channel Status',
-      titleKey: 'nav.channelStatus',
-      featureFlag: 'channelMonitor'
-    }
-  },
-  {
     path: '/admin/subscriptions',
     name: 'AdminSubscriptions',
     component: () => import('@/upstream/views/admin/SubscriptionsView.vue'),

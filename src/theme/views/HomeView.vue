@@ -86,7 +86,7 @@ const appStore = useAppStore()
 const authStore = useAuthStore()
 const { c } = useHomeHeroCopy()
 
-const { target: belowAnchor, mounted: belowMounted, mountNow: mountBelowNow } = useDeferredMount<HTMLElement>({ rootMargin: '0px 0px -120px 0px' })
+const { target: belowAnchor, mounted: belowMounted, mountNow: mountBelowNow } = useDeferredMount<HTMLElement>({ rootMargin: '0px 0px 200px 0px' })
 
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 

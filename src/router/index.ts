@@ -288,6 +288,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/monitor',
+    name: 'ChannelStatus',
+    component: () => import('@/theme/views/user/ChannelStatusView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Channel Status',
+      titleKey: 'nav.channelStatus',
+      featureFlag: 'channelMonitor'
+    }
+  },
+  {
     path: '/settings/mcp',
     name: 'MCP',
     component: () => import('@/theme/views/user/MCPView.vue'),

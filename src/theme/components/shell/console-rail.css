@@ -1,9 +1,4 @@
 
-.cc__rail-column {
-  flex: none;
-  width: var(--cc-rail-width);
-  transition: width var(--cc-rail-duration) var(--cc-rail-ease);
-}
 .cc__rail {
   position: fixed;
   inset-block: var(--cc-top-inset);
@@ -289,12 +284,8 @@
 .cc__custom-ico { display: grid; place-items: center; width: 18px; height: 18px; }
 
 .cc__custom-ico :deep(svg) { width: 100%; height: 100%; }
-@media (max-width: 1023px) {
-  .cc__rail-column { display: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .cc__top, .cc__top::before, .cc__rail-column, .cc__rail, .cc__rail :deep(*) { transition: none !important; }
-  .cc__rail-column, .cc__rail, .cc__rail-item, .cc__avatar, .cc__card-link, .cc__card-logout { transition: none; }
+  .cc__rail, .cc__rail :deep(*) { transition: none !important; }
+  .cc__rail, .cc__rail-item, .cc__avatar, .cc__card-link, .cc__card-logout { transition: none; }
   .cc__rail-slider, .cc__drawer-slider, .cc__drawer-item, .cc__drawer-links { transition: none; }
 }

@@ -93,7 +93,7 @@ const loading = computed<boolean>(() => store.loading)
 
 function updatePosition() {
   const trigger = triggerRef.value
-  if (!trigger || !open.value) return
+  if (!trigger) return
   const rect = trigger.getBoundingClientRect()
   const compact = window.matchMedia('(max-width: 640px)').matches
   let right = window.innerWidth - rect.right
@@ -118,14 +118,19 @@ function updatePosition() {
 }
 
 function toggleOpen() {
-  open.value = !open.value
   if (open.value) {
-    void store.fetchAnnouncements()
-    void nextTick(() => {
-      updatePosition()
-      panelRef.value?.focus({ preventScroll: true })
-    })
+    close()
+    return
   }
+  // 先按触发按钮当前位置算好固定定位，再挂载面板；面板默认也是 position: fixed，
+  // 不会在插入瞬间参与顶栏 flex 布局而把按钮挤走，导致测到错误的坐标。
+  updatePosition()
+  open.value = true
+  void store.fetchAnnouncements()
+  void nextTick(() => {
+    updatePosition()
+    panelRef.value?.focus({ preventScroll: true })
+  })
 }
 
 function close() {
@@ -226,6 +231,7 @@ function excerpt(content: string): string {
 }
 
 .ann__card {
+  position: fixed;
   z-index: 90;
   outline: none;
   width: min(420px, calc(100vw - 32px));

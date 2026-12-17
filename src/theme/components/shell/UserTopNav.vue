@@ -62,7 +62,7 @@
             <UserAccountCard
               v-if="sheetOpen"
               ref="sheetRef"
-              class="nv__sheet nv__sheet--account"
+              class="nv__sheet--account"
               @click.stop
               @navigate="sheetOpen = false"
               @logout="signOut"
@@ -400,30 +400,25 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-/* 账户卡片：与控制台同一张组件、同一套视觉；只补定位 */
-.nv__sheet--account {
+/* 账户卡片：与控制台同一张组件、同一套视觉；组件自己的 .uac 负责圆角/描边/内边距，
+   这里只补定位。选择器带上 .nv__user 提高优先级，避免被后加载的 .uac{position:relative} 覆盖。 */
+.nv__user .nv__sheet--account {
   position: absolute;
   /* 与胶囊之间留 8px，比原来的 10px 更紧凑 */
   top: calc(100% + 8px);
   right: 0;
   width: min(296px, calc(100vw - 24px));
-  padding: 8px;
-  border: 1px solid var(--st-line);
-  border-radius: 18px;
-  background: var(--st-bg);
-  box-shadow: var(--st-shadow-3);
-  overflow: visible;
   transform-origin: top right;
   z-index: 60;
 }
-.nv__sheet :deep(.ls) { display: flex; width: 100%; }
-.nv__sheet :deep(.ls__trigger) { flex: 1 1 auto; justify-content: space-between; height: 36px; }
+.nv__sheet--account :deep(.ls) { display: flex; width: 100%; }
+.nv__sheet--account :deep(.ls__trigger) { flex: 1 1 auto; justify-content: space-between; height: 36px; }
 /* 账户面板偏窄：主题三档收紧图标间距与内边距，保证「跟随系统 / System」不被截断 */
-.nv__sheet :deep(.ttg-tabs__seg) {
+.nv__sheet--account :deep(.ttg-tabs__seg) {
   gap: 5px;
   padding: 0 5px;
 }
-.nv__sheet :deep(.ttg-tabs__label) {
+.nv__sheet--account :deep(.ttg-tabs__label) {
   overflow: visible;
 }
 
@@ -462,7 +457,7 @@ onBeforeUnmount(() => {
 
   /* 已登录的账户卡片：挂在用户胶囊容器里，位置由 .nv__sheet--account 决定，
      这里只收窄宽度，绝不能再写 right/top，否则会脱离胶囊 */
-  .nv__sheet--account {
+  .nv__user .nv__sheet--account {
     width: min(calc(100vw - 32px), 296px);
   }
 
@@ -482,7 +477,7 @@ onBeforeUnmount(() => {
   .nv--console .nv__in { height: 50px; flex: 1 1 auto; min-width: 0; }
   .nv--console .nv__burger { border-color: transparent; background: var(--st-bg-sink); }
   /* 抽屉跟着胶囊的右缘对齐 */
-  .nv--console .nv__sheet { right: calc(var(--st-gutter) + 8px); top: calc(100% + 8px); }
+  .nv--console .nv__sheet--account { right: calc(var(--st-gutter) + 8px); top: calc(100% + 8px); }
   .nv--console + * { margin-top: -8px; }
 }
 /* 窄屏：用户胶囊只留头像（与控制台一致），工具组仍然保留 */

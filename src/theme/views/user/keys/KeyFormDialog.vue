@@ -519,3 +519,5 @@ const props = defineProps<{ vm: any }>()
 const vm = props.vm
 const { t } = useI18n()
 </script>
+
+<style scoped src="./KeyFormDialog.css"></style>

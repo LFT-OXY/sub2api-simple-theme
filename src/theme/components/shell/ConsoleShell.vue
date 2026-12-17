@@ -684,6 +684,11 @@ onBeforeUnmount(() => {
   min-width: var(--st-min-width);
 }
 .cc--rail-collapsed { --cc-rail-width: 72px; }
+.cc__rail-column {
+  flex: none;
+  width: var(--cc-rail-width);
+  transition: width var(--cc-rail-duration) var(--cc-rail-ease);
+}
 
 /* ---- 右侧内容列 ---- */
 /* 保留滚动条宽度，短页和长页切换时内容边线保持一致。 */
@@ -901,6 +906,8 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .cc__user-card { animation: none; }
+  .cc__top, .cc__top::before, .cc__rail-column { transition: none !important; }
+  .cc__rail-column { transition: none; }
 }
 
 /* 外壳统一处理内容首尾和区块间距。页面只决定内部排版。 */
@@ -951,6 +958,7 @@ onBeforeUnmount(() => {
     align-items: stretch;
     padding-inline: var(--cc-content-gutter);
   }
+  .cc__rail-column { display: none; }
   .cc__top { transition: none; }
   /* 顶栏显示菜单按钮；功能区图标不展示，只留菜单按钮 + 标题 */
   .cc__burger { display: grid; }
