@@ -3,7 +3,8 @@
  *
  * 三套可变字体（Inter / Space Grotesk / JetBrains Mono）拉丁子集合计约 110 kB。
  * - 桌面端：首帧前加载完成，保证品牌字体首屏一致、不会在加载后交换导致 LCP 被重置；
- * - 移动端：首屏先用系统回退字体，load 后空闲时再加载（display: optional），不占首屏带宽。
+ * - 移动端：不补载网页字体，直接用系统字体栈。实测首屏后再补载会触发换字体回流
+ *   （监控页等产生 CLS），而且慢网下白耗 100+ kB 流量。
  */
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url'
 import spaceGroteskLatin from '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url'
@@ -25,9 +26,12 @@ function buildFace(def: FontDef, display: FontDisplay): FontFace {
   })
 }
 
+let loadedNow = false
+
 /** 桌面端：挂载前加载完字体并加入文档，首帧即可使用。 */
 export async function loadWebFontsNow(): Promise<void> {
   if (typeof window === 'undefined' || typeof FontFace === 'undefined') return
+  loadedNow = true
   await Promise.all(FONTS.map(async (def) => {
     try {
       const face = buildFace(def, 'swap')
@@ -41,9 +45,10 @@ export async function loadWebFontsNow(): Promise<void> {
 
 let scheduled = false
 
-/** 移动端：首帧绘制后再加载，不参与 FCP/LCP 关键路径。 */
+/** 桌面端首帧前已加载则不再处理；移动端不补载，避免换字体导致 CLS。 */
 export function scheduleWebFonts(): void {
-  if (scheduled || typeof window === 'undefined' || typeof FontFace === 'undefined') return
+  if (loadedNow || scheduled || typeof window === 'undefined' || typeof FontFace === 'undefined') return
+  if (!window.matchMedia?.('(min-width: 768px)').matches) return
   scheduled = true
 
   const load = () => {

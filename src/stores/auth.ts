@@ -5,7 +5,22 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed, readonly } from 'vue'
-import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
+import type { LoginResponse } from '@/api/auth'
+
+// API 模块按需加载：认证页/控制台首屏不为整个 axios 运行时买单，
+// 登录、刷新、退出等动作真正发生时再加载对应 API。
+type AuthApiModule = typeof import('@/api/auth')
+type PasskeyApiModule = typeof import('@/api/passkey')
+let authApiPromise: Promise<AuthApiModule> | null = null
+let passkeyApiPromise: Promise<PasskeyApiModule> | null = null
+function loadAuthAPI(): Promise<AuthApiModule> {
+  if (!authApiPromise) authApiPromise = import('@/api/auth')
+  return authApiPromise
+}
+function loadPasskeyAPI(): Promise<PasskeyApiModule> {
+  if (!passkeyApiPromise) passkeyApiPromise = import('@/api/passkey')
+  return passkeyApiPromise
+}
 import type {
   User,
   LoginRequest,
@@ -102,9 +117,32 @@ export const useAuthStore = defineStore('auth', () => {
   // ==================== Actions ====================
 
   /**
+   * 首屏恢复登录态后的后台刷新推迟到空闲时：
+   * 先用 localStorage 里的用户信息完成首屏渲染，避免 /auth/me 与首屏主数据抢带宽。
+   */
+  function scheduleInitialRefresh(): void {
+    const run = () => {
+      if (!token.value) return
+      refreshUser().catch((error) => {
+        console.error('Failed to refresh user on init:', error)
+      })
+    }
+    if (typeof window === 'undefined') return
+    const idle = () => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(run, { timeout: 2000 })
+      } else {
+        window.setTimeout(run, 350)
+      }
+    }
+    // 等首屏绘制完成后再刷新：避免 auth API 动态导入进入 FCP 关键路径。
+    window.requestAnimationFrame(() => window.setTimeout(idle, 250))
+  }
+
+  /**
    * Initialize auth state from localStorage
    * Call this on app startup to restore session
-   * Also starts auto-refresh and immediately fetches latest user data
+   * Also starts auto-refresh and later fetches latest user data
    */
   function checkAuth(): void {
     const savedToken = localStorage.getItem(AUTH_TOKEN_KEY)
@@ -120,10 +158,8 @@ export const useAuthStore = defineStore('auth', () => {
         refreshTokenValue.value = savedRefreshToken
         tokenExpiresAt.value = savedExpiresAt ? parseInt(savedExpiresAt, 10) : null
 
-        // Immediately refresh user data from backend (async, don't block)
-        refreshUser().catch((error) => {
-          console.error('Failed to refresh user on init:', error)
-        })
+        // Defer background refresh until after first paint (async, never blocks mount)
+        scheduleInitialRefresh()
 
         // Start auto-refresh interval for user data
         startAutoRefresh()
@@ -213,6 +249,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
+      const { authAPI } = await loadAuthAPI()
       const response = await authAPI.refreshToken()
 
       // Update state
@@ -245,6 +282,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function login(credentials: LoginRequest): Promise<LoginResponse> {
     try {
+      const { authAPI, isTotp2FARequired } = await loadAuthAPI()
       const response = await authAPI.login(credentials)
 
       // If 2FA is required, return the response without setting auth state
@@ -272,6 +310,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function login2FA(tempToken: string, totpCode: string): Promise<User> {
     try {
+      const { authAPI } = await loadAuthAPI()
       const response = await authAPI.login2FA({ temp_token: tempToken, totp_code: totpCode })
       setAuthFromResponse(response)
       return user.value!
@@ -283,6 +322,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loginWithPasskey(proof?: ActionCaptchaRequestProof): Promise<User> {
     try {
+      const { passkeyAPI } = await loadPasskeyAPI()
       const response = await passkeyAPI.login(proof)
       setAuthFromResponse(response)
       return user.value!
@@ -336,6 +376,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function register(userData: RegisterRequest): Promise<User> {
     try {
+      const { authAPI } = await loadAuthAPI()
       const response = await authAPI.register(userData)
 
       // Use the common helper to set auth state
@@ -416,6 +457,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout(): Promise<void> {
     try {
       // Call API logout (revokes refresh token on server)
+      const { authAPI } = await loadAuthAPI()
       await authAPI.logout()
     } catch (err) {
       // 服务端吊销失败（网络/5xx/超时）不应阻止本地登出，否则用户点了退出仍处于登录态。
@@ -438,6 +480,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
+      const { authAPI } = await loadAuthAPI()
       const response = await authAPI.getCurrentUser()
       if (response.data.run_mode) {
         runMode.value = response.data.run_mode

@@ -279,7 +279,7 @@ import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscChannels'
 import { displayPlatform, formatRate } from '@/theme/utils/availableChannelPlatform'
 import type { Group, GroupPlatform } from '@/types'
 

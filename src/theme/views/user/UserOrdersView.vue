@@ -101,8 +101,22 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useAppStore } from '@/stores'
-import { paymentAPI } from '@/api/payment'
+import { useAppStore } from '@/stores/app'
+type PaymentApi = typeof import('@/api/payment')['paymentAPI']
+let paymentApiPromise: Promise<PaymentApi> | null = null
+function loadPaymentAPI(): Promise<PaymentApi> {
+  if (!paymentApiPromise) paymentApiPromise = import('@/api/payment').then((mod) => mod.paymentAPI)
+  return paymentApiPromise
+}
+const paymentAPI = new Proxy({} as PaymentApi, {
+  get(_target, prop) {
+    return (...args: unknown[]) => loadPaymentAPI().then((api) => {
+      const fn = (api as unknown as Record<string | symbol, unknown>)[prop]
+      if (typeof fn !== 'function') throw new TypeError('paymentAPI method missing: ' + String(prop))
+      return fn.apply(api, args)
+    })
+  },
+})
 import { getUserTablePageSize } from '@/theme/utils/tablePageSize'
 import { takeInitialOrders, takeInitialRefundEligibility } from '@/theme/utils/prefetchOrders'
 import { extractI18nErrorMessage } from '@/utils/apiError'

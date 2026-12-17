@@ -1,5 +1,6 @@
 import { createI18n } from 'vue-i18n'
 import { LOCALE_STORAGE_KEY } from './localeKey'
+import { LOCALE_PACKS, localePacksForPath, type LocalePack } from './routePacks'
 
 type LocaleCode = 'en' | 'zh'
 
@@ -8,9 +9,60 @@ type LocaleMessages = Record<string, any>
 const LOCALE_KEY = LOCALE_STORAGE_KEY
 const DEFAULT_LOCALE: LocaleCode = 'en'
 
+/**
+ * 首屏基础包只带所有页面共用 / 外壳用到的命名空间；
+ * 路由专属的大命名空间在 packs/ 下按需加载（见 routePacks.ts）。
+ */
 const localeLoaders: Record<LocaleCode, () => Promise<{ default: LocaleMessages }>> = {
+  en: () => import('./locales/en/core'),
+  zh: () => import('./locales/zh/core')
+}
+
+/** 管理端 / 兜底用完整用户端语言包（包含所有路由专属命名空间）。 */
+const fullLocaleLoaders: Record<LocaleCode, () => Promise<{ default: LocaleMessages }>> = {
   en: () => import('./locales/en'),
   zh: () => import('./locales/zh')
+}
+
+const packLoaders: Record<LocaleCode, Record<LocalePack, () => Promise<{ default: LocaleMessages }>>> = {
+  en: {
+    account: () => import('./locales/en/packs/account'),
+    profile: () => import('./locales/en/packs/profile'),
+    'admin-base': () => import('./locales/en/packs/admin-base'),
+    keys: () => import('./locales/en/packs/keys'),
+    usage: () => import('./locales/en/packs/usage'),
+    dashboard: () => import('./locales/en/packs/dashboard'),
+    monitor: () => import('./locales/en/packs/monitor'),
+    payment: () => import('./locales/en/packs/payment'),
+    'batch-image': () => import('./locales/en/packs/batch-image'),
+    mcp: () => import('./locales/en/packs/mcp'),
+    'key-usage': () => import('./locales/en/packs/key-usage'),
+    setup: () => import('./locales/en/packs/setup'),
+    affiliate: () => import('./locales/en/packs/affiliate'),
+    redeem: () => import('./locales/en/packs/redeem'),
+    legal: () => import('./locales/en/packs/legal'),
+    'custom-page': () => import('./locales/en/packs/custom-page'),
+    plaza: () => import('./locales/en/packs/plaza')
+  },
+  zh: {
+    account: () => import('./locales/zh/packs/account'),
+    profile: () => import('./locales/zh/packs/profile'),
+    'admin-base': () => import('./locales/zh/packs/admin-base'),
+    keys: () => import('./locales/zh/packs/keys'),
+    usage: () => import('./locales/zh/packs/usage'),
+    dashboard: () => import('./locales/zh/packs/dashboard'),
+    monitor: () => import('./locales/zh/packs/monitor'),
+    payment: () => import('./locales/zh/packs/payment'),
+    'batch-image': () => import('./locales/zh/packs/batch-image'),
+    mcp: () => import('./locales/zh/packs/mcp'),
+    'key-usage': () => import('./locales/zh/packs/key-usage'),
+    setup: () => import('./locales/zh/packs/setup'),
+    affiliate: () => import('./locales/zh/packs/affiliate'),
+    redeem: () => import('./locales/zh/packs/redeem'),
+    legal: () => import('./locales/zh/packs/legal'),
+    'custom-page': () => import('./locales/zh/packs/custom-page'),
+    plaza: () => import('./locales/zh/packs/plaza')
+  }
 }
 
 /**
@@ -60,12 +112,16 @@ const loadedAdminLocales = new Set<LocaleCode>()
 const adminRequests = new Map<LocaleCode, Promise<boolean>>()
 /** 是否请求过管理端文案（用于切语言时同步补载，避免管理端页面回退成 key） */
 let adminMessagesRequested = false
+const loadedFullLocales = new Set<LocaleCode>()
+const fullRequests = new Map<LocaleCode, Promise<void>>()
+const loadedPacks = new Set<string>()
+const packRequests = new Map<string, Promise<void>>()
 
 /**
- * 加载某语言的基础文案。
+ * 加载某语言的首屏基础文案。
  *
- * 并发安全：同一个语言只下载一次。这一点很关键——`loadAdminMessages()` 会先
- * 等基础包落地再合并管理端文案；如果两边各自加载，后完成的 `setLocaleMessage`
+ * 并发安全：同一个语言只下载一次。这一点很关键——loadAdminMessages() 会先
+ * 等基础包落地再合并管理端文案；如果两边各自加载，后完成的 setLocaleMessage
  * 会把已合并的管理端文案整包覆盖掉（首屏直开管理端时可能发生）。
  */
 export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
@@ -89,6 +145,59 @@ export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
   return task
 }
 
+/** 按需加载路由专属语言包（与路由 chunk 并行，挂载前完成）。 */
+export async function loadLocalePacks(locale: LocaleCode, packs: readonly LocalePack[]): Promise<void> {
+  if (!packs.length) return
+  await loadLocaleMessages(locale)
+  const loaders = packLoaders[locale]
+  await Promise.all(packs.map(async (pack) => {
+    const key = locale + ':' + pack
+    if (loadedPacks.has(key)) return
+    let pending = packRequests.get(key)
+    if (!pending) {
+      pending = loaders[pack]()
+        .then((module) => {
+          i18n.global.mergeLocaleMessage(locale, module.default)
+          loadedPacks.add(key)
+        })
+        .finally(() => {
+          packRequests.delete(key)
+        })
+      packRequests.set(key, pending)
+    }
+    await pending
+  }))
+}
+
+/** 路由守卫调用：确保当前路径需要的语言包已合入当前语言。 */
+export function ensureLocalePacksForPath(path: string, locale: LocaleCode = getLocale()): Promise<void> {
+  const packs = localePacksForPath(path)
+  if (!packs.length) return Promise.resolve()
+  return loadLocalePacks(locale, packs).catch((error) => {
+    console.error('[i18n] 路由语言包加载失败', error)
+  })
+}
+
+/** 管理端 / 切语言兜底：合并完整用户端语言包（不含 admin，admin 全量随后单独合并）。 */
+async function loadFullLocaleMessages(locale: LocaleCode): Promise<void> {
+  if (loadedFullLocales.has(locale)) return
+  const pending = fullRequests.get(locale)
+  if (pending) return pending
+  const task = fullLocaleLoaders[locale]()
+    .then((module) => {
+      const rest: LocaleMessages = { ...module.default }
+      delete rest.admin
+      i18n.global.mergeLocaleMessage(locale, rest)
+      loadedFullLocales.add(locale)
+      for (const pack of LOCALE_PACKS) loadedPacks.add(locale + ':' + pack)
+    })
+    .finally(() => {
+      fullRequests.delete(locale)
+    })
+  fullRequests.set(locale, task)
+  return task
+}
+
 /**
  * 按需加载当前语言的管理端全量文案并深合并。
  *
@@ -107,6 +216,9 @@ export async function loadAdminMessages(locale: LocaleCode = getLocale()): Promi
     // 已合并的管理端文案会被整包替换掉（直开 /admin 的启动竞态）。
     try {
       await loadLocaleMessages(locale)
+      // 管理端页面也复用到用户端命名空间（keys / payment / channelMonitorV2 / onboarding…），
+      // 统一补回完整用户端语言包，避免因路由拆分缺文案。
+      await loadFullLocaleMessages(locale)
     } catch (error) {
       console.error('[i18n] 基础语言包加载失败', error)
       return false
@@ -161,6 +273,14 @@ export async function setLocale(locale: string): Promise<void> {
   if (adminMessagesRequested) {
     const adminReady = await loadAdminMessages(locale)
     if (!adminReady) return
+  } else {
+    // 普通页面切语言：当前路由专属语言包也要一起换，避免切完出现原始 key。
+    const path = typeof window !== 'undefined' ? window.location.pathname : ''
+    try {
+      await loadLocalePacks(locale, localePacksForPath(path))
+    } catch (error) {
+      console.error('[i18n] 路由语言包加载失败', error)
+    }
   }
 
   i18n.global.locale.value = locale

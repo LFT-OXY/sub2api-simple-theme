@@ -153,6 +153,7 @@ import { buildDonutOption } from './distributionChart'
 import { formatCost, formatNumber, formatTokens, toFiniteNumber } from './distributionFormat'
 import { useChartTokens } from './useChartTokens'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
+import { chartAnimationEnabled } from '@/theme/utils/chartAnimation'
 import { use as useECharts } from 'echarts/core'
 import { createSeriesColorMap } from './seriesColors'
 import { PieChart } from 'echarts/charts'
@@ -371,7 +372,7 @@ const doughnutOption = computed(() => {
     asCost: props.metric === 'actual_cost',
     tokens: chartTokens.value,
     variant: 'boxed',
-    animated: !themeUpdating.value,
+    animated: !themeUpdating.value && chartAnimationEnabled,
   })
 })
 
@@ -385,7 +386,7 @@ const rankingDoughnutOption = computed(() => {
     asCost: true,
     tokens: chartTokens.value,
     variant: 'boxed',
-    animated: !themeUpdating.value,
+    animated: !themeUpdating.value && chartAnimationEnabled,
   })
 })
 

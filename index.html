@@ -79,6 +79,13 @@
             .then(function (r) { return r.ok ? r.json() : null })
             .then(function (j) { return j && j.code === 0 ? j.data : null })
             .catch(function () { return null })
+          // 安装状态检查：根路径接口，用原生 fetch 提前发起，避免入口再为此加载 axios。
+          window.__SETUP_STATUS_PREFETCH__ = fetch('/setup/status', {
+            headers: { 'Accept-Language': lang }
+          })
+            .then(function (r) { return r.ok ? r.json() : null })
+            .then(function (j) { return j && j.code === 0 ? j.data : null })
+            .catch(function () { return null })
 
           // 首屏主数据按当前路由提前发起（带登录态），与入口 JS/CSS 并行。
           // 自定义 API 前缀下若 404，请求返回 null，页面会回退到正常接口调用。
@@ -92,8 +99,21 @@
             } catch (e) {}
             var sep = path.indexOf('?') >= 0 ? '&' : '?'
             api[path] = fetch('/api/v1' + path + sep + 'timezone=' + encodeURIComponent(tz), { headers: headers })
-              .then(function (r) { return r.ok ? r.json() : null })
-              .then(function (j) { return j && j.code === 0 ? j.data : null })
+              .then(function (r) {
+                if (r.ok) return r.json()
+                // 非 2xx 也要把响应体读完，否则请求在 DevTools 里一直挂着，Lighthouse 会等到超时。
+                return r.text().then(function () { return null })
+              })
+              .then(function (j) {
+                var data = j && j.code === 0 ? j.data : null
+                if (data != null) {
+                  try {
+                    var resolved = window.__API_PREFETCH_RESOLVED__ || (window.__API_PREFETCH_RESOLVED__ = {})
+                    resolved[path] = data
+                  } catch (e) {}
+                }
+                return data
+              })
               .catch(function () { return null })
             return api[path]
           }
@@ -104,13 +124,71 @@
             '/topup/balance': ['/payment/checkout-info', '/subscriptions'],
             '/subscriptions': ['/payment/checkout-info', '/subscriptions'],
             '/purchase': ['/payment/checkout-info', '/subscriptions'],
-            '/monitor': ['/channel-monitors']
+            '/monitor': ['/channel-monitors'],
+            '/affiliate': ['/user/aff'],
+            '/settings/mcp': ['/user/mcp/config', '/user/mcp/grants'],
+            '/profile': ['/user/totp/status', '/user/passkeys'],
+            '/redeem': ['/redeem/history?page=1&page_size=20'],
+            '/batch-image': ['/keys?page=1&page_size=100&status=active&sort_by=created_at&sort_order=desc']
           }
-          var list = routes[location.pathname.replace(/\/+$/, '')] || []
+          var routePath = location.pathname.replace(/\/+$/, '')
+          // API 密钥页：卡片/表格首屏主数据与后续分组/渠道/费率请求分离，提前取首屏列表。
+          // 仅默认分页（10，存储项未设置）时预取，避免与用户自定义分页的查询键不一致。
+          // 订单页：列表 + 可退款渠道两项主数据在解析阶段就用原生 fetch 发起。
+          if (routePath === '/orders') {
+            try {
+              if (localStorage.getItem('auth_token') && localStorage.getItem('simple-theme-table-page-size') === null) {
+                routes['/orders'] = [
+                  '/payment/orders/my?page=1&page_size=10',
+                  '/payment/orders/refund-eligible-providers'
+                ]
+              }
+            } catch (e) {}
+          }
+          if (routePath === '/dashboard') {
+            try {
+              var dashNow = new Date();
+              var fmtDate = function (d) {
+                var m = d.getMonth() + 1, day = d.getDate();
+                return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+              };
+              var dashToday = fmtDate(dashNow);
+              var dashStart = new Date(dashNow); dashStart.setDate(dashStart.getDate() - 6);
+              var dashWeekStart = fmtDate(dashStart);
+              routes['/dashboard'] = [
+                '/usage/dashboard/stats',
+                '/usage/stats?start_date=' + dashToday + '&end_date=' + dashToday,
+                '/usage?start_date=' + dashWeekStart + '&end_date=' + dashToday + '&page=1&page_size=4&sort_by=created_at&sort_order=desc',
+                '/channel-monitors'
+              ];
+            } catch (e) {}
+          }
+          if (routePath === '/keys') {
+            try {
+              if (localStorage.getItem('auth_token') && localStorage.getItem('simple-theme-table-page-size') === null) {
+                var keysTableView = localStorage.getItem('simple-theme-keys-view') === 'table'
+                routes['/keys'] = [
+                  '/keys?page=1&page_size=10' + (keysTableView ? '&sort_by=id&sort_order=asc' : '&sort_by=created_at&sort_order=desc')
+                ]
+              }
+            } catch (e) {}
+          }
+          if (routePath === '/model-plaza') {
+            try { if (localStorage.getItem('auth_token')) routes['/model-plaza'] = ['/model-plaza', '/groups/available'] } catch (e) {}
+          }
+          var list = routes[routePath] || []
           for (var i = 0; i < list.length; i++) get(list[i])
           // 登录态下公告列表在多数控制台页挂载后立即拉取，提前并发请求。
           try {
-            if (localStorage.getItem('auth_token')) get('/announcements')
+            if (localStorage.getItem('auth_token')) {
+              get('/announcements')
+              // 控制台外壳的能力探测（MCP / 批量生图入口）也提前取好，
+              // 挂载时即可同步初始化状态，避免挂载后的二次渲染长任务。
+              if (/^\/(dashboard|keys|batch-image|usage|redeem|affiliate|available-channels|settings\/mcp|oauth\/mcp|profile|topup|subscriptions|purchase|orders|monitor|payment|model-plaza|custom)/.test(routePath)) {
+                get('/user/mcp/config')
+                get('/keys?page=1&page_size=100&status=active&sort_by=created_at&sort_order=desc')
+              }
+            }
           } catch (e) {}
         } catch (e) {}
       })()

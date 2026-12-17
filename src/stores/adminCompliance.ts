@@ -1,7 +1,14 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import adminComplianceAPI, { type AdminComplianceStatus } from '@/api/admin/compliance'
+import type { AdminComplianceStatus } from '@/api/admin/compliance'
 import { getLocale } from '@/i18n'
+
+type AdminComplianceApiModule = typeof import('@/api/admin/compliance')
+let adminComplianceApiPromise: Promise<AdminComplianceApiModule> | null = null
+function loadAdminComplianceAPI(): Promise<AdminComplianceApiModule> {
+  if (!adminComplianceApiPromise) adminComplianceApiPromise = import('@/api/admin/compliance')
+  return adminComplianceApiPromise
+}
 
 const FALLBACK_ZH_PHRASE = '我已阅读、理解并同意 Sub2API 部署与运营合规承诺'
 const FALLBACK_EN_PHRASE = 'I have read, understood, and agree to the Sub2API Deployment and Operation Compliance Commitment'
@@ -28,6 +35,7 @@ export const useAdminComplianceStore = defineStore('adminCompliance', () => {
     const version = stateVersion
     loading.value = true
     try {
+      const { default: adminComplianceAPI } = await loadAdminComplianceAPI()
       const nextStatus = await adminComplianceAPI.getStatus()
       if (version !== stateVersion) return nextStatus
       status.value = nextStatus
@@ -43,6 +51,7 @@ export const useAdminComplianceStore = defineStore('adminCompliance', () => {
     const version = stateVersion
     submitting.value = true
     try {
+      const { default: adminComplianceAPI } = await loadAdminComplianceAPI()
       const nextStatus = await adminComplianceAPI.accept({
         phrase,
         language: currentLocale.value

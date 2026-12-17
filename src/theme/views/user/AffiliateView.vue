@@ -271,14 +271,27 @@
 </template>
 
 <script lang="ts">
-import userAPI from '@/api/user'
 import type { UserAffiliateDetail } from '@/types'
+import { prefetchedOr } from '@/utils/apiPrefetch'
 
-// 路由 chunk 加载即发起首屏数据请求，早于组件挂载；挂载后的首次加载直接复用该 Promise。
-let initialDetailRequest: Promise<UserAffiliateDetail> | null = userAPI.getAffiliateDetail()
+type UserApi = typeof import('@/api/user')['default']
+let userApiPromise: Promise<UserApi> | null = null
+function loadUserAPI(): Promise<UserApi> {
+  if (!userApiPromise) userApiPromise = import('@/api/user').then((mod) => mod.default)
+  return userApiPromise
+}
+function fetchAffiliateDetail(): Promise<UserAffiliateDetail> {
+  return loadUserAPI().then((api) => api.getAffiliateDetail())
+}
+
+// 路由 chunk 加载即发起/复用首屏数据请求（优先复用 HTML 阶段的预取），挂载后的首次加载直接复用该 Promise。
+let initialDetailRequest: Promise<UserAffiliateDetail> | null =
+  prefetchedOr<UserAffiliateDetail>('/user/aff', fetchAffiliateDetail) ?? fetchAffiliateDetail()
 initialDetailRequest.catch(() => {})
 function takeInitialDetailRequest(): Promise<UserAffiliateDetail> {
-  const request = initialDetailRequest ?? userAPI.getAffiliateDetail()
+  const request = initialDetailRequest
+    ?? prefetchedOr<UserAffiliateDetail>('/user/aff', fetchAffiliateDetail)
+    ?? fetchAffiliateDetail()
   initialDetailRequest = null
   return request
 }
@@ -293,7 +306,7 @@ import EmptyState from '@/theme/components/common/EmptyState.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscAffiliate'
 import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -352,7 +365,9 @@ async function loadAffiliateDetail(silent = false): Promise<void> {
   }
   errorMessage.value = ''
   try {
-    const request = silent ? userAPI.getAffiliateDetail() : takeInitialDetailRequest()
+    const request = silent
+      ? loadUserAPI().then((api) => api.getAffiliateDetail())
+      : takeInitialDetailRequest()
     detail.value = await request
   } catch (error) {
     const message = extractApiErrorMessage(error, t('affiliate.loadFailed'))
@@ -381,7 +396,8 @@ async function transferQuota(): Promise<void> {
   if (!detail.value || detail.value.aff_quota <= 0 || transferring.value) return
   transferring.value = true
   try {
-    const resp = await userAPI.transferAffiliateQuota()
+    const api = await loadUserAPI()
+    const resp = await api.transferAffiliateQuota()
     appStore.showSuccess(t('affiliate.transfer.success', { amount: formatCurrency(resp.transferred_quota) }))
     await Promise.all([
       loadAffiliateDetail(true),

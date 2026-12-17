@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUserCoreCopy } from '@/composables/copy/userCore'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
@@ -16,7 +16,8 @@ const caps = useConsoleCapabilities()
 const { c } = useUserCoreCopy()
 const { c: navCopy } = useSimpleCopy()
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl, { allowRelative: true }))
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+// 能力状态由 ConsoleShell 延后探测并共享，这里只读；首屏不触发接口加载。
+const { canUseBatchImage } = useBatchImageAccess()
 
 interface QuickAction {
   to: string
@@ -42,9 +43,7 @@ const actions = computed(() => {
   return items
 })
 
-onMounted(() => {
-  void refreshBatchImageAccess()
-})
+
 </script>
 
 <template>
@@ -77,7 +76,7 @@ onMounted(() => {
         class="dash-quick__item"
       >
         <Icon name="questionCircle" class="dash-quick__icon" size="sm" aria-hidden="true" />
-        <span class="dash-quick__label">{{ navCopy('home.ctaDocs') }}</span>
+        <span class="dash-quick__label">{{ navCopy('nav.docs') }}</span>
       </a>
     </nav>
   </section>

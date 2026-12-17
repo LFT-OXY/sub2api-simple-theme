@@ -19,32 +19,36 @@
     <div class="filters__row">
       <span class="filters__label">{{ c('plaza.filter.platform') }}</span>
       <div class="filters__rail st-scrollbar-none" role="group" aria-label="platform">
-        <SegmentedControl :model-value="platform" layout="scroll" :label="c('plaza.filter.platform')"
-          :options="['all', ...platforms].map(p => ({ value: p, label: p === 'all' ? t('modelPlaza.filters.all') : p, disabled: p !== 'all' && !platformEnabled(p) }))"
-          @update:model-value="$emit('update:platform', $event)">
-          <template #option="{ option }">
+        <div class="st-seg st-seg--control st-seg--regular st-seg--scroll" role="group" :aria-label="c('plaza.filter.platform')">
+          <button v-for="option in ['all', ...platforms].map(p => ({ value: p, label: p === 'all' ? t('modelPlaza.filters.all') : p, disabled: p !== 'all' && !platformEnabled(p) }))"
+            :key="option.value" type="button" class="st-seg__item" :class="{ 'st-seg__item--active': platform === option.value }"
+            :aria-pressed="platform === option.value" :disabled="option.disabled" @click="$emit('update:platform', option.value)">
             <PlatformIcon v-if="option.value !== 'all'" :platform="option.value as GroupPlatform" size="xs" />
             {{ option.label }}
-          </template>
-        </SegmentedControl>
+          </button>
+        </div>
       </div>
     </div>
 
     <div class="filters__row">
       <span class="filters__label">{{ c('plaza.filter.group') }}</span>
       <div class="filters__rail st-scrollbar-none" role="group" aria-label="group">
-        <SegmentedControl :model-value="groupId" layout="scroll" :label="c('plaza.filter.group')"
-          :options="[{ value: 'all' as const, label: t('modelPlaza.filters.all') }, ...groups.map(g => ({ value: g.id, label: g.name, disabled: !groupEnabled(g) }))]"
-          @update:model-value="$emit('update:groupId', $event)" />
+        <div class="st-seg st-seg--control st-seg--regular st-seg--scroll" role="group" :aria-label="c('plaza.filter.group')">
+          <button v-for="option in [{ value: 'all' as const, label: t('modelPlaza.filters.all') }, ...groups.map(g => ({ value: g.id, label: g.name, disabled: !groupEnabled(g) }))]"
+            :key="option.value" type="button" class="st-seg__item" :class="{ 'st-seg__item--active': groupId === option.value }"
+            :aria-pressed="groupId === option.value" :disabled="'disabled' in option && option.disabled" @click="$emit('update:groupId', option.value)">{{ option.label }}</button>
+        </div>
       </div>
     </div>
 
     <div class="filters__row">
       <span class="filters__label">{{ c('plaza.filter.rate') }}</span>
       <div class="filters__rail st-scrollbar-none" role="group" aria-label="rate">
-        <SegmentedControl :model-value="rate" layout="scroll" :label="c('plaza.filter.rate')"
-          :options="[{ value: 'all' as const, label: t('modelPlaza.filters.all') }, ...rates.map(r => ({ value: r, label: `${r}x`, disabled: !rateEnabled(r) }))]"
-          @update:model-value="$emit('update:rate', $event)" />
+        <div class="st-seg st-seg--control st-seg--regular st-seg--scroll" role="group" :aria-label="c('plaza.filter.rate')">
+          <button v-for="option in [{ value: 'all' as const, label: t('modelPlaza.filters.all') }, ...rates.map(r => ({ value: r, label: `${r}x`, disabled: !rateEnabled(r) }))]"
+            :key="option.value" type="button" class="st-seg__item" :class="{ 'st-seg__item--active': rate === option.value }"
+            :aria-pressed="rate === option.value" :disabled="'disabled' in option && option.disabled" @click="$emit('update:rate', option.value)">{{ option.label }}</button>
+        </div>
       </div>
     </div>
 
@@ -74,12 +78,11 @@
 </template>
 
 <script setup lang="ts">
-import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PlatformIcon from '@/theme/components/common/PlatformIcon.vue'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 import type { GroupPlatform } from '@/types'
 
 const props = defineProps<{

@@ -175,7 +175,26 @@ import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useSubscriptionStore } from '@/stores/subscriptions'
-import { redeemAPI, type RedeemHistoryItem } from '@/api'
+import type { RedeemHistoryItem } from '@/api/redeem'
+import type { PaginatedResponse } from '@/types'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+
+type RedeemApi = typeof import('@/api/redeem')['redeemAPI']
+let redeemApiPromise: Promise<RedeemApi> | null = null
+function loadRedeemAPI(): Promise<RedeemApi> {
+  if (!redeemApiPromise) redeemApiPromise = import('@/api/redeem').then((mod) => mod.redeemAPI)
+  return redeemApiPromise
+}
+const redeemAPI = new Proxy({} as RedeemApi, {
+  get(_target, prop) {
+    return (...args: unknown[]) => loadRedeemAPI().then((api) => {
+      const fn = (api as unknown as Record<string | symbol, unknown>)[prop]
+      if (typeof fn !== 'function') throw new TypeError('redeemAPI method missing: ' + String(prop))
+      return fn.apply(api, args)
+    })
+  },
+})
+let initialHistoryPending = true
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
 import Icon from '@/theme/components/icons/Icon.vue'
@@ -321,7 +340,16 @@ const fetchHistory = async (page = 1) => {
   loadingHistory.value = true
   historyError.value = false
   try {
-    const result = await redeemAPI.getHistory(page, pageSize)
+    let result: PaginatedResponse<RedeemHistoryItem>
+    if (initialHistoryPending && page === 1 && pageSize === 20) {
+      initialHistoryPending = false
+      result = await (prefetchedOr<PaginatedResponse<RedeemHistoryItem>>(
+        '/redeem/history?page=1&page_size=20',
+        () => redeemAPI.getHistory(page, pageSize),
+      ) ?? redeemAPI.getHistory(page, pageSize))
+    } else {
+      result = await redeemAPI.getHistory(page, pageSize)
+    }
     if (request !== historyRequest) return
     history.value = result.items
     historyTotal.value = result.total

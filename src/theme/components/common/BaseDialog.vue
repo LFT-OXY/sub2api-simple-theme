@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 用户端弹窗样式只随 BaseDialog 异步块加载，首次打开弹窗前不进首屏 CSS。
+import '@/theme/styles/user-dialog.css'
 import { computed, nextTick, ref, watch } from 'vue'
 import { ConfigProvider, DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogClose } from 'reka-ui'
 import Icon from '@/theme/components/icons/Icon.vue'

@@ -1,8 +1,11 @@
-import subscriptionsAPI from '@/api/subscriptions'
 import type { UserSubscription } from '@/types'
-import { prefetchedOr } from './apiPrefetch'
+import { prefetchedOr } from '@/utils/apiPrefetch'
 
-const load = () => prefetchedOr<UserSubscription[]>('/subscriptions', () => subscriptionsAPI.getMySubscriptions()) ?? subscriptionsAPI.getMySubscriptions()
+function loadFromApi(): Promise<UserSubscription[]> {
+  return import('@/api/subscriptions').then((mod) => mod.default.getMySubscriptions())
+}
+
+const load = () => prefetchedOr<UserSubscription[]>('/subscriptions', loadFromApi) ?? loadFromApi()
 
 let initial: Promise<UserSubscription[]> | null = load()
 if (initial) void initial.catch(() => {})

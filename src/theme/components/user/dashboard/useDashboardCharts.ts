@@ -1,6 +1,14 @@
 import { onBeforeUnmount, shallowRef, watch } from 'vue'
-import { usageAPI } from '@/api/usage'
 import type { ModelStat, TrendDataPoint } from '@/types'
+import { lazyApi } from '@/theme/utils/lazyApi'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+const usageAPI = lazyApi<typeof import('@/api/usage')['usageAPI']>(() => import('@/api/usage').then((mod) => mod.usageAPI))
 import { formatDateLocalInput } from '@/utils/format'
 
 export type DashboardChartRange = 'today' | 'yesterday' | 'last7Days'
@@ -28,6 +36,7 @@ export function useDashboardCharts() {
     loading.value = true
     failed.value = false
     try {
+      await afterFirstPaint(250)
       const snapshot = await usageAPI.getDashboardSnapshotV2({
         ...getDashboardDateRange(range.value),
         granularity: granularity.value,
@@ -45,7 +54,8 @@ export function useDashboardCharts() {
     }
   }
 
-  watch([range, granularity], load, { immediate: true })
+  // 首次加载由图表挂载时显式触发；这里只响应范围/粒度切换。
+  watch([range, granularity], () => { void load() })
   onBeforeUnmount(() => { requestId += 1 })
 
   return { range, granularity, trend, models, loading, failed, load }

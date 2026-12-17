@@ -139,7 +139,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import { userAPI } from '@/api'
+import { lazyApi } from '@/theme/utils/lazyApi'
+const userAPI = lazyApi<typeof import('@/api/user')['userAPI']>(() => import('@/api/user').then((mod) => mod.userAPI))
 import { extractApiErrorMessage } from '@/utils/apiError'
 import type { NotifyEmailEntry } from '@/types'
 

@@ -184,7 +184,8 @@ import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import {
   persistOAuthTokenContext,
   getPublicSettings,

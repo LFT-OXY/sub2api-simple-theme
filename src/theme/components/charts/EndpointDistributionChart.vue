@@ -52,6 +52,7 @@ import { buildDonutOption } from './distributionChart'
 import { formatCost, formatNumber, formatTokens, toFiniteNumber } from './distributionFormat'
 import { useChartTokens } from './useChartTokens'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
+import { chartAnimationEnabled } from '@/theme/utils/chartAnimation'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeUpdating } from '@/utils/theme-transition'
@@ -119,7 +120,7 @@ const donutOption = computed(() => {
     asCost: false,
     tokens: chartTokens.value,
     variant: 'plain',
-    animated: !themeUpdating.value,
+    animated: !themeUpdating.value && chartAnimationEnabled,
   })
 })
 

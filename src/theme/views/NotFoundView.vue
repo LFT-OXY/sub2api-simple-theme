@@ -76,7 +76,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import UserShell from '@/theme/components/shell/UserShell.vue'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscNotFound'
 
 const router = useRouter()
 const route = useRoute()

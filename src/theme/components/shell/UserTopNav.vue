@@ -12,7 +12,7 @@
       </nav>
 
       <div class="nv__right">
-        <!-- 用户端工具组：明暗、配色、语言。首帧后挂载，先用等宽占位避免跳动。 -->
+        <!-- 用户端工具组：明暗、配色、语言（已去掉 reka 浮层依赖，首帧后挂载，先用等宽占位避免跳动） -->
         <div v-if="toolsReady" class="nv__tools">
           <span class="nv__tools-cell"><ThemeToggle /></span>
           <span class="nv__tools-sep" aria-hidden="true"></span>
@@ -80,13 +80,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAppStore, useAuthStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import BrandMark from './BrandMark.vue'
-// 公告铃铛首页不显示（见模板里的 !isHomeRoute），但静态 import 会把它依赖的
-// reka-ui（日历/浮层，约 176 kB）拖进首屏。改成异步组件后首页完全不加载这块。
+// 公告、工具组、账户卡片都不在首帧关键路径：异步按需下载，避免把公共浮层/Minio
+// 等依赖拖进未登录页；工具组首帧用等宽占位，绘制完成后再挂载。
 const AnnouncementPopover = defineAsyncComponent(() => import('./AnnouncementPopover.vue'))
-// 工具组与账户卡片依赖 reka-ui 浮层（约 41 kB gzip）。首帧先用等宽占位占住位置，
-// 绘制完成后再挂载，避免它们进入首屏关键路径。
 const ThemeToggle = defineAsyncComponent(() => import('./ThemeToggle.vue'))
 const PaletteSwitcher = defineAsyncComponent(() => import('./PaletteSwitcher.vue'))
 const LocaleSwitcher = defineAsyncComponent(() => import('@/theme/components/common/LocaleSwitcher.vue'))
@@ -203,7 +202,7 @@ async function signOut() {
 }
 
 onMounted(() => {
-  // 首帧绘制后再拉工具组 chunk（reka-ui 浮层），不参与 FCP/LCP 关键路径。
+  // 首帧绘制后再挂载工具组（不再依赖 reka，但仍不占用 FCP/LCP 关键路径）。
   toolsTimer = window.setTimeout(() => { toolsReady.value = true }, 100)
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', closeSheetOnOutside)

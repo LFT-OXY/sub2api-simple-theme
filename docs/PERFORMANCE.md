@@ -10,20 +10,26 @@
 | chunk | 原始 | gzip | 说明 |
 | --- | ---: | ---: | --- |
 | `AccountsView-*.js` | ~864 KB | ~181 KB | 上游管理端账户页；**路由懒加载** |
-| `vendor-echarts-*.js` | ~528 KB | ~184 KB | 图表库；图表异步组件首次进入视口/放行时才加载 |
 | `vendor-xlsx-*.js` | ~488 KB | ~160 KB | 报表导出库；只在导出时加载 |
 | `SettingsView-*.js` | ~443 KB | ~89 KB | 上游管理端设置页；懒加载 |
-| `index-*.js`（用户端入口） | ~160 KB | ~54 KB | kernel + App + 路由表 + axios；已不含 ConsoleShell / marked / DOMPurify / 主题动画库 |
-| `index-*.css`（用户端首屏样式） | ~120 KB | ~21 KB | 只含用户端用到的 Tailwind 类与主题样式 |
+| `axisBand-*.js`（ECharts 共享核心） | ~366 KB | ~127 KB | ECharts 由 Rollup 按图表类型拆分，图表异步组件首次加载时才下载 |
+| `vendor-chart-*.js` | ~176 KB | ~61 KB | 上游管理端 chart.js；懒加载 |
+| `vendor-vue-*.js` | ~113 KB | ~44 KB | vue / vue-router / pinia / @vue/* |
+| `index-*.js`（用户端入口） | ~68 KB | ~23 KB | kernel + App + 路由表；axios 等 API 模块已按需动态加载 |
+| `index-*.css`（入口样式） | ~2 KB | ~0.8 KB | 仅 NavigationProgress 等入口样式 |
+| `simple-theme-compat-*.css`（主题样式） | ~111 KB | ~19 KB | 经路由动态 chunk 的 CSS 预载注入，不阻塞入口 HTML |
 | `style-admin-*.css`（管理端/安装向导样式） | ~214 KB | ~29 KB | 只在 `requiresAdmin` 路由或 `/setup` 按需加载 |
-| 语言包（zh / en 基础包） | ~127 / ~134 KB | ~42 / ~40 KB | 按语言预载；管理端语言包仍按路由懒加载 |
-| `vendor-vue-*.js` / `vendor-i18n-*.js` | ~117 / ~42 KB | ~46 / ~13 KB | 已按依赖拆分 |
+| 语言包（zh / en） | core + packs | 按路由 | 由 `i18n/routePacks.ts` 与构建期预载脚本按当前路由只预载所需 pack；管理端语言包仍按路由懒加载 |
 
-`vite.config.ts` 的 `manualChunks` 仅显式分组 `vendor-vue`（精确匹配包名，避免 `@floating-ui/vue` 被误并入形成循环）、`vendor-i18n`、`vendor-ui`、`vendor-chart`、`vendor-echarts`、`vendor-xlsx`、`vendor-stripe`、`vendor-dompurify`；reka-ui 等交回 Rollup 按路由自动拆分，减少单页无效下载。`chunkSizeWarningLimit` 仍为 900。
+`vite.config.ts` 的 `manualChunks` 仅显式分组 `app-shell-core`（UserShell / UserTopNav / UserTabBar）、`theme-ui-core`（BrandMark / Icon / 基础文案与主题样式）、`vendor-vue`（精确匹配包名，避免 `@floating-ui/vue` 被误并入形成循环）、`vendor-i18n`、`vendor-ui`、`vendor-chart`、`vendor-xlsx`、`vendor-stripe`、`vendor-dompurify`；ECharts 与 reka-ui 等交回 Rollup 按路由自动拆分，减少单页无效下载。`chunkSizeWarningLimit` 仍为 900。
 
 ### 首屏关键路径
 
-- **入口拆包**：`ConsoleShell`、`AnnouncementPopup`（marked + DOMPurify）、`AdminComplianceDialog`、主题切换动画库均为异步组件/动态 import，公共页与登录页不下载控制台代码。
+- **入口拆包**：`ConsoleShell`、`AnnouncementPopup`（marked + DOMPurify）、`AdminComplianceDialog`、主题切换动画库均为异步组件/动态 import，公共页与登录页不下载控制台代码；认证 / Passkey / 支付 / 订阅 / 合规等 API 模块按需动态 import，入口不再包含 axios 运行时。
+- **外壳拆分**：`ConsoleShell` 拆出异步 `ConsoleRail`（桌面）与 `ConsoleDrawer`（移动端首次打开抽屉才加载），`ThemeToggle` / `LocaleSwitcher` / `ConsoleBalance` / `UserAccountCard` / `UserContextMenu` / `TourHost` 均按需加载；主题样式随 `theme-ui-core` 分片经路由 CSS 预载注入，入口只保留 `index.css`。
+- **首帧后渲染**：`App.vue` 用 rAF 门控路由内容（`contentReady`），匿名首页/登录等路由 chunk 不进入 FCP 关键图；控制台页的图表、底部区块、安全卡等用异步组件 + IntersectionObserver，登录态首次 `/auth/me` 刷新与路由预取推迟到首屏绘制之后。
+- **页面内按需拆分**：`BatchImageGuideView` 的 4 个弹窗、预览缓存与引导文案（`GuideDialog`）、`KeyFormDialog`、日期范围面板 `UserDateRangePickerPanel`、`TotpLoginModal`、`SubscriptionPlanCard`、`MonitorDetailDialog` 等均按需加载；`misc` 文案按域拆分为 `miscPlaza` / `miscStatus` / `miscChannels` 等独立模块。
+- **模型广场**：`ModelPlazaView` 的 `PlazaCatalog` 为异步组件；价目表 `PlazaModelPricingTable` 模块在首帧后预加载，加载完成后一次性挂载全部分组并在同一帧渲染出完整高度，避免逐个分组插入或异步组件补渲染造成的 CLS。
 - **路由预载**：构建期在 `index.html` 内联按当前路径预载对应页面 chunk 及其静态依赖闭包；登录态下才追加预载 `ConsoleShell` 闭包。非匹配路径不预载。
 - **按需样式**：用户端 Tailwind 只扫描用户端文件；管理端/安装向导的样式由 `tailwind.admin.config.js` + `src/style-admin.css` 单独生成，进入管理端或 `/setup` 时动态加载。
 - **字体**：桌面端在挂载前加载 Inter / Space Grotesk / JetBrains Mono 拉丁子集（避免字体交换重置 LCP）；移动端首帧用系统回退字体，`load` 后空闲时以 `display: optional` 加载，不与首屏抢带宽。
@@ -93,17 +99,18 @@
 | p95 | 6.1 ms |
 | 超过 32 ms 的帧 | 0 |
 
-本地 `preview` 冷缓存 Lighthouse 性能（全部主题页面）：
+本地 `preview`（`localhost:4173` 代理后端 8891）冷缓存 Lighthouse 性能（全部 38 个主题页面，匿名 22 + 登录 16）：
 
 | 预设 | 结果 |
 | --- | --- |
-| Desktop | 全部页面 Performance 100 |
+| Desktop | 全部 38 页 Performance ≥ 95：35 页 100，/topup 98、/usage 97、/batch-image 99 |
+| Mobile（Slow 4G + 4x CPU 模拟） | 全部 38 页 Performance ≥ 95：26 页 100、12 页 99，最低 99；FCP/LCP 约 1.4–1.7 s，TBT ≤ 50 ms，CLS ≤ 0.007 |
 
 ## 四、后续可选优化
 
 1. 用 `rollup-plugin-visualizer` 生成 treemap，确认用户端入口 chunk 的具体构成（需引入 devDependency）。
 2. 管理端页面拆包需要上游改动：把大弹窗 / 图表改成异步组件。
-3. 移动端模拟（Slow 4G + 4x CPU）在数据量大的控制台页面仍受入口 axios / vue-i18n / 首屏数据往返限制，可继续按路由拆语言包与首屏数据预取。
+3. 移动端模拟（Slow 4G + 4x CPU）目前全部页面 ≥ 99 分；剩余 99 分页面受 FCP 关键图内的 `vendor-vue`（~44 KB gzip）与入口 chunk（~23 KB gzip）字节数限制。若后续要求全 100，可继续从入口拆出非首帧必需的 store 逻辑/路由辅助代码，或进一步缩小 vendor-vue 组成。
 
 ## 五、基线命令
 

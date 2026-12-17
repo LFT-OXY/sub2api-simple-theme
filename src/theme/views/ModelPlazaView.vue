@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ModelPlazaContent from '@/theme/components/modelPlaza/ModelPlazaContent.vue'
-import PlazaCatalog from '@/theme/components/modelPlaza/PlazaCatalog.vue'
-import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
+// 控制台形态的目录（含 reka-ui Accordion 与调价弹窗）只在登录后的控制台外壳里使用，独立形态不加载。
+const PlazaCatalog = defineAsyncComponent(() => import('@/theme/components/modelPlaza/PlazaCatalog.vue'))
+import type { ModelPlazaResponse } from '@/api/modelPlaza'
 import { takeInitialModelPlaza } from '@/theme/utils/prefetchModelPlaza'
 import { useAppStore } from '@/stores/app'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 
 const appStore = useAppStore()
 const { c } = useMiscCopy()
@@ -38,7 +39,7 @@ async function loadPlaza() {
   try {
     const response = requestFromPrefetch
       ? await requestFromPrefetch
-      : await getModelPlaza({ signal: controller.signal })
+      : await import('@/api/modelPlaza').then((mod) => mod.getModelPlaza({ signal: controller.signal }))
     if (!controller.signal.aborted) data.value = response
   } catch {
     if (!controller.signal.aborted) loadFailed.value = true

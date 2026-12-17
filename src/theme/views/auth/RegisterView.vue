@@ -320,15 +320,10 @@ import EmailOAuthButtons from '@/theme/components/auth/EmailOAuthButtons.vue'
 const LoginAgreementPrompt = defineAsyncComponent(() => import('@/theme/components/auth/LoginAgreementPrompt.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
 const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
-import { useAuthStore, useAppStore } from '@/stores'
-import {
-  buildOAuthLoginStartURL,
-  isWeChatWebOAuthEnabled,
-  startOAuthLogin,
-  type OAuthLoginStart,
-  validatePromoCode,
-  validateInvitationCode
-} from '@/api/auth'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { buildOAuthLoginStartURL, isWeChatWebOAuthEnabled } from '@/utils/authHelpers'
+import type { OAuthLoginStart } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
 import {
@@ -675,6 +670,7 @@ async function validatePromoCodeDebounced(code: string): Promise<void> {
   promoValidating.value = true
 
   try {
+    const { validatePromoCode } = await import('@/api/auth')
     const result = await validatePromoCode(code)
 
     if (result.valid) {
@@ -745,6 +741,7 @@ async function validateInvitationCodeDebounced(code: string): Promise<void> {
   invitationValidating.value = true
 
   try {
+    const { validateInvitationCode } = await import('@/api/auth')
     const result = await validateInvitationCode(code)
 
     if (result.valid) {
@@ -831,6 +828,7 @@ async function handleOAuthStart(request: OAuthLoginStart): Promise<void> {
     const proof = await turnstileRef.value?.verifyAction()
     if (!proof) return
 
+    const { startOAuthLogin } = await import('@/api/auth')
     const result = await startOAuthLogin(
       request,
       tencentCaptchaEnabled.value

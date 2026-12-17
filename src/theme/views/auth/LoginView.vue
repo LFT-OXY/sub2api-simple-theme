@@ -190,18 +190,15 @@ import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
 import EmailOAuthButtons from '@/theme/components/auth/EmailOAuthButtons.vue'
 // 协议弹窗依赖 reka Dialog，仅在开启协议功能时渲染/下载。
 const LoginAgreementPrompt = defineAsyncComponent(() => import('@/theme/components/auth/LoginAgreementPrompt.vue'))
-import TotpLoginModal from '@/theme/components/auth/TotpLoginModal.vue'
+// 2FA 弹窗只在密码校验通过且开启二次验证时出现，按需加载。
+const TotpLoginModal = defineAsyncComponent(() => import('@/theme/components/auth/TotpLoginModal.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
 const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
-import { useAuthStore, useAppStore } from '@/stores'
-import {
-  buildOAuthLoginStartURL,
-  isTotp2FARequired,
-  isWeChatWebOAuthEnabled,
-  startOAuthLogin,
-  type OAuthLoginStart
-} from '@/api/auth'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { buildOAuthLoginStartURL, isTotp2FARequired, isWeChatWebOAuthEnabled } from '@/utils/authHelpers'
+import type { OAuthLoginStart } from '@/api/auth'
 import type {
   ActionCaptchaRequestProof,
   LoginAgreementDocument,
@@ -284,7 +281,7 @@ const captchaEnabled = computed(
 const show2FAModal = ref<boolean>(false)
 const totpTempToken = ref<string>('')
 const totpUserEmailMasked = ref<string>('')
-const totpModalRef = ref<InstanceType<typeof TotpLoginModal> | null>(null)
+const totpModalRef = ref<{ setVerifying: (value: boolean) => void; setError: (message: string) => void } | null>(null)
 
 const formData = reactive({
   email: '',
@@ -691,6 +688,7 @@ async function handleOAuthStart(request: OAuthLoginStart): Promise<void> {
     const proof = await turnstileRef.value?.verifyAction()
     if (!proof) return
 
+    const { startOAuthLogin } = await import('@/api/auth')
     const result = await startOAuthLogin(
       request,
       tencentCaptchaEnabled.value
@@ -737,7 +735,7 @@ async function handle2FAVerify(code: string): Promise<void> {
     const redirectTo = (router.currentRoute.value.query.redirect as string) || '/dashboard'
     await router.push(redirectTo)
   } catch (error: unknown) {
-    const message = extractI18nErrorMessage(error, t, 'auth.errors', t('profile.totp.loginFailed'))
+    const message = extractI18nErrorMessage(error, t, 'auth.errors', t('auth.totpLoginFailed'))
 
     if (totpModalRef.value) {
       totpModalRef.value.setError(message)

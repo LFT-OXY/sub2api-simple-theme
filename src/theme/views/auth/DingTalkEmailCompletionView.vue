@@ -32,7 +32,8 @@ import PendingOAuthCreateAccountForm, {
   type PendingOAuthCreateAccountPayload
 } from '@/theme/components/auth/PendingOAuthCreateAccountForm.vue'
 import { apiClient } from '@/api/client'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import {
   persistOAuthTokenContext,
   type PendingOAuthExchangeResponse

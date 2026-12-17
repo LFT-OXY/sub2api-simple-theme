@@ -1,65 +1,15 @@
 <template>
   <div class="st-root st-root--user-palette st-grain cc" :class="{ 'cc--rail-collapsed': railCollapsed }">
-    <div class="cc__rail-column">
-      <aside class="cc__rail" :class="{ 'cc__rail--collapsed': railCollapsed }">
-        <div class="cc__rail-head">
-          <BrandMark to="/dashboard" class="cc__brand" :aria-label="railCollapsed && brandName ? brandName : undefined" />
-          <span v-if="railVersion" class="cc__rail-version st-num" :title="railVersion" :aria-hidden="railCollapsed">{{ railVersion }}</span>
-        </div>
-
-        <nav id="cc-rail-nav" ref="railNavEl" class="cc__rail-nav" data-tour="rail-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
-          <span class="cc__rail-slider" :class="{ 'cc__rail-slider--motion': railSliderMoving }"
-            :style="railSliderStyle" aria-hidden="true"></span>
-          <div v-for="group in railGroups" :key="group.key" class="cc__rail-group" role="group" :aria-label="group.label">
-            <span class="cc__nav-caption" aria-hidden="true">{{ group.label }}</span>
-            <router-link
-              v-for="item in group.items"
-              :key="item.to"
-              :to="item.to"
-              class="cc__rail-item"
-              :data-tour="item.to === '/keys' ? 'rail-keys' : undefined"
-              :aria-label="item.label"
-              :title="railCollapsed ? item.label : undefined"
-              :class="{ 'cc__rail-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
-              @pointerenter="preloadRouteFromEvent(item.to)"
-              @pointerdown="preloadRouteFromEvent(item.to)"
-              @focus="preloadRouteFromEvent(item.to)"
-            >
-              <span class="cc__rail-ico" aria-hidden="true">
-                <span v-if="item.iconSvg" class="cc__custom-ico" v-html="item.iconSvg"></span>
-                <Icon v-else :name="iconFor(item.to)" size="md" :stroke-width="1.6" />
-              </span>
-              <span class="cc__rail-label">{{ item.label }}</span>
-            </router-link>
-          </div>
-        </nav>
-
-        <div class="cc__rail-prefs">
-          <div class="cc__rail-theme">
-            <div class="cc__rail-theme-tabs" :inert="railCollapsed" :aria-hidden="railCollapsed">
-              <ThemeToggle variant="tabs" />
-            </div>
-            <div class="cc__rail-theme-icon" :inert="!railCollapsed" :aria-hidden="!railCollapsed">
-              <ThemeToggle variant="icon" />
-            </div>
-          </div>
-          <button
-            type="button"
-            class="cc__rail-toggle"
-            aria-controls="cc-rail-nav"
-            :aria-expanded="!railCollapsed"
-            :aria-label="railToggleLabel"
-            :title="railToggleLabel"
-            @click="railCollapsed = !railCollapsed"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-              <path d="M9 5v14" />
-              <path class="cc__rail-toggle-chevron" d="m16 9-3 3 3 3" />
-            </svg>
-          </button>
-        </div>
-      </aside>
+    <div v-if="isDesktop" class="cc__rail-column">
+      <ConsoleRail
+        v-model:collapsed="railCollapsed"
+        :groups="railGroups"
+        :brand-name="brandName"
+        :rail-version="railVersion"
+        :pending-to="pendingTo"
+        :nav-capture="onNavCapture"
+        :preload-route="preloadRouteFromEvent"
+      />
     </div>
 
     <div class="cc__body">
@@ -93,86 +43,49 @@
               <LocaleSwitcher v-if="isDesktop" class="cc__top-lang" />
               <AnnouncementPopover class="cc__top-announcement" />
 
-              <PopoverRoot v-model:open="menuOpen" :modal="false">
-                <PopoverTrigger as-child>
-                  <button
-                    class="cc__user-trigger"
-                    :class="{ 'cc__user-trigger--open': menuOpen }"
-                    type="button"
-                    :aria-label="c('nav.account')"
-                  >
-                    <span class="cc__avatar" aria-hidden="true">
-                      <img v-if="avatarUrl" :src="avatarUrl" alt="" />
-                      <span v-else>{{ initial }}</span>
-                    </span>
-                    <span class="cc__user-copy">
-                      <span class="cc__user-name">{{ displayName }}</span>
-                    </span>
-                    <svg class="cc__user-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                      <path d="M4.5 6l3.5 4 3.5-4" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                </PopoverTrigger>
+              <div ref="userMenuRef" class="cc__user">
+                <button
+                  class="cc__user-trigger"
+                  :class="{ 'cc__user-trigger--open': menuOpen }"
+                  type="button"
+                  :aria-label="c('nav.account')"
+                  aria-haspopup="menu"
+                  :aria-expanded="menuOpen"
+                  @click="menuOpen = !menuOpen"
+                >
+                  <span class="cc__avatar" aria-hidden="true">
+                    <img v-if="avatarUrl" :src="avatarUrl" alt="" />
+                    <span v-else>{{ initial }}</span>
+                  </span>
+                  <span class="cc__user-copy">
+                    <span class="cc__user-name">{{ displayName }}</span>
+                  </span>
+                  <svg class="cc__user-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <path d="M4.5 6l3.5 4 3.5-4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
 
-                <PopoverPortal>
-                  <PopoverContent
-                    as-child
-                    align="end"
-                    :side-offset="8"
-                    :collision-padding="12"
-                  >
-                    <div class="cc__user-card">
-                      <UserAccountCard
-                        :palette="palette"
-                        show-tour
-                        @select-palette="palette = $event"
-                        @navigate="menuOpen = false"
-                        @logout="signOut"
-                        @start-tour="startTourFromMenu"
-                      />
-                    </div>
-                  </PopoverContent>
-                </PopoverPortal>
-              </PopoverRoot>
-            </div>
-          </div>
-          <transition name="cc-drawer">
-            <div v-if="drawerOpen" id="cc-drawer" ref="drawerRef" class="cc__drawer" @click.stop>
-              <nav ref="drawerLinksEl" class="cc__drawer-links" data-tour="drawer-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
-                <span class="cc__drawer-slider" :class="{ 'cc__drawer-slider--motion': drawerSliderMoving }"
-                  :style="drawerSliderStyle" aria-hidden="true"></span>
-                <div v-for="group in railGroups" :key="group.key" class="cc__drawer-group" role="group" :aria-label="group.label">
-                  <span class="cc__nav-caption" aria-hidden="true">{{ group.label }}</span>
-                  <router-link
-                    v-for="item in group.items"
-                    :key="item.to"
-                    :to="item.to"
-                    class="cc__drawer-item"
-                    :data-tour="item.to === '/keys' ? 'drawer-keys' : undefined"
-                    :class="{ 'cc__drawer-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
-                    @pointerenter="preloadRouteFromEvent(item.to)"
-                    @pointerdown="preloadRouteFromEvent(item.to)"
-                  >
-                    <span class="cc__drawer-ico" aria-hidden="true">
-                      <span v-if="item.iconSvg" class="cc__custom-ico" v-html="item.iconSvg"></span>
-                      <Icon v-else :name="iconFor(item.to)" size="md" :stroke-width="1.6" />
-                    </span>
-                    <span class="cc__drawer-label">{{ item.label }}</span>
-                  </router-link>
-                </div>
-              </nav>
-              <div class="cc__drawer-prefs">
-                <div class="cc__drawer-row">
-                  <span class="cc__drawer-row-label">{{ c('console.theme') }}</span>
-                  <ThemeToggle variant="tabs" class="cc__drawer-theme" />
-                </div>
-                <div class="cc__drawer-row">
-                  <span class="cc__drawer-row-label">{{ c('console.language') }}</span>
-                  <LocaleSwitcher block class="cc__drawer-lang" />
+                <div v-if="menuOpen" class="cc__user-card">
+                  <UserAccountCard
+                    :palette="palette"
+                    show-tour
+                    @select-palette="palette = $event"
+                    @navigate="menuOpen = false"
+                    @logout="signOut"
+                    @start-tour="startTourFromMenu"
+                  />
                 </div>
               </div>
             </div>
-          </transition>
+          </div>
+          <ConsoleDrawer
+            v-if="drawerMounted"
+            :open="drawerOpen"
+            :groups="railGroups"
+            :pending-to="pendingTo"
+            :nav-capture="onNavCapture"
+            :preload-route="preloadRouteFromEvent"
+          />
         </div>
       </header>
 
@@ -183,41 +96,49 @@
       </main>
 
     </div>
-    <UserContextMenu />
+    <UserContextMenu v-if="contextMenuMounted" />
     <ConsoleTourHost ref="tourHostRef" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useLocalStorage } from '@vueuse/core'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
-import { mcpAPI } from '@/api/mcp'
-import BrandMark from './BrandMark.vue'
 import { Icon } from '@/theme/components/icons'
 import { iconForNav } from './navIcons'
-import UserAccountCard from './UserAccountCard.vue'
 import { useUserPalette } from './userPalette'
-import ThemeToggle from './ThemeToggle.vue'
+
 import AnnouncementPopover from './AnnouncementPopover.vue'
-import ConsoleBalance from './ConsoleBalance.vue'
-import LocaleSwitcher from '@/theme/components/common/LocaleSwitcher.vue'
-import { useAppStore, useAuthStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { sanitizeUrl } from '@/utils/url'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
-import { SLIDE_DURATION, useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
+import { prefetchedSync } from '@/utils/apiPrefetch'
+import { SLIDE_DURATION } from '@/theme/composables/useSlidingIndicator'
 import { provideUserShell } from '@/composables/useUserShell'
-import UserContextMenu from './UserContextMenu.vue'
 import ConsoleTourHost from '@/theme/onboarding/ConsoleTourHost.vue'
 import { useContextMenu } from '@/theme/composables/useUserContextMenu'
 import type { UserContextMenuItem } from '@/theme/composables/useUserContextMenu'
 import { useClipboard } from '@/composables/useClipboard'
 import { parseContactInfo } from '@/theme/utils/contactChannels'
 import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
+
+// 非首屏组件按需加载：
+// - 账户卡片只在点开菜单时挂载（内部用到配色二级浮层）；
+// - 右键菜单只在真正发生 contextmenu 时挂载。
+// 新手引导宿主本身很轻（只维护入口提示），重运行时由它在点击开始后异步加载。
+const UserAccountCard = defineAsyncComponent(() => import('./UserAccountCard.vue'))
+// 顶栏余额仅桌面端显示；语言切换仅桌面顶栏或移动端抽屉打开时出现——二者都按需加载。
+const ConsoleBalance = defineAsyncComponent(() => import('./ConsoleBalance.vue'))
+const LocaleSwitcher = defineAsyncComponent(() => import('@/theme/components/common/LocaleSwitcher.vue'))
+// 桌面侧栏与移动端抽屉各自独立成块：桌面端挂载侧栏时才加载，窄屏抽屉首次打开才加载，
+// 窄屏首屏既不下发侧栏/主题开关/语言切换代码，也不包含抽屉模板。
+const ConsoleRail = defineAsyncComponent(() => import('./ConsoleRail.vue'))
+const ConsoleDrawer = defineAsyncComponent(() => import('./ConsoleDrawer.vue'))
+const UserContextMenu = defineAsyncComponent(() => import('./UserContextMenu.vue'))
 
 // 告诉页面里的 UserShell：外壳已经在 App 层，别再渲染一遍导航
 provide('consoleShellActive', true)
@@ -231,7 +152,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const caps = useConsoleCapabilities()
-const { openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu()
+const { state: contextMenuState, openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu()
 const { copyToClipboard } = useClipboard()
 const lc = (zh: string, en: string) => (String(locale.value ?? '').toLowerCase().startsWith('zh') ? zh : en)
 // 品牌未知时为空串：此时不写 aria-label，避免读屏念出兜底品牌
@@ -252,28 +173,75 @@ function isActive(to: string) {
 }
 
 // 桌面折叠状态与移动端抽屉状态独立，跨断点时保留桌面偏好。
-const railCollapsed = useLocalStorage(STORAGE_KEYS.railCollapsed, false)
-const railToggleLabel = computed(() => c(railCollapsed.value ? 'console.expand' : 'console.collapse'))
+function readRailCollapsed(): boolean {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.railCollapsed)
+    return raw === 'true' || raw === '1'
+  } catch {
+    return false
+  }
+}
+const railCollapsed = ref<boolean>(readRailCollapsed())
+watch(railCollapsed, (value) => {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.railCollapsed, value ? 'true' : 'false')
+  } catch {
+    // 存不了就只在本次会话生效
+  }
+})
 
 const mcpEnabled = computed(() => appStore.cachedPublicSettings?.mcp_enabled === true)
-const canUseMcp = ref(false)
+const MCP_CONFIG_PREFETCH = '/user/mcp/config'
+type McpConfigData = { resource?: string }
+// HTML 阶段已经预取过配置时同步初始化，避免挂载后再更新状态触发整壳重渲染。
+const prefetchedMcpConfig = prefetchedSync<McpConfigData>(MCP_CONFIG_PREFETCH)
+const canUseMcp = ref(Boolean(prefetchedMcpConfig && sanitizeUrl(prefetchedMcpConfig.resource ?? '')))
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const userId = computed(() => authStore.isAuthenticated ? user.value?.id : undefined)
 
-watch([userId, mcpEnabled], async ([id, enabled], _, onCleanup) => {
+/** 能力探测（MCP / 批量生图）不参与首屏：等首屏绘制完成、浏览器空闲后再发，避免探测模块进入关键路径。 */
+function scheduleIdle(task: () => void): void {
+  if (typeof window === 'undefined') return
+  const run = () => {
+    const idle = window.requestIdleCallback
+    if (typeof idle === 'function') idle(task, { timeout: 2000 })
+    else window.setTimeout(task, 350)
+  }
+  window.requestAnimationFrame(() => window.setTimeout(run, 250))
+}
+
+watch([userId, mcpEnabled], ([id, enabled], _, onCleanup) => {
+  if (id === undefined || !enabled) {
+    canUseMcp.value = false
+    return
+  }
+  const cached = prefetchedSync<McpConfigData>(MCP_CONFIG_PREFETCH)
+  if (cached) {
+    const value = Boolean(sanitizeUrl(cached.resource ?? ''))
+    if (canUseMcp.value !== value) canUseMcp.value = value
+    return
+  }
   canUseMcp.value = false
-  if (id === undefined || !enabled) return
   let current = true
   onCleanup(() => { current = false })
-  try {
-    const config = await mcpAPI.getConnectionConfig()
-    if (current) canUseMcp.value = Boolean(sanitizeUrl(config?.resource ?? ''))
-  } catch {
-    // 连接配置不可用时，入口保持隐藏。
-  }
+  scheduleIdle(() => {
+    if (!current) return
+    // 探测接口按需加载：axios 与 API 模块不进外壳首屏关键路径。
+    void import('@/api/mcp')
+      .then(({ mcpAPI }) => mcpAPI.getConnectionConfig())
+      .then((config) => {
+        if (current) canUseMcp.value = Boolean(sanitizeUrl(config?.resource ?? ''))
+      })
+      .catch(() => {
+        // 连接配置不可用时，入口保持隐藏。
+      })
+  })
 }, { immediate: true })
 
-watch(userId, () => { void refreshBatchImageAccess(true) }, { immediate: true })
+watch(userId, () => {
+  // 预取已同步初始化时不会发请求；没有预取才在空闲时探测。
+  scheduleIdle(() => { void refreshBatchImageAccess() })
+}, { immediate: true })
 watch(() => route.name, (name, previous) => {
   if (previous === 'Keys' && name !== 'Keys') void refreshBatchImageAccess(true)
 })
@@ -334,7 +302,7 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
       items: [
         // API 密钥是「拿模型 / 渠道去调用」的入口，和模型、渠道同组，排第一位
         { to: '/keys', label: c('nav.passes') },
-        ...(caps.modelPlaza.value ? [{ to: '/model-plaza', label: t('modelPlaza.title') }] : []),
+        ...(caps.modelPlaza.value ? [{ to: '/model-plaza', label: lc('模型广场', 'Model Plaza') }] : []),
         ...(caps.availableChannels.value ? [{ to: '/available-channels', label: c('nav.channels') }] : []),
         ...(caps.channelMonitor.value ? [{ to: '/monitor', label: t('nav.channelStatus') }] : []),
       ],
@@ -360,7 +328,7 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
       : []),
     ...(customPageLinks.value.length ? [{
       key: 'other',
-      label: t('dashboard.consoleResources'),
+      label: lc('其他', 'Resources'),
       items: customPageLinks.value,
     }] : []),
   ]
@@ -403,81 +371,19 @@ watch(() => route.path, () => {
   pendingTo.value = null
 })
 
-/* ---- 滑动高亮胶囊 ----
-   目标项 = 乐观高亮(pendingTo) 优先，路由落地后回退 activeItem——点击瞬间就开始滑。
-   只在「目标变化 / 侧栏收放 / 窗口缩放 / 菜单项数变化」时读一次布局并写 transform；
-   位移动画由 CSS transition 完成，因此不需要逐帧 rAF，也不会与计时窗口错位。 */
-const railNavEl = ref<HTMLElement | null>(null)
-const drawerLinksEl = ref<HTMLElement | null>(null)
-// 两个胶囊共用同一套「测量 + 落位 + 过渡」，首次落位与抽屉重开由组合式内部处理
-const {
-  style: railSliderStyle,
-  moving: railSliderMoving,
-  place: placeRailSlider,
-} = useSlidingIndicator({ axis: 'y', size: 'height' })
-const {
-  style: drawerSliderStyle,
-  moving: drawerSliderMoving,
-  place: placeDrawerSlider,
-  reset: resetDrawerSlider,
-} = useSlidingIndicator({ axis: 'y', size: 'height' })
-
-/**
- * 把高亮胶囊放到容器内当前高亮项上；移动由 CSS 过渡负责。
- *
- * 直接查 DOM 而不是维护一份「路由 → 元素」的映射：菜单项会随 v-for 重渲染，
- * 映射里可能留下已卸载的旧节点，读到的 offsetTop 就是过期的（表现为收起后错位）。
- * 高亮项一定带 --on（乐观高亮也加在它上面），所以查一次 DOM 就够。
- */
-function syncRailSlider(): void {
-  const nav = railNavEl.value
-  if (!nav) return
-  // 容器不可见（窄屏下的侧栏）时收起胶囊，避免停在 0,0
-  placeRailSlider(nav.offsetWidth > 0 ? nav.querySelector<HTMLElement>('.cc__rail-item--on') : null)
-}
-
-function syncDrawerSlider(): void {
-  const links = drawerLinksEl.value
-  if (!links) return
-  placeDrawerSlider(links.offsetWidth > 0 ? links.querySelector<HTMLElement>('.cc__drawer-item--on') : null)
-}
-
-// 目标项由 .cc__rail-item--on 决定，路由落地、乐观高亮、侧栏收放、宽度跨断点都要重算一次。
-// 只在这些离散时机读布局，位移交给 CSS 过渡 —— 既不逐帧读，也不会与计时窗口错位。
-let railSliderSettleTimer: ReturnType<typeof setTimeout> | undefined
-
-/** 布局稳定后再定位一次：收起/展开过程中还有别的高度在变（分组间距、底部功能区），
-    只在下一帧读到的仍是中途值（实测差 18px）。这里按过渡时长补一次，不逐帧轮询。 */
-function scheduleRailSliderSettle(): void {
-  if (railSliderSettleTimer !== undefined) clearTimeout(railSliderSettleTimer)
-  const nav = railNavEl.value
-  const duration = nav ? parseFloat(getComputedStyle(nav).getPropertyValue('--cc-rail-duration')) : 0
-  railSliderSettleTimer = setTimeout(() => {
-    railSliderSettleTimer = undefined
-    syncRailSlider()
-    syncDrawerSlider()
-  }, (Number.isFinite(duration) ? duration : 0) + 60)
-}
-
-watch(
-  [() => route.fullPath, pendingTo, railCollapsed, isDesktop, () => railLinks.value.length],
-  () => {
-    void nextTick().then(() => {
-      syncRailSlider()
-      syncDrawerSlider()
-      requestAnimationFrame(() => {
-        syncRailSlider()
-        syncDrawerSlider()
-      })
-      scheduleRailSliderSettle()
-    })
-  },
-  { immediate: true },
-)
-
+/* ---- 侧栏 / 抽屉的高亮胶囊由各自的异步组件维护 ---- */
 /* ---- 头像卡片 ---- */
 const menuOpen = ref(false)
-const tourHostRef = ref<InstanceType<typeof ConsoleTourHost> | null>(null)
+const userMenuRef = ref<HTMLElement | null>(null)
+
+/* ---- 右键菜单宿主：首次打开时才下载 —— 共用状态变化即挂载 ---- */
+const contextMenuMounted = ref(false)
+watch(() => contextMenuState.open, (open) => {
+  if (open) contextMenuMounted.value = true
+}, { immediate: true })
+
+/* ---- 新手引导宿主：入口控制随外壳一起挂载，重运行器由宿主按需加载 ---- */
+const tourHostRef = ref<{ startTour(): void } | null>(null)
 
 function startTourFromMenu() {
   menuOpen.value = false
@@ -486,26 +392,31 @@ function startTourFromMenu() {
 const palette = useUserPalette()
 
 function closeDrawerOnEsc(e: KeyboardEvent) {
-  if (e.key === 'Escape') drawerOpen.value = false
+  if (e.key === 'Escape') {
+    drawerOpen.value = false
+    menuOpen.value = false
+  }
 }
 
 /* ---- 移动端菜单抽屉：<1024px 时侧栏隐藏，功能入口改挂顶栏菜单按钮 ---- */
 const drawerOpen = ref(false)
-const drawerRef = ref<HTMLElement | null>(null)
+const drawerMounted = ref(false)
+watch(drawerOpen, (open) => { if (open) drawerMounted.value = true }, { immediate: true })
 const burgerRef = ref<HTMLElement | null>(null)
 
 function closeDrawerOnOutside(e: MouseEvent) {
-  if (!drawerOpen.value) return
   const eventPath = typeof e.composedPath === 'function' ? e.composedPath() : []
-  // 新手引导的蒙层与教练卡挂在 body 下，不属于抽屉：点它们时不能把正在演示的菜单抽屉收走
-  if (eventPath.some((node) => node instanceof HTMLElement && node.classList.contains('st-tour-layer'))) return
   const isInside = (el: HTMLElement | null) => {
     if (!el) return false
     if (eventPath.includes(el)) return true
     const target = e.target as Node | null
     return !!target && target.isConnected && el.contains(target)
   }
-  if (isInside(drawerRef.value) || isInside(burgerRef.value)) return
+  if (menuOpen.value && !isInside(userMenuRef.value)) menuOpen.value = false
+  if (!drawerOpen.value) return
+  // 新手引导的蒙层与教练卡挂在 body 下，不属于抽屉：点它们时不能把正在演示的菜单抽屉收走
+  if (eventPath.some((node) => node instanceof HTMLElement && node.classList.contains('st-tour-layer'))) return
+  if (isInside(document.getElementById('cc-drawer')) || isInside(burgerRef.value)) return
   drawerOpen.value = false
 }
 // 切换路由后抽屉自动收起；宽度跨回桌面端（侧栏回归）时也收起，避免抽屉悬空
@@ -521,37 +432,6 @@ watch(() => route.fullPath, () => {
   }, SLIDE_DURATION)
 })
 watch(isDesktop, (desktop) => { if (desktop) drawerOpen.value = false })
-/**
- * 抽屉打开时把「当前所在项」滚到可视区中间。
- *
- * 直接写 scrollTop（不用平滑滚动），并且和首帧一起完成：用户看到的只是
- * 「一打开就在当前位置」，不会看到从顶部滚过去的过程。
- */
-function scrollDrawerToActive(): void {
-  const container = drawerLinksEl.value
-  const el = container?.querySelector<HTMLElement>('.cc__drawer-item--on')
-  if (!container || !el) return
-  const max = container.scrollHeight - container.clientHeight
-  if (max <= 1) return
-  const centered = el.offsetTop - (container.clientHeight - el.offsetHeight) / 2
-  const previousBehavior = container.style.scrollBehavior
-  container.style.scrollBehavior = 'auto'
-  container.scrollTop = Math.max(0, Math.min(centered, max))
-  container.style.scrollBehavior = previousBehavior
-}
-
-// 抽屉是 v-if 渲染的：关掉时元素销毁，下次打开重新落位（不要从上次的位置滑过来）
-watch(drawerOpen, (open) => {
-  if (!open) {
-    resetDrawerSlider()
-    return
-  }
-  void nextTick().then(() => {
-    scrollDrawerToActive()
-    syncDrawerSlider()
-    requestAnimationFrame(syncDrawerSlider)
-  })
-})
 
 /* ---- 视图预加载：路由组件是懒加载 chunk，慢网络下点击要等 chunk 下载完才会换页。
    只在用户明确指向某个入口时（悬停 / 按下 / 键盘聚焦）拉对应 chunk，不再挂载即
@@ -723,9 +603,6 @@ function syncTopGeometry() {
 }
 
 onMounted(() => {
-  syncRailSlider()
-  window.addEventListener('resize', syncRailSlider)
-  window.addEventListener('resize', syncDrawerSlider)
   syncTopGeometry()
   syncTopScroll()
   window.addEventListener('scroll', syncTopScroll, { passive: true })
@@ -765,10 +642,7 @@ onBeforeUnmount(() => {
   railMq = null
   document.removeEventListener('click', closeDrawerOnOutside, true)
   document.removeEventListener('keydown', closeDrawerOnEsc)
-  window.removeEventListener('resize', syncRailSlider)
-  window.removeEventListener('resize', syncDrawerSlider)
   if (drawerCloseTimer !== undefined) clearTimeout(drawerCloseTimer)
-  if (railSliderSettleTimer !== undefined) clearTimeout(railSliderSettleTimer)
 })
 </script>
 
@@ -1299,9 +1173,18 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
-/* ---- 用户个人卡片：定位/交互交给 reka Popover，视觉全部交给 UserAccountCard ---- */
+/* ---- 用户个人卡片：自定义定位（与首页顶栏同构），视觉全部交给 UserAccountCard ---- */
 /* 与首页顶栏统一：卡片距胶囊 8px，右缘贴胶囊右缘 */
+.cc__user {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
 .cc__user-card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
   z-index: 95;
   width: 280px;
   max-height: calc(100dvh - 80px);
@@ -1311,17 +1194,15 @@ onBeforeUnmount(() => {
   /* 阴影放在滚动容器上：卡片自身阴影会被 overflow 裁成底部两角的灰色方块 */
   box-shadow: var(--st-shadow-3);
   transform-origin: top right;
+  animation: cc-user-card-in 180ms var(--st-ease);
 }
 .cc__user-card :deep(.uac) { box-shadow: none; }
-.cc__user-card[data-state='open'] { animation: cc-user-card-in 180ms var(--st-ease); }
-.cc__user-card[data-state='closed'] { animation: cc-user-card-out 120ms ease both; }
 @keyframes cc-user-card-in {
   from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
-@keyframes cc-user-card-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translateY(-4px) scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .cc__user-card { animation: none; }
 }
 .cc__card-head {
   display: flex;

@@ -27,7 +27,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
 

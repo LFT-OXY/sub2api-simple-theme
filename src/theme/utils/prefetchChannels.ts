@@ -2,7 +2,7 @@ import userChannelsAPI, { type UserAvailableChannel } from '@/api/channels'
 import userGroupsAPI from '@/api/groups'
 import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
 import type { Group } from '@/types'
-import { prefetchedOr } from './apiPrefetch'
+import { prefetchedOr } from '@/utils/apiPrefetch'
 
 interface InitialChannelsLoad {
   list: Promise<UserAvailableChannel[]>

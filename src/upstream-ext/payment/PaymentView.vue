@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import '@/theme/styles/user/announcement-markdown.css'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePaymentStore } from '@/stores/payment'
 import { useSubscriptionStore } from '@/stores/subscriptions'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { takeInitialCheckoutInfo } from './prefetchPayment'
+import { looksLikeMarkdown, renderPlainMarkdown, renderRichMarkdown } from '@/theme/utils/lazyMarkdown'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
 import { formatCurrency } from '@/utils/format'
@@ -37,8 +35,10 @@ import {
   writePaymentRecoverySnapshot,
 } from '@/upstream/components/payment/paymentFlow'
 import { platformBadgeLightClass, platformBadgeClass, platformTextClass, platformLabel } from '@/utils/platformColors'
-import SubscriptionPlanCard from './SubscriptionPlanCard.vue'
-import PaymentStatusPanel from './PaymentStatusPanel.vue'
+// 订阅套餐卡片只在购买/续费分支出现，按需加载。
+const SubscriptionPlanCard = defineAsyncComponent(() => import('./SubscriptionPlanCard.vue'))
+// 支付状态面板只在发起支付后出现，异步加载避免把支付 API 模块带进首屏关键路径。
+const PaymentStatusPanel = defineAsyncComponent(() => import('./PaymentStatusPanel.vue'))
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import SubscriptionsView from '@/theme/views/user/SubscriptionsView.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/upstream/components/payment/currency'
@@ -262,16 +262,31 @@ const checkout = ref<CheckoutInfoResponse>({
   recharge_bonus_tiers: [], recharge_bonus_mode: 'bonus', recharge_bonus_notice: '',
 })
 
-const renderedHelpText = computed(() => DOMPurify.sanitize(
-  marked.parse(checkout.value.help_text || '', { async: false, gfm: true, breaks: false }),
-))
-
+const renderedHelpText = ref('')
 // 充值赠送活动文案：后台 Markdown 配置，空字符串时金额卡顶部不渲染
-const renderedBonusNotice = computed(() => {
-  const raw = (checkout.value.recharge_bonus_notice || '').trim()
-  if (!raw) return ''
-  return DOMPurify.sanitize(marked.parse(raw, { async: false, gfm: true, breaks: true }))
-})
+const renderedBonusNotice = ref('')
+let markdownRenderToken = 0
+watch(
+  () => [checkout.value.help_text || '', checkout.value.recharge_bonus_notice || ''] as const,
+  ([helpText, bonusRaw]) => {
+    const bonusText = bonusRaw.trim()
+    renderedHelpText.value = helpText ? renderPlainMarkdown(helpText, false) : ''
+    renderedBonusNotice.value = bonusText ? renderPlainMarkdown(bonusText, true) : ''
+    const needHelp = Boolean(helpText && looksLikeMarkdown(helpText))
+    const needBonus = Boolean(bonusText && looksLikeMarkdown(bonusText))
+    if (!needHelp && !needBonus) return
+    const token = ++markdownRenderToken
+    void Promise.all([
+      needHelp ? renderRichMarkdown(helpText, false) : Promise.resolve(renderedHelpText.value),
+      needBonus ? renderRichMarkdown(bonusText, true) : Promise.resolve(renderedBonusNotice.value),
+    ]).then(([helpHtml, bonusHtml]) => {
+      if (token !== markdownRenderToken) return
+      renderedHelpText.value = helpHtml
+      renderedBonusNotice.value = bonusHtml
+    }).catch(() => {})
+  },
+  { immediate: true },
+)
 
 const paymentEnabled = computed(() => resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.payment))
 const subscriptionEnabled = computed(() => resolveFeatureFlag(appStore.cachedPublicSettings, FeatureFlags.subscription))
@@ -994,9 +1009,12 @@ watch([loading, activeTab, showOwnedSubscriptions, () => route.query.group], ([p
         </div>
 
         <template v-else>
-          <SegmentedControl v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan"
-            class="pay__tabs" :model-value="activeTab" :options="tabs" :label="navCopy('nav.recharge')"
-            @update:model-value="selectTab" />
+          <div v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan"
+            class="st-seg st-seg--control st-seg--regular st-seg--wrap pay__tabs" role="group" :aria-label="navCopy('nav.recharge')">
+            <button v-for="option in tabs" :key="String(option.value)" type="button" class="st-seg__item"
+              :class="{ 'st-seg__item--active': activeTab === option.value }" :aria-pressed="activeTab === option.value"
+              @click="selectTab(option.value)">{{ option.label }}</button>
+          </div>
           <PaymentStatusPanel v-if="paymentPhase === 'paying'"
             :order-id="paymentState.orderId"
             :amount="paymentState.amount"
@@ -1126,9 +1144,12 @@ watch([loading, activeTab, showOwnedSubscriptions, () => route.query.group], ([p
             </div>
 
             <div v-else-if="activeTab === 'subscription'" class="pay__subscriptions">
-              <SegmentedControl v-if="subscriptionPurchaseEnabled && canViewSubscriptions && !selectedPlan" class="pay__subscription-tabs"
-                :model-value="showOwnedSubscriptions" :options="subscriptionPanes"
-                :label="navCopy('recharge.subscription')" @update:model-value="selectSubscriptionPane" />
+              <div v-if="subscriptionPurchaseEnabled && canViewSubscriptions && !selectedPlan"
+                class="st-seg st-seg--control st-seg--regular st-seg--wrap pay__subscription-tabs" role="group" :aria-label="navCopy('recharge.subscription')">
+                <button v-for="option in subscriptionPanes" :key="String(option.value)" type="button" class="st-seg__item"
+                  :class="{ 'st-seg__item--active': showOwnedSubscriptions === option.value }" :aria-pressed="showOwnedSubscriptions === option.value"
+                  @click="selectSubscriptionPane(option.value)">{{ option.label }}</button>
+              </div>
               <SubscriptionsView v-if="showOwnedSubscriptions" :allow-purchase="canPurchaseSubscriptions" />
               <div v-else-if="selectedPlan" class="pay__grid">
                 <div class="pay__col">

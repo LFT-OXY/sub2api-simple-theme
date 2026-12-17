@@ -109,7 +109,7 @@
 import { computed, ref } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import Icon from '@/theme/components/icons/Icon.vue'
-import { useAuthStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
 import { useNavLinks } from '@/composables/useNavLinks'

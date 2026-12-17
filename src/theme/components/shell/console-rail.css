@@ -1,0 +1,300 @@
+
+.cc__rail-column {
+  flex: none;
+  width: var(--cc-rail-width);
+  transition: width var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__rail {
+  position: fixed;
+  inset-block: var(--cc-top-inset);
+  inset-inline-start: var(--cc-rail-inset);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: var(--cc-rail-width);
+  padding: 12px;
+  border: 1px solid var(--st-line);
+  border-radius: 28px;
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-2);
+  user-select: none;
+  transition: width var(--cc-rail-duration) var(--cc-rail-ease),
+    padding-inline var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__rail--collapsed { padding-inline: 9px; }
+.cc__rail-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 43px;
+  padding: 2px 8px 10px;
+  /* 头部与功能区的分界：极淡内缩分隔线，比偏好区的分隔线更弱 */
+  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 55%, transparent);
+  margin-bottom: 2px;
+  transition: padding-inline var(--cc-rail-duration) var(--cc-rail-ease),
+    gap var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-start: 0;
+  transition: gap var(--cc-rail-duration) var(--cc-rail-ease),
+    padding-inline-start var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__brand :deep(.bm__mark) { flex: none; }
+.cc__brand :deep(.bm__name) {
+  min-width: 0;
+  max-width: 160px;
+  opacity: 1;
+  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease;
+}
+.cc__rail--collapsed .cc__rail-head { padding-inline: 0; gap: 0; }
+.cc__rail--collapsed .cc__brand { gap: 0; padding-inline-start: calc(50% - 15px); }
+.cc__rail--collapsed .cc__brand :deep(.bm__name) { max-width: 0; opacity: 0; }
+.cc__rail-version {
+  flex: none;
+  max-width: 5rem;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-xs);
+  background: var(--st-bg-sink);
+  color: var(--st-ink-2);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease),
+    padding-inline var(--cc-rail-duration) var(--cc-rail-ease),
+    border-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease;
+}
+.cc__rail--collapsed .cc__rail-version { max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; }
+.cc__rail-prefs {
+  position: relative;
+  flex: none;
+  height: 47px;
+  border-top: 1px solid var(--st-line);
+  transition: height var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__rail--collapsed .cc__rail-prefs { height: 87px; }
+.cc__rail-theme {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: calc(100% - 44px);
+  height: 38px;
+  transition: left var(--cc-rail-duration) var(--cc-rail-ease),
+    width var(--cc-rail-duration) var(--cc-rail-ease), height var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__rail-theme-tabs, .cc__rail-theme-icon {
+  position: absolute;
+  inset: 0;
+  transition: opacity 160ms ease, transform 240ms var(--cc-rail-ease);
+}
+.cc__rail-theme-tabs { overflow: hidden; border-radius: var(--st-r-sm); opacity: 1; transform: none; }
+.cc__rail-theme-icon { display: grid; place-items: center; opacity: 0; pointer-events: none; transform: translateY(6px) scale(0.9); }
+.cc__rail--collapsed .cc__rail-theme-tabs { opacity: 0; pointer-events: none; transform: translateY(-6px) scale(0.9); }
+.cc__rail--collapsed .cc__rail-theme-icon { opacity: 1; pointer-events: auto; transform: none; }
+.cc__rail-theme :deep(.ttg-tabs) {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--st-r-sm);
+  background: var(--st-bg-sink);
+}
+.cc__rail-theme :deep(.ttg-tabs__seg) {
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 8px;
+}
+.cc__rail-theme :deep(.ttg-tabs__label) { display: none; }
+.cc__rail-theme :deep(.ttg-tabs__ico) { width: 16px; height: 16px; }
+.cc__rail-theme :deep(.ttg-tabs__indicator) {
+  background: var(--st-brand-soft);
+  box-shadow: none;
+}
+.cc__rail-theme :deep(.ttg-tabs__seg--on) {
+  background: transparent;
+  color: var(--st-brand-text);
+  box-shadow: none;
+}
+.cc__rail-toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-sm);
+  background: var(--st-bg-soft);
+  color: var(--st-ink-2);
+  cursor: pointer;
+  transition: right var(--cc-rail-duration) var(--cc-rail-ease),
+    color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
+}
+.cc__rail-toggle-chevron { transform-box: fill-box; transform-origin: center; transition: transform var(--cc-rail-duration) var(--cc-rail-ease); }
+.cc__rail--collapsed .cc__rail-toggle-chevron { transform: rotate(180deg); }
+.cc__rail--collapsed .cc__rail-toggle { right: calc(50% - 18px); }
+.cc__rail-toggle:hover { background: var(--st-brand-soft); color: var(--st-brand-text); }
+.cc__rail-toggle:focus-visible,
+.cc__rail-item:focus-visible,
+.cc__drawer-item:focus-visible { outline: 2px solid var(--st-brand-text); outline-offset: -2px; }
+.cc__rail--collapsed .cc__rail-theme { left: calc(50% - 18px); width: 36px; height: 36px; }
+.cc__rail-theme-icon :deep(.ttg) {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-sm);
+  background: var(--st-bg-soft);
+}
+.cc__rail-theme-icon :deep(.ttg:hover) { background: var(--st-brand-soft); }
+.cc__rail-nav {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 2px;
+  overflow: hidden auto;
+  /* gap 不做过渡：收起时菜单项的纵向位置一步到位，滑块的定位只需重算一次（由 CSS 过渡补动画）。 */
+}
+.cc__rail-group,
+.cc__drawer-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+}
+.cc__rail-group { gap: 5px; }
+.cc__rail-group + .cc__rail-group {
+  padding-top: 0;
+  border-top: 0 solid var(--st-line);
+  /* 分组间距不做过渡：收起时它会加 8px padding，若过渡则菜单项的纵向位置
+     在 360ms 内一直变，滑块定位只能取到中途值（实测每个分组偏 9px）。 */
+}
+.cc__nav-caption {
+  padding: 4px 12px 2px;
+  color: var(--st-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cc__rail--collapsed .cc__rail-group + .cc__rail-group {
+  padding-top: 8px;
+  border-top: 1px solid var(--st-line);
+}
+.cc__rail--collapsed .cc__rail-nav { gap: 8px; }
+.cc__rail-nav .cc__nav-caption {
+  flex: none;
+  height: calc(1.35em + 6px);
+  opacity: 1;
+  /* 高度/内外边距不过渡（同上，避免逐帧改变菜单项位置）；只保留淡入淡出。 */
+  transition: opacity 160ms ease;
+}
+.cc__rail--collapsed .cc__nav-caption { height: 0; padding-block: 0; margin-bottom: -5px; opacity: 0; }
+.cc__rail--collapsed .cc__rail-label { max-width: 0; opacity: 0; transform: translateX(-4px); }
+.cc__rail--collapsed .cc__rail-item { gap: 0; padding-inline: calc((100% - 22px) / 2); }
+.cc__rail-item {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--st-r-sm);
+  color: var(--st-ink-2);
+  font-size: 0.93rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* 只过渡文字颜色；背景色不过渡——激活切换瞬时完成，旧项不会渐隐闪烁 */
+  transition: color var(--st-t-fast) var(--st-ease), transform var(--st-t-fast) var(--st-ease),
+    padding-inline var(--cc-rail-duration) var(--cc-rail-ease), gap var(--cc-rail-duration) var(--cc-rail-ease);
+}
+.cc__rail-item:hover {
+  color: var(--st-ink);
+  background: var(--st-bg-soft);
+}
+.cc__rail-item:active {
+  transform: scale(0.985);
+}
+.cc__rail-item--on,
+.cc__rail-item--on:hover {
+  color: var(--st-brand-text);
+  background: transparent;
+  font-weight: 600;
+}
+.cc__rail-slider {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  right: 2px;
+  z-index: 0;
+  border-radius: var(--st-r-sm);
+  background: var(--st-brand-soft);
+  pointer-events: none;
+  opacity: 0;
+  /**
+   * 只过渡 transform（可合成），高度由 useSlidingIndicator 瞬时写入。
+   *
+   * 过渡里带 height 时，胶囊自己每帧都要主线程做 style/layout；而切到重页面时
+   * 「取数落地后的重渲染」长任务正好压在这段窗口上（实测阻塞 174~317ms），
+   * 动画会被整段吞掉，看起来就是没有过渡、硬切。
+   * will-change 让合成层在点击前就存在：动画在第一帧就能移交给合成器，
+   * 不再等 Blink 的 WAITING_FOR_TARGET_AVAILABILITY。
+   * 菜单项都是等高单行（min-height 40px），高度本来就不会变，去掉过渡没有视觉代价。
+   * 过渡只在落位完成后由 --motion 打开，避免首次挂载从 0,0 飞过来。
+   */
+  will-change: transform;
+}
+.cc__rail-slider--motion {
+  transition: transform var(--st-slide-duration) var(--st-slide-ease), opacity 160ms var(--st-ease);
+}
+.cc__rail-slider::before {
+  content: '';
+  position: absolute;
+  inset-block: 11px;
+  inset-inline-start: 3px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--st-brand-text);
+}
+.cc__rail-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.cc__rail-label {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  transform: translateX(0);
+  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease,
+    transform 240ms var(--cc-rail-ease);
+}
+.cc__custom-ico { display: grid; place-items: center; width: 18px; height: 18px; }
+
+.cc__custom-ico :deep(svg) { width: 100%; height: 100%; }
+@media (max-width: 1023px) {
+  .cc__rail-column { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc__top, .cc__top::before, .cc__rail-column, .cc__rail, .cc__rail :deep(*) { transition: none !important; }
+  .cc__rail-column, .cc__rail, .cc__rail-item, .cc__avatar, .cc__card-link, .cc__card-logout { transition: none; }
+  .cc__rail-slider, .cc__drawer-slider, .cc__drawer-item, .cc__drawer-links { transition: none; }
+}

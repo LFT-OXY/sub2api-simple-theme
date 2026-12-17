@@ -50,13 +50,27 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { ref, onMounted } from 'vue'
+import { defineAsyncComponent, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { totpAPI } from '@/api'
 import type { TotpStatus } from '@/types'
 import { Icon } from '@/theme/components/icons'
-import TotpSetupModal from './TotpSetupModal.vue'
-import TotpDisableDialog from './TotpDisableDialog.vue'
+import { lazyApi } from '@/theme/utils/lazyApi'
+import { prefetchedPending } from '@/utils/apiPrefetch'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+
+const totpAPI = lazyApi<typeof import('@/api/totp')['totpAPI']>(() => import('@/api/totp').then((mod) => mod.totpAPI))
+// 弹窗只在点击后出现，异步加载避免把 TOTP API 带进首屏闭包。
+const TotpSetupModal = defineAsyncComponent(() => import('./TotpSetupModal.vue'))
+const TotpDisableDialog = defineAsyncComponent(() => import('./TotpDisableDialog.vue'))
+
+const initialStatusPromise = prefetchedPending<TotpStatus>('/user/totp/status')
+let initialStatusPending = initialStatusPromise != null
 
 const { t } = useI18n()
 
@@ -68,7 +82,19 @@ const showDisableDialog = ref(false)
 const loadStatus = async () => {
   loading.value = true
   try {
-    status.value = await totpAPI.getStatus()
+    let result: TotpStatus | null = null
+    let usedPrefetch = false
+    if (initialStatusPending && initialStatusPromise) {
+      initialStatusPending = false
+      usedPrefetch = true
+      const prefetched = await initialStatusPromise
+      if (prefetched && typeof prefetched.enabled === 'boolean') result = prefetched
+    }
+    if (!result) {
+      if (usedPrefetch) await afterFirstPaint()
+      result = await totpAPI.getStatus()
+    }
+    status.value = result
   } catch (error) {
     console.error('Failed to load TOTP status:', error)
   } finally {

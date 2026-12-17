@@ -242,7 +242,7 @@ import Icon from '@/theme/components/icons/Icon.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
 import PricingTierSwitch from '@/theme/components/common/PricingTierSwitch.vue'
 import { useClipboard } from '@/composables/useClipboard'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 import { formatScaled } from '@/utils/pricing'
 import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {

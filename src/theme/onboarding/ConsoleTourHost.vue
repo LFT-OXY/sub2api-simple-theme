@@ -1,37 +1,15 @@
 <template>
-  <ConsoleTourOverlay
-    v-if="active && currentStep"
-    :step="currentStep"
-    :index="index"
-    :total="total"
-    :ready="ready"
-    :busy="busy"
-    :target-rect="targetRect"
-    :target-kind="targetKind"
-    :cursor="cursor"
-    :ripple="ripple"
-    @next="next"
-    @prev="prev"
-    @skip="skip"
-  />
+  <ConsoleTourRunner v-if="runnerMounted" ref="runnerRef" />
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useAnnouncementStore, useAuthStore, useSubscriptionStore } from '@/stores'
-import type { User, UserAnnouncement, UserSubscription } from '@/types'
-import { installTourSandbox, uninstallTourSandbox } from '@/composables/tourSandboxBridge'
-import ConsoleTourOverlay from './ConsoleTourOverlay.vue'
-import { useConsoleTour } from './useConsoleTour'
+import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import {
-  enterTourSandbox,
-  exitTourSandbox,
   isTourSandboxActive,
   readTourStatus,
-  tourSandboxEpoch,
   writeTourStatus,
-  type TourStatus,
 } from './guideState'
 import {
   registerTourEntryHandlers,
@@ -39,19 +17,19 @@ import {
   TOUR_ENTRY_DURATION_MS,
 } from './tourEntry'
 
-const route = useRoute()
-const router = useRouter()
-const authStore = useAuthStore()
-const announcementStore = useAnnouncementStore()
-const subscriptionStore = useSubscriptionStore()
+// 引导入口（Dashboard 顶部的提示卡）必须随首帧出现：
+// 宿主本身只保留倒计时 / 入口状态（很轻），真正用到 driver.js、蒙层与沙箱数据的
+// 运行器等用户真的点「开始引导」时再异步加载。
+const ConsoleTourRunner = defineAsyncComponent(() => import('./ConsoleTourRunner.vue'))
 
-let previousStatus: TourStatus | null = null
+const route = useRoute()
+const authStore = useAuthStore()
+
+const runnerRef = ref<{ startTour(): void } | null>(null)
+const runnerMounted = ref(false)
+const pendingRunnerStart = ref(false)
+
 let disposed = false
-let transitioning = false
-let exiting = false
-let preSandboxUser: User | null = null
-let preSandboxAnnouncements: UserAnnouncement[] | null = null
-let preSandboxSubscriptions: UserSubscription[] | null = null
 let unregisterEntryHandlers: (() => void) | null = null
 let stopAuthWatch: (() => void) | null = null
 let stopRouteWatch: (() => void) | null = null
@@ -60,19 +38,6 @@ let countdownRemaining = TOUR_ENTRY_DURATION_MS
 let countdownLastFrame = 0
 let lastDialogCheckAt = 0
 let dialogOpen = false
-
-const tour = useConsoleTour({
-  onClose: ({ completed }) => {
-    if (completed) writeTourStatus('completed')
-    else if (previousStatus !== 'completed') writeTourStatus('skipped')
-    previousStatus = null
-    // 点击「完成」或「跳过」的那一刻立即回到用户真实页面（关闭演示弹窗、卸载沙箱、原地重挂当前页）
-    if (isTourSandboxActive()) {
-      void exitSandboxInPlace({ closeModals: true })
-    }
-  },
-})
-const { active, index, total, ready, busy, targetRect, targetKind, cursor, ripple, currentStep, start, next, prev, skip, stopSilently } = tour
 
 function hasOpenDialog(): boolean {
   const nodes = document.querySelectorAll<HTMLElement>(
@@ -89,51 +54,6 @@ function hasOpenDialog(): boolean {
   return false
 }
 
-function closeAnyModal(): void {
-  const closer = document.querySelector<HTMLElement>('.modal-content .modal-close')
-  if (closer) closer.click()
-}
-
-/** 原地退出沙箱：先恢复缓存页面与偏好并重挂当前页，再后台刷新真实数据，避免闪帧。 */
-async function exitSandboxInPlace(options: { closeModals?: boolean } = {}): Promise<void> {
-  if (exiting) return
-  exiting = true
-  transitioning = true
-  try {
-    if (options.closeModals) closeAnyModal()
-    await uninstallTourSandbox()
-    exitTourSandbox()
-    if (preSandboxUser) {
-      authStore.user = preSandboxUser
-      preSandboxUser = null
-    } else {
-      try {
-        const raw = localStorage.getItem('auth_user')
-        if (raw) authStore.user = JSON.parse(raw) as User
-      } catch {
-        /* ignore */
-      }
-    }
-    if (preSandboxAnnouncements) {
-      announcementStore.announcements = preSandboxAnnouncements
-      preSandboxAnnouncements = null
-    }
-    if (preSandboxSubscriptions) {
-      subscriptionStore.activeSubscriptions = preSandboxSubscriptions
-      preSandboxSubscriptions = null
-    }
-    tourSandboxEpoch.value += 1
-    await nextTick()
-    // 真实页面帧已经排好，再异步刷新真实接口数据
-    void authStore.refreshUser().catch(() => {})
-    void announcementStore.fetchAnnouncements(true).catch(() => {})
-    void subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
-  } finally {
-    exiting = false
-    transitioning = false
-  }
-}
-
 function stopEntryCountdown(): void {
   if (countdownRaf) cancelAnimationFrame(countdownRaf)
   countdownRaf = 0
@@ -148,7 +68,7 @@ function hideEntry(): void {
 }
 
 function canOfferEntry(): boolean {
-  if (disposed || active.value || isTourSandboxActive() || tourEntryState.visible) return false
+  if (disposed || isTourSandboxActive() || tourEntryState.visible) return false
   if (!authStore.isAuthenticated) return false
   const user = authStore.user
   if (!user || user.role === 'admin') return false
@@ -206,92 +126,50 @@ function showEntry(): void {
 }
 
 function syncEntry(): void {
-  if (disposed || tourEntryState.visible || active.value || isTourSandboxActive()) return
+  if (disposed || tourEntryState.visible || isTourSandboxActive()) return
   if (readTourStatus() !== null) return
   if (canOfferEntry()) showEntry()
 }
 
-function onEntryAccept(): void {
-  if (!tourEntryState.visible || transitioning || active.value) return
-  hideEntry()
-  void enterSandboxAndStart()
-}
-
-async function startTourNow(): Promise<void> {
-  if (active.value) return
-  const prev = readTourStatus()
-  previousStatus = prev
-  if (prev !== 'completed') writeTourStatus('started')
-  await start()
-}
-
-/** 进入沙箱并直接开始引导：运行时安装数据适配器、切假账号、原地重挂页面，不刷新整页。 */
-async function enterSandboxAndStart(): Promise<void> {
-  if (transitioning || active.value || exiting) return
-  if (isTourSandboxActive()) {
-    await startTourNow()
+function launchRunner(): void {
+  if (runnerMounted.value && runnerRef.value) {
+    runnerRef.value.startTour()
     return
   }
-  const userId = authStore.user?.id
-  if (userId == null) return
-  transitioning = true
-  preSandboxUser = authStore.user ? { ...authStore.user } : null
-  preSandboxAnnouncements = announcementStore.announcements.map((item) => ({ ...item }))
-  preSandboxSubscriptions = subscriptionStore.activeSubscriptions.map((item) => ({ ...item }))
-  try {
-    enterTourSandbox()
-    const installed = await installTourSandbox()
-    if (!installed) {
-      exitTourSandbox()
-      preSandboxUser = null
-      preSandboxAnnouncements = null
-      preSandboxSubscriptions = null
-      return
+  pendingRunnerStart.value = true
+  runnerMounted.value = true
+  void nextTick(() => {
+    if (pendingRunnerStart.value && runnerRef.value) {
+      pendingRunnerStart.value = false
+      runnerRef.value.startTour()
     }
-    try {
-      await authStore.refreshUser()
-    } catch {
-      /* ignore */
-    }
-    try {
-      await announcementStore.fetchAnnouncements(true)
-    } catch {
-      /* ignore */
-    }
-    try {
-      await subscriptionStore.fetchActiveSubscriptions(true)
-    } catch {
-      /* ignore */
-    }
-    if (route.path !== '/dashboard') {
-      await router.replace('/dashboard')
-      await nextTick()
-    } else {
-      tourSandboxEpoch.value += 1
-      await nextTick()
-    }
-    await startTourNow()
-  } finally {
-    transitioning = false
+  })
+}
+
+watch(runnerRef, (runner) => {
+  if (runner && pendingRunnerStart.value) {
+    pendingRunnerStart.value = false
+    runner.startTour()
   }
+})
+
+function onEntryAccept(): void {
+  if (!tourEntryState.visible) return
+  hideEntry()
+  launchRunner()
 }
 
 function startTour(): void {
-  if (active.value || transitioning || exiting) return
   hideEntry()
-  if (!isTourSandboxActive()) {
-    void enterSandboxAndStart()
-    return
-  }
-  void startTourNow()
+  launchRunner()
 }
 
 onMounted(() => {
   unregisterEntryHandlers = registerTourEntryHandlers({ accept: onEntryAccept, decline: onEntryDecline })
   if (isTourSandboxActive()) {
     hideEntry()
-    // 引导中途刷新页面：主入口已临时安装沙箱，这里原地恢复真实数据，避免假数据滞留。
-    void exitSandboxInPlace({ closeModals: true })
+    // 引导中途刷新页面：交给运行器原地恢复真实数据，避免假数据滞留。
+    runnerMounted.value = true
   } else {
     syncEntry()
   }
@@ -317,11 +195,6 @@ onBeforeUnmount(() => {
   unregisterEntryHandlers = null
   stopAuthWatch?.()
   stopRouteWatch?.()
-  stopSilently()
-  if (isTourSandboxActive()) {
-    void uninstallTourSandbox()
-    exitTourSandbox()
-  }
 })
 
 defineExpose({ startTour })

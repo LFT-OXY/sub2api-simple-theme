@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import Icon from '@/theme/components/icons/Icon.vue'
 import { formatCurrency } from '@/utils/format'
 
 const props = defineProps<{ available?: number; frozen?: number }>()
 const { t } = useI18n()
 const open = ref(false)
+const rootRef = ref<HTMLElement | null>(null)
+const triggerRef = ref<HTMLButtonElement | null>(null)
 
 const isAmount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
@@ -21,51 +22,72 @@ const totalText = computed(() => {
   }
   return formatCurrency(props.available + (isAmount(props.frozen) ? props.frozen : 0))
 })
+
+function closeOnOutside(event: MouseEvent) {
+  if (!open.value) return
+  const target = event.target as Node | null
+  if (target && rootRef.value?.contains(target)) return
+  open.value = false
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && open.value) {
+    open.value = false
+    triggerRef.value?.focus({ preventScroll: true })
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeOnOutside)
+  document.addEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeOnOutside)
+  document.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open" :modal="false">
-    <PopoverTrigger as-child>
-      <button
-        type="button"
-        class="cb__trigger"
-        :class="{ 'cb__trigger--open': open }"
-        :aria-label="t('common.availableBalance') + ' ' + availableText"
-      >
-        <Icon class="cb__icon" name="creditCard" size="sm" aria-hidden="true" />
-        <span class="cb__label">{{ t('common.balance') }}</span>
-        <span class="cb__amount st-num">{{ availableText }}</span>
-        <Icon class="cb__chevron" name="chevronDown" size="xs" aria-hidden="true" />
-      </button>
-    </PopoverTrigger>
+  <div ref="rootRef" class="cb" @click.stop>
+    <button
+      ref="triggerRef"
+      type="button"
+      class="cb__trigger"
+      :class="{ 'cb__trigger--open': open }"
+      :aria-label="t('common.availableBalance') + ' ' + availableText"
+      aria-haspopup="true"
+      :aria-expanded="open"
+      @click="open = !open"
+    >
+      <Icon class="cb__icon" name="creditCard" size="sm" aria-hidden="true" />
+      <span class="cb__label">{{ t('common.balance') }}</span>
+      <span class="cb__amount st-num">{{ availableText }}</span>
+      <Icon class="cb__chevron" name="chevronDown" size="xs" aria-hidden="true" />
+    </button>
 
-    <PopoverPortal>
-      <PopoverContent
-        as-child
-        align="end"
-        :side-offset="8"
-        :collision-padding="8"
-      >
-        <dl class="cb__details" :aria-label="t('common.balance')">
-        <div class="cb__row">
-          <dt>{{ t('common.availableBalance') }}</dt>
-          <dd class="st-num">{{ availableText }}</dd>
-        </div>
-        <div class="cb__row">
-          <dt>{{ t('common.frozenBalance') }}</dt>
-          <dd class="st-num">{{ frozenText }}</dd>
-        </div>
-        <div class="cb__row cb__row--total">
-          <dt>{{ t('common.totalBalance') }}</dt>
-          <dd class="st-num">{{ totalText }}</dd>
-        </div>
-        </dl>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+    <dl v-if="open" class="cb__details" :aria-label="t('common.balance')">
+      <div class="cb__row">
+        <dt>{{ t('common.availableBalance') }}</dt>
+        <dd class="st-num">{{ availableText }}</dd>
+      </div>
+      <div class="cb__row">
+        <dt>{{ t('common.frozenBalance') }}</dt>
+        <dd class="st-num">{{ frozenText }}</dd>
+      </div>
+      <div class="cb__row cb__row--total">
+        <dt>{{ t('common.totalBalance') }}</dt>
+        <dd class="st-num">{{ totalText }}</dd>
+      </div>
+    </dl>
+  </div>
 </template>
 
 <style scoped>
+.cb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
 .cb__trigger {
   display: flex;
   align-items: center;
@@ -94,6 +116,9 @@ const totalText = computed(() => {
 .cb__amount { overflow: hidden; font-weight: 650; text-overflow: ellipsis; }
 
 .cb__details {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
   z-index: 95;
   display: grid;
   gap: 10px;
@@ -106,19 +131,14 @@ const totalText = computed(() => {
   box-shadow: var(--st-shadow-3);
   font-size: 0.82rem;
   transform-origin: top right;
+  animation: cb-pop-in 140ms var(--st-ease);
 }
-.cb__details[data-state='open'] { animation: cb-pop-in 140ms var(--st-ease); }
-.cb__details[data-state='closed'] { animation: cb-pop-out 90ms ease both; }
 @keyframes cb-pop-in {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
-@keyframes cb-pop-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translateY(-2px) scale(0.99); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .cb__details[data-state] { animation: none; }
+  .cb__details { animation: none; }
   .cb__chevron { transition: none; }
 }
 .cb__row {

@@ -51,6 +51,7 @@
 
 
     <QuickImportDialog
+      v-if="quickImportMounted"
       :show="quickImportKey !== null"
       :api-key="quickImportKey"
       :fallback-group="quickImportKey?.group ?? groups.find((group) => group.id === quickImportKey?.group_id) ?? null"
@@ -64,6 +65,7 @@
     />
 
     <BaseDialog
+      v-if="ccsDialogMounted"
       :show="ccsClientKey !== null"
       :title="t('keys.ccsClientSelect.title')"
       width="narrow"
@@ -80,495 +82,10 @@
       </template>
     </BaseDialog>
 
-    <!-- Create/Edit Modal -->
-    <BaseDialog
-      :show="showCreateModal || showEditModal"
-      :title="showEditModal ? t('keys.editKey') : t('keys.createKey')"
-      width="normal"
-      @close="closeModals"
-    >
-      <form id="key-form" @submit.prevent="handleSubmit" class="keys-stack keys-stack--loose">
-        <div>
-          <label class="st-label">{{ t('keys.nameLabel') }}</label>
-          <input
-            v-model="formData.name"
-            type="text"
-            required
-            class="st-input"
-            :placeholder="t('keys.namePlaceholder')"
-            data-tour="key-form-name"
-          />
-        </div>
-
-        <fieldset v-if="!showEditModal" data-tour="key-form-provider">
-          <legend class="st-label">{{ t('keys.providerLabel') }}</legend>
-          <div class="keys-providers">
-            <label
-              v-for="provider in createProviderOptions"
-              :key="provider.value"
-              class="keys-provider"
-              :class="{
-                'keys-provider--on': createProvider === provider.value,
-                'keys-provider--off': provider.count === 0
-              }"
-              :title="provider.count === 0 ? t('keys.providerNoGroupsHint') : undefined"
-            >
-              <input
-                type="radio"
-                name="key-provider"
-                :value="provider.value"
-                :checked="createProvider === provider.value"
-                :disabled="provider.count === 0"
-                class="keys-provider__input"
-                @change="selectCreateProvider(provider.value)"
-              />
-              <span class="keys-provider__icons" aria-hidden="true">
-                <span
-                  v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
-                  :key="platform"
-                  class="keys-provider__ico"
-                  :class="platformBadgeLightClass(platform)"
-                >
-                  <PlatformIcon :platform="platform" size="lg" />
-                </span>
-              </span>
-              <span class="keys-provider__label">{{ provider.label }}</span>
-              <span v-if="provider.count === 0" class="keys-provider__empty">{{ t('keys.providerNoGroups') }}</span>
-            </label>
-          </div>
-          <p class="keys-hint" aria-live="polite">
-            {{ groups.length === 0 ? t('common.noGroupsAvailable') : t(`keys.providerHints.${createProvider}`) }}
-          </p>
-        </fieldset>
-
-        <div>
-          <label class="st-label" for="key-form-group">{{ t('keys.groupLabel') }}</label>
-          <Select
-            :key="showEditModal ? 'edit' : createProvider"
-            id="key-form-group"
-            :aria-label="t('keys.groupLabel')"
-            v-model="formData.group_id"
-            :options="formGroupOptions"
-            :placeholder="t('keys.selectGroup')"
-            :empty-text="t('common.noGroupsAvailable')"
-            :searchable="true"
-            :search-placeholder="t('keys.searchGroup')"
-            match-trigger-width
-            data-tour="key-form-group"
-          >
-            <template #selected="{ option }">
-              <GroupBadge
-                v-if="option"
-                :name="(option as unknown as GroupOption).label"
-                :platform="(option as unknown as GroupOption).platform"
-                :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                :rate-multiplier="(option as unknown as GroupOption).rate"
-                :user-rate-multiplier="(option as unknown as GroupOption).userRate"
-                :peak-rate-enabled="(option as unknown as GroupOption).peakRateEnabled"
-                :peak-start="(option as unknown as GroupOption).peakStart"
-                :peak-end="(option as unknown as GroupOption).peakEnd"
-                :peak-rate-multiplier="(option as unknown as GroupOption).peakRateMultiplier"
-              />
-              <span v-else class="keys-hint">{{ t('keys.selectGroup') }}</span>
-            </template>
-            <template #option="{ option, selected }">
-              <!-- 包一层：下拉项里组名可能很长（[CC3]富哥专属满血CC…），
-                   需要给徽章一个可收缩的宽度，否则会撑破左列、压到右侧倍率胶囊上 -->
-              <div class="keys-group-opt">
-              <GroupOptionItem
-                :name="(option as unknown as GroupOption).label"
-                :platform="(option as unknown as GroupOption).platform"
-                :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                :rate-multiplier="(option as unknown as GroupOption).rate"
-                :user-rate-multiplier="(option as unknown as GroupOption).userRate"
-                :peak-rate-enabled="(option as unknown as GroupOption).peakRateEnabled"
-                :peak-start="(option as unknown as GroupOption).peakStart"
-                :peak-end="(option as unknown as GroupOption).peakEnd"
-                :peak-rate-multiplier="(option as unknown as GroupOption).peakRateMultiplier"
-                :description="(option as unknown as GroupOption).description"
-                :selected="selected"
-              />
-              </div>
-            </template>
-          </Select>
-        </div>
-
-        <!-- Custom Key Section (only for create) -->
-        <div v-if="!showEditModal" class="keys-stack keys-stack--tight">
-          <div class="keys-switch-row">
-            <label class="st-label keys__label-inline">{{ t('keys.customKeyLabel') }}</label>
-            <button type="button" role="switch" :aria-checked="formData.use_custom_key" class="keys-switch" :class="{ 'keys-switch--on': formData.use_custom_key }" @click="formData.use_custom_key = !formData.use_custom_key"><span class="keys-switch__knob" aria-hidden="true"></span></button>
-          </div>
-          <div v-if="formData.use_custom_key">
-            <input
-              v-model="formData.custom_key"
-              type="text"
-              class="st-input keys__mono"
-              :placeholder="t('keys.customKeyPlaceholder')"
-              :class="{ 'border-danger': customKeyError }"
-            />
-            <p v-if="customKeyError" class="keys-hint keys-hint--danger">{{ customKeyError }}</p>
-            <p v-else class="keys__hint">{{ t('keys.customKeyHint') }}</p>
-          </div>
-        </div>
-
-        <div v-if="showEditModal">
-          <label class="st-label">{{ t('keys.statusLabel') }}</label>
-          <Select
-            v-model="formData.status"
-            :options="statusOptions"
-            :placeholder="t('keys.selectStatus')"
-          />
-        </div>
-
-        <!-- IP Restriction Section -->
-        <div class="keys-stack keys-stack--tight">
-          <div class="keys-switch-row">
-            <label class="st-label keys__label-inline">{{ t('keys.ipRestriction') }}</label>
-            <button type="button" role="switch" :aria-checked="formData.enable_ip_restriction" class="keys-switch" :class="{ 'keys-switch--on': formData.enable_ip_restriction }" @click="formData.enable_ip_restriction = !formData.enable_ip_restriction"><span class="keys-switch__knob" aria-hidden="true"></span></button>
-          </div>
-
-          <div v-if="formData.enable_ip_restriction" class="keys-stack">
-            <div>
-              <label class="st-label">{{ t('keys.ipWhitelist') }}</label>
-              <textarea
-                v-model="formData.ip_whitelist"
-                rows="3"
-                class="st-input keys__mono"
-                :placeholder="t('keys.ipWhitelistPlaceholder')"
-              />
-              <p class="keys__hint">{{ t('keys.ipWhitelistHint') }}</p>
-            </div>
-
-            <div>
-              <label class="st-label">{{ t('keys.ipBlacklist') }}</label>
-              <textarea
-                v-model="formData.ip_blacklist"
-                rows="3"
-                class="st-input keys__mono"
-                :placeholder="t('keys.ipBlacklistPlaceholder')"
-              />
-              <p class="keys__hint">{{ t('keys.ipBlacklistHint') }}</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quota Limit Section -->
-        <div class="keys-stack keys-stack--tight">
-          <label class="st-label">{{ t('keys.quotaLimit') }}</label>
-          <!-- Switch commented out - always show input, 0 = unlimited
-          <div class="keys-switch-row">
-            <label class="st-label keys__label-inline">{{ t('keys.quotaLimit') }}</label>
-            <button type="button" role="switch" :aria-checked="formData.enable_quota" class="keys-switch" :class="{ 'keys-switch--on': formData.enable_quota }" @click="formData.enable_quota = !formData.enable_quota"><span class="keys-switch__knob" aria-hidden="true"></span></button>
-          </div>
-          -->
-
-          <div class="keys-stack">
-            <div>
-              <div class="keys-prefixwrap">
-                <span class="keys-prefix">$</span>
-                <input
-                  v-model.number="formData.quota"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="st-input keys__pl"
-                  :placeholder="t('keys.quotaAmountPlaceholder')"
-                />
-              </div>
-              <p class="keys__hint">{{ t('keys.quotaAmountHint') }}</p>
-            </div>
-
-            <!-- Quota used display (only in edit mode) -->
-            <div v-if="showEditModal && selectedKey && selectedKey.quota > 0">
-              <label class="st-label">{{ t('keys.quotaUsed') }}</label>
-              <div class="keys-usage__row">
-                <div class="keys__usage-box">
-                  <span class="keys-usage__now st-num">
-                    ${{ selectedKey.quota_used?.toFixed(4) || '0.0000' }}
-                  </span>
-                  <span class="keys-usage__sep">/</span>
-                  <span class="keys-usage__max st-num">
-                    ${{ selectedKey.quota?.toFixed(2) || '0.00' }}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  @click="confirmResetQuota"
-                  class="st-btn st-btn--quiet st-btn--sm"
-                  :title="t('keys.resetQuotaUsed')"
-                >
-                  {{ t('keys.reset') }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Rate Limit Section -->
-        <div class="keys-stack keys-stack--tight">
-          <div class="keys-switch-row">
-            <label class="st-label keys__label-inline">{{ t('keys.rateLimitSection') }}</label>
-            <button type="button" role="switch" :aria-checked="formData.enable_rate_limit" class="keys-switch" :class="{ 'keys-switch--on': formData.enable_rate_limit }" @click="formData.enable_rate_limit = !formData.enable_rate_limit"><span class="keys-switch__knob" aria-hidden="true"></span></button>
-          </div>
-
-          <div v-if="formData.enable_rate_limit" class="keys-stack">
-            <p class="keys__hint">{{ t('keys.rateLimitHint') }}</p>
-            <!-- 5-Hour Limit -->
-            <div>
-              <label class="st-label">{{ t('keys.rateLimit5h') }}</label>
-              <div class="keys-prefixwrap">
-                <span class="keys-prefix">$</span>
-                <input
-                  v-model.number="formData.rate_limit_5h"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="st-input keys__pl"
-                  :placeholder="'0'"
-                />
-              </div>
-              <!-- Usage info (edit mode only) -->
-              <div v-if="showEditModal && selectedKey && selectedKey.rate_limit_5h > 0" class="mt-2">
-                <div class="keys-usage__row">
-                  <div class="keys__usage-box">
-                    <span :class="[
-                      'keys-usage__now st-num',
-                      selectedKey.usage_5h >= selectedKey.rate_limit_5h ? 'keys-usage__now--danger' :
-                      selectedKey.usage_5h >= selectedKey.rate_limit_5h * 0.8 ? 'keys-usage__now--warn' :
-                      'keys-usage__now'
-                    ]">
-                      ${{ selectedKey.usage_5h?.toFixed(4) || '0.0000' }}
-                    </span>
-                    <span class="keys-usage__sep">/</span>
-                    <span class="keys-usage__max st-num">
-                      ${{ selectedKey.rate_limit_5h?.toFixed(2) || '0.00' }}
-                    </span>
-                  </div>
-                </div>
-                <div class="keys__bar">
-                  <div
-                    :class="[
-                      'keys__bar-fill',
-                      selectedKey.usage_5h >= selectedKey.rate_limit_5h ? 'keys__bar-fill--off' :
-                      selectedKey.usage_5h >= selectedKey.rate_limit_5h * 0.8 ? 'keys__bar-fill--warn' :
-                      'keys__bar-fill--ok'
-                    ]"
-                    :style="{ width: Math.min((selectedKey.usage_5h / selectedKey.rate_limit_5h) * 100, 100) + '%' }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Daily Limit -->
-            <div>
-              <label class="st-label">{{ t('keys.rateLimit1d') }}</label>
-              <div class="keys-prefixwrap">
-                <span class="keys-prefix">$</span>
-                <input
-                  v-model.number="formData.rate_limit_1d"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="st-input keys__pl"
-                  :placeholder="'0'"
-                />
-              </div>
-              <!-- Usage info (edit mode only) -->
-              <div v-if="showEditModal && selectedKey && selectedKey.rate_limit_1d > 0" class="mt-2">
-                <div class="keys-usage__row">
-                  <div class="keys__usage-box">
-                    <span :class="[
-                      'keys-usage__now st-num',
-                      selectedKey.usage_1d >= selectedKey.rate_limit_1d ? 'keys-usage__now--danger' :
-                      selectedKey.usage_1d >= selectedKey.rate_limit_1d * 0.8 ? 'keys-usage__now--warn' :
-                      'keys-usage__now'
-                    ]">
-                      ${{ selectedKey.usage_1d?.toFixed(4) || '0.0000' }}
-                    </span>
-                    <span class="keys-usage__sep">/</span>
-                    <span class="keys-usage__max st-num">
-                      ${{ selectedKey.rate_limit_1d?.toFixed(2) || '0.00' }}
-                    </span>
-                  </div>
-                </div>
-                <div class="keys__bar">
-                  <div
-                    :class="[
-                      'keys__bar-fill',
-                      selectedKey.usage_1d >= selectedKey.rate_limit_1d ? 'keys__bar-fill--off' :
-                      selectedKey.usage_1d >= selectedKey.rate_limit_1d * 0.8 ? 'keys__bar-fill--warn' :
-                      'keys__bar-fill--ok'
-                    ]"
-                    :style="{ width: Math.min((selectedKey.usage_1d / selectedKey.rate_limit_1d) * 100, 100) + '%' }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- 7-Day Limit -->
-            <div>
-              <label class="st-label">{{ t('keys.rateLimit7d') }}</label>
-              <div class="keys-prefixwrap">
-                <span class="keys-prefix">$</span>
-                <input
-                  v-model.number="formData.rate_limit_7d"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="st-input keys__pl"
-                  :placeholder="'0'"
-                />
-              </div>
-              <!-- Usage info (edit mode only) -->
-              <div v-if="showEditModal && selectedKey && selectedKey.rate_limit_7d > 0" class="mt-2">
-                <div class="keys-usage__row">
-                  <div class="keys__usage-box">
-                    <span :class="[
-                      'keys-usage__now st-num',
-                      selectedKey.usage_7d >= selectedKey.rate_limit_7d ? 'keys-usage__now--danger' :
-                      selectedKey.usage_7d >= selectedKey.rate_limit_7d * 0.8 ? 'keys-usage__now--warn' :
-                      'keys-usage__now'
-                    ]">
-                      ${{ selectedKey.usage_7d?.toFixed(4) || '0.0000' }}
-                    </span>
-                    <span class="keys-usage__sep">/</span>
-                    <span class="keys-usage__max st-num">
-                      ${{ selectedKey.rate_limit_7d?.toFixed(2) || '0.00' }}
-                    </span>
-                  </div>
-                </div>
-                <div class="keys__bar">
-                  <div
-                    :class="[
-                      'keys__bar-fill',
-                      selectedKey.usage_7d >= selectedKey.rate_limit_7d ? 'keys__bar-fill--off' :
-                      selectedKey.usage_7d >= selectedKey.rate_limit_7d * 0.8 ? 'keys__bar-fill--warn' :
-                      'keys__bar-fill--ok'
-                    ]"
-                    :style="{ width: Math.min((selectedKey.usage_7d / selectedKey.rate_limit_7d) * 100, 100) + '%' }"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <!-- Reset Rate Limit button (edit mode only) -->
-            <div v-if="showEditModal && selectedKey && (selectedKey.rate_limit_5h > 0 || selectedKey.rate_limit_1d > 0 || selectedKey.rate_limit_7d > 0)">
-              <button
-                type="button"
-                @click="confirmResetRateLimit"
-                class="st-btn st-btn--quiet st-btn--sm"
-              >
-                {{ t('keys.resetRateLimitUsage') }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Expiration Section -->
-        <div class="keys-stack keys-stack--tight">
-          <div class="keys-switch-row">
-            <label class="st-label keys__label-inline">{{ t('keys.expiration') }}</label>
-            <button type="button" role="switch" :aria-checked="formData.enable_expiration" class="keys-switch" :class="{ 'keys-switch--on': formData.enable_expiration }" @click="formData.enable_expiration = !formData.enable_expiration"><span class="keys-switch__knob" aria-hidden="true"></span></button>
-          </div>
-
-          <div v-if="formData.enable_expiration" class="keys-stack">
-            <!-- Quick select buttons (for both create and edit mode) -->
-            <div class="keys-chips">
-              <button
-                v-for="days in ['7', '30', '90']"
-                :key="days"
-                type="button"
-                @click="setExpirationDays(parseInt(days))"
-                :class="[
-                  'keys-chip',
-                  formData.expiration_preset === days
-                    ? 'keys-chip--on'
-                    : ''
-                ]"
-              >
-                {{ showEditModal ? t('keys.extendDays', { days }) : t('keys.expiresInDays', { days }) }}
-              </button>
-              <button
-                type="button"
-                @click="formData.expiration_preset = 'custom'"
-                :class="[
-                  'keys-chip',
-                  formData.expiration_preset === 'custom'
-                    ? 'keys-chip--on'
-                    : ''
-                ]"
-              >
-                {{ t('keys.customDate') }}
-              </button>
-            </div>
-
-            <!-- Date picker (always show for precise adjustment) -->
-            <div>
-              <label class="st-label">{{ t('keys.expirationDate') }}</label>
-              <input
-                v-model="formData.expiration_date"
-                type="datetime-local"
-                class="st-input"
-              />
-              <p class="keys__hint">{{ t('keys.expirationDateHint') }}</p>
-            </div>
-
-            <!-- Current expiration display (only in edit mode) -->
-            <div v-if="showEditModal && selectedKey?.expires_at" class="keys-note">
-              <span class="keys-note__label">{{ t('keys.currentExpiration') }}: </span>
-              <span class="keys-usage__now st-num">
-                {{ formatDateTime(selectedKey.expires_at) }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </form>
-      <template #footer>
-        <div class="keys-form-actions">
-          <button @click="closeModals" type="button" class="st-btn st-btn--quiet">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            form="key-form"
-            type="submit"
-            :disabled="submitting"
-            class="st-btn st-btn--primary"
-            data-tour="key-form-submit"
-          >
-            <svg
-              v-if="submitting"
-              class="keys__spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{
-              submitting
-                ? t('keys.saving')
-                : showEditModal
-                  ? t('common.update')
-                  : t('common.create')
-            }}
-          </button>
-        </div>
-      </template>
-    </BaseDialog>
+    <KeyFormDialog v-if="formDialogMounted" :vm="formDialogVm" />
 
     <BulkEditKeysModal
+      v-if="bulkEditMounted"
       :show="showBulkEditModal"
       :selected-keys="selectedApiKeys"
       :groups="groups"
@@ -578,6 +95,7 @@
 
     <!-- Delete Confirmation Dialog -->
     <ConfirmDialog
+      v-if="deleteDialogMounted"
       :show="showDeleteDialog"
       :title="t('keys.deleteKey')"
       :message="t('keys.deleteConfirmMessage', { name: selectedKey?.name })"
@@ -590,6 +108,7 @@
 
     <!-- Bulk Delete Confirmation Dialog -->
     <ConfirmDialog
+      v-if="bulkDeleteDialogMounted"
       :show="showBulkDeleteDialog"
       :title="lc('批量删除 API Key', 'Delete API keys')"
       :message="lc(`将删除已选中的 ${selectedIds.length} 个密钥，此操作不可撤销。`, `This will permanently delete the ${selectedIds.length} selected keys.`)"
@@ -602,6 +121,7 @@
 
     <!-- Reset Quota Confirmation Dialog -->
     <ConfirmDialog
+      v-if="resetQuotaDialogMounted"
       :show="showResetQuotaDialog"
       :title="t('keys.resetQuotaTitle')"
       :message="t('keys.resetQuotaConfirmMessage', { name: selectedKey?.name, used: selectedKey?.quota_used?.toFixed(4) })"
@@ -614,6 +134,7 @@
 
     <!-- Reset Rate Limit Confirmation Dialog -->
     <ConfirmDialog
+      v-if="resetRateLimitDialogMounted"
       :show="showResetRateLimitDialog"
       :title="t('keys.resetRateLimitTitle')"
       :message="t('keys.resetRateLimitConfirmMessage', { name: selectedKey?.name })"
@@ -649,15 +170,15 @@
 
 
 <script setup lang="ts">
-	import { ref, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+	import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
 	import { useOnboardingStore } from '@/stores/onboarding'
 	import { useClipboard } from '@/composables/useClipboard'
 import { getUserTablePageSize } from '@/theme/utils/tablePageSize'
 import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
-import Pagination from '@/theme/components/common/Pagination.vue'
 import LoadingOverlay from '@/theme/components/common/LoadingOverlay.vue'
+import ContextMenu from '@/theme/components/user/common/ContextMenu.vue'
 import { useKeyColumns } from '@/theme/composables/useKeyColumns'
 import { formatRemainingTime } from '@/theme/utils/relativeTime'
 import { useUserCoreCopy } from '@/composables/copy/userCore'
@@ -672,23 +193,64 @@ const isZh = computed(() => {
 function lc(zh: string, en: string): string {
   return isZh.value ? zh : en
 }
-import { keysAPI, authAPI, usageAPI, userGroupsAPI, userChannelsAPI } from '@/api'
 import { buildGatewayUrl } from '@/api/url'
+
+/**
+ * 首屏主数据走 HTML 预取；API 模块按需动态加载，
+ * 避免 axios 进入 FCP 关键路径，也避免 @/api 桶导入把全部接口打包进来。
+ */
+function lazyApi<T extends object>(loader: () => Promise<T>): T {
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      return (...args: unknown[]) => loader().then((api) => {
+        const fn = (api as Record<string | symbol, unknown>)[prop]
+        if (typeof fn !== 'function') throw new TypeError('API method missing: ' + String(prop))
+        return fn.apply(api, args)
+      })
+    },
+  })
+}
+const keysAPI = lazyApi<typeof import('@/api/keys')['keysAPI']>(() => import('@/api/keys').then((mod) => mod.keysAPI))
+const usageAPI = lazyApi<typeof import('@/api/usage')['usageAPI']>(() => import('@/api/usage').then((mod) => mod.usageAPI))
+const userGroupsAPI = lazyApi<typeof import('@/api/groups')['userGroupsAPI']>(() => import('@/api/groups').then((mod) => mod.userGroupsAPI))
+const userChannelsAPI = lazyApi<typeof import('@/api/channels')['userChannelsAPI']>(() => import('@/api/channels').then((mod) => mod.userChannelsAPI))
+
+/** 首屏绘制完成前的辅助数据（密钥用量、分组、费率）推迟到下一帧之后再请求。 */
+let keysAfterPaintDone = false
+let keysAfterPaintWaiters: Array<() => void> = []
+function whenKeysAfterPaint(): Promise<void> {
+  if (keysAfterPaintDone) return Promise.resolve()
+  return new Promise((resolve) => {
+    keysAfterPaintWaiters.push(resolve)
+    if (keysAfterPaintWaiters.length === 1) {
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          keysAfterPaintDone = true
+          const waiters = keysAfterPaintWaiters
+          keysAfterPaintWaiters = []
+          for (const fn of waiters) fn()
+        }, 250)
+      })
+    }
+  })
+}
 import type { UserAvailableChannel } from '@/api/channels'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import KeysToolbar from './keys/KeysToolbar.vue'
 import KeyCard from './keys/KeyCard.vue'
-import KeysTable from './keys/KeysTable.vue'
 import KeysEmptyState from './keys/KeysEmptyState.vue'
-import BulkEditKeysModal from '@/theme/components/keys/BulkEditKeysModal.vue'
-import QuickImportDialog from '@/theme/components/keys/QuickImportDialog.vue'
-	import BaseDialog from '@/theme/components/common/BaseDialog.vue'
-	import ContextMenu from '@/theme/components/user/common/ContextMenu.vue'
-	import ConfirmDialog from '@/theme/components/common/ConfirmDialog.vue'
-	import Select from '@/theme/components/common/Select.vue'
-	import GroupBadge from '@/theme/components/common/GroupBadge.vue'
-	import GroupOptionItem from '@/theme/components/common/GroupOptionItem.vue'
-	import type { ApiKey, Group, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+// 弹窗、表格模式与外层选择器只在打开/切到对应视图时才需要：按需下载并异步挂载，
+// 避免首屏为隐藏弹窗和 reka 弹层/列表运行时买单。
+const Pagination = defineAsyncComponent(() => import('@/theme/components/common/Pagination.vue'))
+const BulkEditKeysModal = defineAsyncComponent(() => import('@/theme/components/keys/BulkEditKeysModal.vue'))
+// 创建/编辑弹窗只在点开时加载，模板与组件独立成块。
+const KeyFormDialog = defineAsyncComponent(() => import('./keys/KeyFormDialog.vue'))
+const QuickImportDialog = defineAsyncComponent(() => import('@/theme/components/keys/QuickImportDialog.vue'))
+const BaseDialog = defineAsyncComponent(() => import('@/theme/components/common/BaseDialog.vue'))
+const ConfirmDialog = defineAsyncComponent(() => import('@/theme/components/common/ConfirmDialog.vue'))
+const KeysTable = defineAsyncComponent(() => import('./keys/KeysTable.vue'))
+	import type { ApiKey, Group, PaginatedResponse, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+import { prefetchedOr } from '@/utils/apiPrefetch'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -698,9 +260,7 @@ import {
   CC_SWITCH_USAGE_SCRIPT,
   type CcSwitchClientType,
 } from '@/utils/ccswitchImport'
-import PlatformIcon from '@/theme/components/common/PlatformIcon.vue'
-import { platformBadgeLightClass } from '@/utils/platformColors'
-import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, groupMatchesKeyProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
+import { KEY_GROUP_PROVIDERS, getKeyGroupProvider, groupMatchesKeyProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 
 // Helper to format date for datetime-local input
 const formatDateTimeLocal = (isoDate: string): string => {
@@ -824,6 +384,15 @@ function setKeyPending(id: number, op: KeyPendingOp | null): void {
 
 /* ---- 批量动作 ---- */
 const bulkBusy = ref<'' | 'status' | 'delete'>('')
+/* 弹层首开后才挂载（异步组件），关闭时保留实例以播放退场动画。 */
+const quickImportMounted = ref(false)
+const ccsDialogMounted = ref(false)
+const formDialogMounted = ref(false)
+const bulkEditMounted = ref(false)
+const deleteDialogMounted = ref(false)
+const bulkDeleteDialogMounted = ref(false)
+const resetQuotaDialogMounted = ref(false)
+const resetRateLimitDialogMounted = ref(false)
 /* 批量操作收进一个「操作」下拉，避免一行摆满按钮 */
 const bulkMenuOpen = ref(false)
 const bulkMenuX = ref(0)
@@ -995,8 +564,7 @@ const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
 /** 浮层宽度：打开时按触发按钮的实际宽度计算，与 Select 下拉保持一致 */
-const fetchedPublicSettings = ref<PublicSettings | null>(null)
-const publicSettings = computed(() => fetchedPublicSettings.value ?? appStore.cachedPublicSettings)
+const publicSettings = computed(() => appStore.cachedPublicSettings)
 const endpointBaseUrl = computed(() =>
   publicSettings.value?.api_base_url?.trim() || buildGatewayUrl('/').replace(/\/$/, '') || window.location.origin
 )
@@ -1293,6 +861,25 @@ function buildListFilters() {
 }
 
 let listEpoch = 0
+let initialPrefetchUsed = false
+
+/**
+ * 首屏列表若与入口预取键完全一致，直接复用 HTML 阶段已经发出的请求。
+ * 只消费一次，且仅限无筛选的第 1 页，避免后续刷新拿到旧数据。
+ */
+function takeInitialKeysRequest(
+  page: number,
+  pageSize: number,
+  filters: { search?: string; status?: string; group_id?: number | string; sort_by?: string; sort_order?: 'asc' | 'desc' },
+  options: { signal?: AbortSignal },
+): Promise<PaginatedResponse<ApiKey>> | null {
+  if (initialPrefetchUsed || page !== 1) return null
+  if (filters.search || filters.status || filters.group_id !== undefined) return null
+  if (!filters.sort_by || !filters.sort_order) return null
+  initialPrefetchUsed = true
+  const path = `/keys?page=1&page_size=${pageSize}&sort_by=${filters.sort_by}&sort_order=${filters.sort_order}`
+  return prefetchedOr<PaginatedResponse<ApiKey>>(path, () => keysAPI.list(page, pageSize, filters, options))
+}
 
 /**
  * 刷新列表。
@@ -1319,7 +906,11 @@ const loadApiKeys = async (options: { preserveLoaded?: boolean } = {}) => {
     let pages = 0
     let fetchedPages = 0
     for (let page = 1; page <= lastPage; page += 1) {
-      const response = await keysAPI.list(page, pagination.value.page_size, buildListFilters(), { signal })
+      const filters = buildListFilters()
+      const initialRequest = page === 1 && !options.preserveLoaded
+        ? takeInitialKeysRequest(page, pagination.value.page_size, filters, { signal })
+        : null
+      const response = await (initialRequest ?? keysAPI.list(page, pagination.value.page_size, filters, { signal }))
       if (signal.aborted || epoch !== listEpoch) return
       total = response.total
       pages = response.pages
@@ -1355,6 +946,7 @@ const loadApiKeys = async (options: { preserveLoaded?: boolean } = {}) => {
 
 const loadUsageStats = async (keyIds: number[], signal: AbortSignal, append = false) => {
   try {
+    await whenKeysAfterPaint()
     const usageResponse = await usageAPI.getDashboardApiKeysUsage(keyIds, { signal })
     if (signal.aborted) return
     // 首屏替换、加载更多时合并，否则后一批会把前一批的用量清空
@@ -1394,12 +986,25 @@ const loadUserGroupRates = async () => {
   }
 }
 
-const loadPublicSettings = async () => {
-  try {
-    fetchedPublicSettings.value = await authAPI.getPublicSettings()
-  } catch (error) {
-    console.error('Failed to load public settings:', error)
+// 分组/渠道/费率只服务筛选器与创建弹窗，等首屏密钥列表绘制完、浏览器空闲后再取，
+// 不和首屏数据抢带宽与主线程。
+let keysDisposed = false
+let secondaryIdleHandle: number | undefined
+let secondaryTimer: number | undefined
+function scheduleSecondaryData() {
+  if (keysDisposed || secondaryIdleHandle !== undefined || secondaryTimer !== undefined) return
+  const run = () => {
+    secondaryIdleHandle = undefined
+    secondaryTimer = undefined
+    if (keysDisposed) return
+    void whenKeysAfterPaint().then(() => {
+      if (keysDisposed) return
+      void loadGroups()
+      void loadUserGroupRates()
+    })
   }
+  // 与首屏绘制解耦：等页面完成首帧后再拉分组/费率。
+  secondaryTimer = window.setTimeout(run, 0)
 }
 
 /** 表格模式翻页/刷新时保留旧行并盖加载遮罩（首次加载走 KeysEmptyState 的 loading） */
@@ -1416,7 +1021,11 @@ const loadTablePage = async (page: number) => {
   listEpoch += 1
   const epoch = listEpoch
   try {
-    const response = await keysAPI.list(page, pagination.value.page_size, buildListFilters(), { signal })
+    const filters = buildListFilters()
+    const initialRequest = page === 1
+      ? takeInitialKeysRequest(page, pagination.value.page_size, filters, { signal })
+      : null
+    const response = await (initialRequest ?? keysAPI.list(page, pagination.value.page_size, filters, { signal }))
     if (signal.aborted || epoch !== listEpoch) return
     apiKeys.value = response.items
     pagination.value.page = page
@@ -1889,6 +1498,17 @@ function formatShortDate(iso: string | null): string {
   ).format(date)
 }
 
+watch([quickImportKey, ccsClientKey, showCreateModal, showEditModal, showBulkEditModal, showDeleteDialog, showBulkDeleteDialog, showResetQuotaDialog, showResetRateLimitDialog], () => {
+  if (quickImportKey.value !== null) quickImportMounted.value = true
+  if (ccsClientKey.value !== null) ccsDialogMounted.value = true
+  if (showCreateModal.value || showEditModal.value) formDialogMounted.value = true
+  if (showBulkEditModal.value) bulkEditMounted.value = true
+  if (showDeleteDialog.value) deleteDialogMounted.value = true
+  if (showBulkDeleteDialog.value) bulkDeleteDialogMounted.value = true
+  if (showResetQuotaDialog.value) resetQuotaDialogMounted.value = true
+  if (showResetRateLimitDialog.value) resetRateLimitDialogMounted.value = true
+})
+
 onMounted(() => {
   loadSavedColumns()
   loadTableColumns()
@@ -1897,10 +1517,7 @@ onMounted(() => {
     sortState.value.sort_by = 'id'
     sortState.value.sort_order = 'asc'
   }
-  reloadKeys()
-  loadGroups()
-  loadUserGroupRates()
-  loadPublicSettings()
+  void reloadKeys().finally(() => { scheduleSecondaryData() })
   resetTimer = setInterval(() => { now.value = new Date() }, 60000)
   window.addEventListener('scroll', onListScroll, { passive: true })
   window.addEventListener('resize', onListScroll, { passive: true })
@@ -1909,6 +1526,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  keysDisposed = true
+  if (secondaryIdleHandle !== undefined) window.cancelIdleCallback?.(secondaryIdleHandle)
+  if (secondaryTimer !== undefined) window.clearTimeout(secondaryTimer)
   window.removeEventListener('scroll', onListScroll)
   window.removeEventListener('resize', onListScroll)
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
@@ -2046,5 +1666,26 @@ const keysTableVm = new Proxy(
     },
   },
 )
+
+// 创建/编辑表单的全部状态与方法通过 vm 透传给异步弹窗组件（模板已拆出本 chunk）。
+const formDialogVm = {
+  get showCreateModal() { return showCreateModal.value },
+  get showEditModal() { return showEditModal.value },
+  get formData() { return formData.value },
+  get customKeyError() { return customKeyError.value },
+  get createProvider() { return createProvider.value },
+  get createProviderOptions() { return createProviderOptions.value },
+  get groups() { return groups.value },
+  get formGroupOptions() { return formGroupOptions.value },
+  get statusOptions() { return statusOptions.value },
+  get selectedKey() { return selectedKey.value },
+  get submitting() { return submitting.value },
+  selectCreateProvider,
+  confirmResetQuota,
+  confirmResetRateLimit,
+  setExpirationDays,
+  closeModals,
+  handleSubmit,
+}
 </script>
 <style scoped src="./KeysView.css"></style>

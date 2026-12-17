@@ -325,7 +325,8 @@ import PendingOAuthCreateAccountForm, {
   type PendingOAuthCreateAccountPayload
 } from '@/theme/components/auth/PendingOAuthCreateAccountForm.vue'
 import { apiClient } from '@/api/client'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import {
   completeWeChatOAuthRegistration,
   exchangePendingOAuthCompletion,
@@ -380,7 +381,7 @@ const totpTempToken = ref('')
 const totpCode = ref('')
 const totpError = ref('')
 const totpUserEmailMasked = ref('')
-const bindSuccessMessage = t('profile.authBindings.bindSuccess')
+const bindSuccessMessage = t('auth.bindSuccess')
 
 const providerName = t('auth.wechatProviderName')
 const showBackToChooser = computed(

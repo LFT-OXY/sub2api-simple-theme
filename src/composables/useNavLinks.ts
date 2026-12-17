@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { resolveBillingCapability } from '@/utils/siteBillingMode'

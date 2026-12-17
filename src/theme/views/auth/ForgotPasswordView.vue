@@ -138,9 +138,8 @@ import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { extractI18nErrorMessage } from '@/utils/apiError'
-import { getPublicSettings, forgotPassword } from '@/api/auth'
 
 const { t } = useI18n()
 
@@ -207,7 +206,8 @@ watch(validationToastMessage, (value, previousValue) => {
 
 onMounted(async () => {
   try {
-    const settings = await getPublicSettings()
+    const settings = appStore.cachedPublicSettings ?? await appStore.fetchPublicSettings()
+    if (!settings) return
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -302,6 +302,7 @@ async function handleSubmit(): Promise<void> {
   isLoading.value = true
 
   try {
+    const { forgotPassword } = await import('@/api/auth')
     await forgotPassword({
       email: formData.email,
       turnstile_token:

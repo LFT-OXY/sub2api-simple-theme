@@ -63,6 +63,7 @@ import { useI18n } from 'vue-i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { use as useECharts } from 'echarts/core'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
+import { chartAnimationEnabled } from '@/theme/utils/chartAnimation'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -169,7 +170,7 @@ const chartOption = computed(() => {
     ...(area ? { areaStyle: { color, opacity: 0.1 } } : {}),
   })
   return {
-    animation: true,
+    animation: chartAnimationEnabled,
     grid: { left: 4, right: 4, top: 8, bottom: 2, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
     tooltip: {
       trigger: 'axis',

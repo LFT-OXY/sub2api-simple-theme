@@ -16,12 +16,18 @@ import type { Toast, ToastType, PublicSettings } from '@/types'
 export type ToastVariant = 'toast' | 'notify'
 export type AppToast = Toast & { variant?: ToastVariant }
 import { i18n } from '@/i18n'
-import {
-  checkUpdates as checkUpdatesAPI,
-  type VersionInfo,
-  type ReleaseInfo
-} from '@/api/admin/system'
-import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+import type { VersionInfo, ReleaseInfo } from '@/api/admin/system'
+
+/** 版本检查只在打开更新提示时用，API 模块按需加载，避免把 axios 拉进入口。 */
+async function checkUpdatesAPI(force: boolean) {
+  const mod = await import('@/api/admin/system')
+  return mod.checkUpdates(force)
+}
+
+async function fetchPublicSettingsAPI(): Promise<PublicSettings> {
+  const mod = await import('@/api/auth')
+  return mod.getPublicSettings()
+}
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================

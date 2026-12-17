@@ -41,7 +41,7 @@ import { useRoute } from 'vue-router'
 import PaletteSwitcher from '@/theme/components/shell/PaletteSwitcher.vue'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
-import { buildApiUrl } from '@/api/client'
+import { buildApiUrl } from '@/api/url'
 
 interface StripeWithWechatPay {
   confirmWechatPayPayment(clientSecret: string, options: Record<string, unknown>): Promise<{ error?: { message?: string }; paymentIntent?: { status: string } }>

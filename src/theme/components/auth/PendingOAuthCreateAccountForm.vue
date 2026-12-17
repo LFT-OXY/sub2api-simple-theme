@@ -101,9 +101,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
-import { getPublicSettings, sendPendingOAuthVerifyCode } from '@/api/auth'
-import { useAppStore } from '@/stores'
-
+import { useAppStore } from '@/stores/app'
 export type PendingOAuthCreateAccountPayload = {
   email: string
   password: string
@@ -282,6 +280,7 @@ async function handleSendCode() {
   sendCodeSuccess.value = false
 
   try {
+    const { sendPendingOAuthVerifyCode } = await import('@/api/auth')
     const response = await sendPendingOAuthVerifyCode({
       email: trimmedEmail,
       turnstile_token:
@@ -347,7 +346,8 @@ function emitSwitchToBind() {
 
 onMounted(async () => {
   try {
-    const settings = await getPublicSettings()
+    const settings = appStore.cachedPublicSettings ?? await appStore.fetchPublicSettings()
+    if (!settings) return
     invitationCodeEnabled.value = settings.invitation_code_enabled === true
     emailVerifyEnabled.value = settings.email_verify_enabled !== false
     turnstileEnabled.value = settings.turnstile_enabled === true

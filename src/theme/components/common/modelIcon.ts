@@ -1,4 +1,4 @@
-import { getProviderIcon, needsLightIconInDark, type ProviderIconData } from '@/theme/components/icons/providerIcons'
+import { getProviderIcon, needsLightIconInDark, type ProviderIconData } from '@/theme/components/icons/providerIconsLazy'
 
 /**
  * 去掉 [xxx] 前缀与 provider/ 前缀（如 openai/gpt-4o、01-ai/yi-large），

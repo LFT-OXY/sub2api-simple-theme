@@ -61,29 +61,22 @@
     <div class="keys__filter">
       <Select :model-value="vm.filterStatus" :options="vm.statusFilterOptions" @update:model-value="vm.onStatusFilterChange" />
     </div>
-    <SegmentedControl
-      class="keys__sortseg"
-      :model-value="vm.sortValue"
-      :options="[{ value: 'desc', label: vm.c('usercore.keys.sortNewest') }, { value: 'asc', label: vm.c('usercore.keys.sortOldest') }, { value: 'concurrency', label: vm.c('usercore.keys.sortConcurrency') }, { value: 'id', label: vm.lc('按 ID', 'By ID') }]"
-      :label="vm.c('usercore.keys.sort')"
-      @update:model-value="vm.onSortSelect"
-    />
+    <div class="st-seg st-seg--control st-seg--regular st-seg--wrap keys__sortseg" role="group" :aria-label="vm.c('usercore.keys.sort')">
+      <button v-for="option in [{ value: 'desc', label: vm.c('usercore.keys.sortNewest') }, { value: 'asc', label: vm.c('usercore.keys.sortOldest') }, { value: 'concurrency', label: vm.c('usercore.keys.sortConcurrency') }, { value: 'id', label: vm.lc('按 ID', 'By ID') }]"
+        :key="option.value" type="button" class="st-seg__item" :class="{ 'st-seg__item--active': vm.sortValue === option.value }"
+        :aria-pressed="vm.sortValue === option.value" @click="vm.onSortSelect(option.value)">{{ option.label }}</button>
+    </div>
     <div class="keys__toolbar-end">
-      <SegmentedControl
-        class="keys__viewseg"
-        size="compact"
-        :model-value="vm.viewMode"
-        :options="[{ value: 'cards', label: vm.lc('卡片', 'Cards') }, { value: 'table', label: vm.lc('表格', 'Table') }]"
-        :label="vm.lc('视图模式', 'View mode')"
-        @update:model-value="vm.setViewMode"
-      >
-        <template #option="{ option }">
+      <div class="st-seg st-seg--control st-seg--compact st-seg--wrap keys__viewseg" role="group" :aria-label="vm.lc('视图模式', 'View mode')">
+        <button v-for="option in [{ value: 'cards', label: vm.lc('卡片', 'Cards') }, { value: 'table', label: vm.lc('表格', 'Table') }]"
+          :key="option.value" type="button" class="st-seg__item" :class="{ 'st-seg__item--active': vm.viewMode === option.value }"
+          :aria-pressed="vm.viewMode === option.value" @click="vm.setViewMode(option.value)">
           <span class="keys__viewseg-item">
             <Icon :name="option.value === 'table' ? 'table' : 'cards'" size="xs" aria-hidden="true" />
             <span>{{ option.label }}</span>
           </span>
-        </template>
-      </SegmentedControl>
+        </button>
+      </div>
       <div class="keys__cols">
         <PopoverRoot v-model:open="showColumnDropdown">
           <PopoverTrigger as-child>
@@ -151,7 +144,6 @@ import { ref } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import SearchInput from '@/theme/components/common/SearchInput.vue'
 import Select from '@/theme/components/common/Select.vue'
-import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import EndpointPopover from '@/theme/components/keys/EndpointPopover.vue'
 import ContactChannels from '@/theme/components/common/ContactChannels.vue'

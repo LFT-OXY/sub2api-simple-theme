@@ -5,7 +5,21 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { paymentAPI } from '@/api/payment'
+type PaymentApi = typeof import('@/api/payment')['paymentAPI']
+let paymentApiPromise: Promise<PaymentApi> | null = null
+function loadPaymentAPI(): Promise<PaymentApi> {
+  if (!paymentApiPromise) paymentApiPromise = import('@/api/payment').then((mod) => mod.paymentAPI)
+  return paymentApiPromise
+}
+const paymentAPI = new Proxy({} as PaymentApi, {
+  get(_target, prop) {
+    return (...args: unknown[]) => loadPaymentAPI().then((api) => {
+      const fn = (api as unknown as Record<string | symbol, unknown>)[prop]
+      if (typeof fn !== 'function') throw new TypeError('paymentAPI method missing: ' + String(prop))
+      return fn.apply(api, args)
+    })
+  },
+})
 import type { PaymentConfig, PaymentOrder, SubscriptionPlan, CreateOrderRequest } from '@/types/payment'
 
 export const usePaymentStore = defineStore('payment', () => {

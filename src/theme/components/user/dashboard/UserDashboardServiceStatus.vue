@@ -2,9 +2,25 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { channelMonitorUserAPI, type MonitorStatus, type UserMonitorView } from '@/api/channelMonitor'
-import { getSnapshot, type MonitorFilter, type MonitorSnapshot } from '@/api/channelMonitorV2'
-import { useMiscCopy } from '@/composables/copy/misc'
+import type { MonitorStatus, UserMonitorView } from '@/api/channelMonitor'
+import type { MonitorFilter, MonitorSnapshot } from '@/api/channelMonitorV2'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+
+type MonitorApi = typeof import('@/api/channelMonitor')
+let monitorApiPromise: Promise<MonitorApi> | null = null
+function loadMonitorAPI(): Promise<MonitorApi> {
+  if (!monitorApiPromise) monitorApiPromise = import('@/api/channelMonitor')
+  return monitorApiPromise
+}
+let initialMonitorPending = true
+import { useMiscCopy } from '@/composables/copy/miscStatus'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import Icon from '@/theme/components/icons/Icon.vue'
 import { formatMonitorMs, formatMonitorNumber, formatMonitorPercent, formatMonitorSuccessRateFromError } from '@/theme/components/monitor/monitorFormat'
@@ -120,14 +136,22 @@ watch([enabled, mode, refreshInterval], ([active, version, interval], _previous,
     refreshing.value = true
     try {
       if (version === 'v2') {
+        await afterFirstPaint(250)
+        const { getSnapshot } = await import('@/api/channelMonitorV2')
         const data = await getSnapshot(recentFilter, false, signal)
         if (signal.aborted) return
         snapshot.value = data
         seconds = Math.max(60, data.config?.refresh_interval_seconds || V2_DEFAULT_REFRESH_SECONDS)
       } else {
-        const { items } = await channelMonitorUserAPI.list({ signal })
+        const fetchList = () => loadMonitorAPI().then((mod) => mod.channelMonitorUserAPI.list({ signal }))
+        let request = null
+        if (initialMonitorPending) {
+          initialMonitorPending = false
+          request = prefetchedOr<{ items?: UserMonitorView[] } | null>('/channel-monitors', fetchList)
+        }
+        const result = await (request ?? fetchList())
         if (signal.aborted) return
-        channels.value = items ?? []
+        channels.value = result?.items ?? []
       }
       loadState.value = 'ready'
     } catch {

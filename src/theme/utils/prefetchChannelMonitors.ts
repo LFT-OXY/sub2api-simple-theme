@@ -1,7 +1,11 @@
-import { list, type UserMonitorListResponse } from '@/api/channelMonitor'
-import { prefetchedOr } from './apiPrefetch'
+import type { UserMonitorListResponse } from '@/api/channelMonitor'
+import { prefetchedOr } from '@/utils/apiPrefetch'
 
-const load = () => prefetchedOr<UserMonitorListResponse>('/channel-monitors', () => list()) ?? list()
+function loadFromApi(): Promise<UserMonitorListResponse> {
+  return import('@/api/channelMonitor').then((mod) => mod.list())
+}
+
+const load = () => prefetchedOr<UserMonitorListResponse>('/channel-monitors', loadFromApi) ?? loadFromApi()
 
 let initial: Promise<UserMonitorListResponse> | null = load()
 if (initial) void initial.catch(() => {})

@@ -46,6 +46,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeUpdating } from '@/utils/theme-transition'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
+import { chartAnimationEnabled } from '@/theme/utils/chartAnimation'
 import { use as useECharts } from 'echarts/core'
 import { sideTooltipPosition } from './positionTooltip'
 import { SERIES_COLORS } from './seriesColors'
@@ -185,7 +186,7 @@ const lineOption = computed(() => {
   const grid = chartColors.value.grid
   const hitColor = chartColors.value.cacheHitRate
   return {
-    animation: !themeUpdating.value,
+    animation: !themeUpdating.value && chartAnimationEnabled,
     grid: { left: 4, right: 8, top: 8, bottom: 2, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
     tooltip: {
       trigger: 'axis',
@@ -271,7 +272,7 @@ const lineOption = computed(() => {
       // 入场：等其它图的初始化任务跑完再开始画线。
       // 折线图先出现（~180ms）就开画，而后面三张分布图要到 ~440ms / ~510ms 才初始化
       // （各是一次 60~100ms 的任务）—— 两次都压在 1s 的绘制动画上，观感就是「画到一半卡一下」。
-      .map((item) => ({ ...item.series, animationDelay: TREND_ENTRANCE_DELAY })),
+      .map((item) => ({ ...item.series, animationDelay: chartAnimationEnabled ? TREND_ENTRANCE_DELAY : 0 })),
   }
 })
 function formatTokens(value: number): string {

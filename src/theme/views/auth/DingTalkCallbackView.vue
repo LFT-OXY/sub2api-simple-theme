@@ -244,7 +244,8 @@ import PendingOAuthCreateAccountForm, {
   type PendingOAuthCreateAccountPayload
 } from '@/theme/components/auth/PendingOAuthCreateAccountForm.vue'
 import { apiClient } from '@/api/client'
-import { useAuthStore, useAppStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import {
   exchangePendingOAuthCompletion,
   getOAuthCompletionKind,
@@ -290,7 +291,7 @@ const bindLoginPassword = ref('')
 const legacyPendingOAuthToken = ref('')
 const accountActionError = ref('')
 const canReturnToCreateAccount = ref(false)
-const bindSuccessMessage = t('profile.authBindings.bindSuccess')
+const bindSuccessMessage = t('auth.bindSuccess')
 const needsTotpChallenge = ref(false)
 const totpTempToken = ref('')
 const totpCode = ref('')
