@@ -21,6 +21,9 @@
 | `i18n/locales/en/index.ts` | `admin` 改为引入 `admin/base` 子集 | 同上 |
 | `i18n/locales/zh/admin/index.ts` | 合并 `base` 子集，保持命名空间完整 | 懒加载全量后仍覆盖首屏那部分 |
 | `i18n/locales/en/admin/index.ts` | 合并 `base` 子集，保持命名空间完整 | 同上 |
+| `i18n/locales/en/admin/audit.ts` | 移除未被源码引用的文案 key | 精简语言包 |
+| `i18n/locales/en/admin/ops.ts` | 移除未被源码引用的文案 key | 精简语言包 |
+| `i18n/locales/zh/admin/audit.ts` | 移除未被源码引用的文案 key | 精简语言包 |
 | `i18n/locales/en/admin/accounts.ts` | `admin.accounts.cacheTTLOverride.hint` 术语统一为 cache write | 缓存 Token 文案统一为 Cache Write |
 | `i18n/locales/en/admin/channels.ts` | 渠道定价短标签统一为 Cache Write / Cache Read | 移除 Cache W / Cache R 等同一概念的不同写法 |
 | `i18n/locales/en/admin/overview.ts` | Claude Max 模拟说明中的 `1h cache creation` 改为 `1h cache write` | 缓存 Token 文案统一为 Cache Write |
