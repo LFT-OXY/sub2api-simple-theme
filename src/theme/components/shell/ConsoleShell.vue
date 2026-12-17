@@ -486,6 +486,8 @@ const burgerRef = ref<HTMLElement | null>(null)
 function closeDrawerOnOutside(e: MouseEvent) {
   if (!drawerOpen.value) return
   const eventPath = typeof e.composedPath === 'function' ? e.composedPath() : []
+  // 新手引导的蒙层与教练卡挂在 body 下，不属于抽屉：点它们时不能把正在演示的菜单抽屉收走
+  if (eventPath.some((node) => node instanceof HTMLElement && node.classList.contains('st-tour-layer'))) return
   const isInside = (el: HTMLElement | null) => {
     if (!el) return false
     if (eventPath.includes(el)) return true

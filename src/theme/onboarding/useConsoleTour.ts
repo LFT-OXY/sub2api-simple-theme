@@ -23,6 +23,26 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()))
+}
+
+function elementAnimations(el: Element): Animation[] {
+  try {
+    return el.getAnimations().filter((animation) => animation.playState === 'running')
+  } catch {
+    return []
+  }
+}
+
+function runningAnimationsIn(selector: string): Animation[] {
+  const running: Animation[] = []
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+    running.push(...elementAnimations(el))
+  }
+  return running
+}
+
 function isVisible(el: Element | null): el is HTMLElement {
   if (!el || !(el instanceof HTMLElement)) return false
   const rect = el.getBoundingClientRect()
@@ -109,6 +129,51 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         resolve(true)
       })
     })
+  }
+
+  /**
+   * 等到条件连续安静一小段时间：用于把页面/菜单/抽屉/弹窗的过渡动画完整看完再切步。
+   * 过渡可能比检测晚一两帧才启动，所以 quietMs 留出余量，不能偶发误判为已结束。
+   */
+  async function waitUntilQuiet(
+    isBusy: () => boolean,
+    token: number,
+    options: { timeout?: number; quietMs?: number; pollMs?: number } = {},
+  ): Promise<void> {
+    const timeout = options.timeout ?? 1400
+    const quietMs = options.quietMs ?? 48
+    const pollMs = options.pollMs ?? 24
+    const startedAt = Date.now()
+    let quietSince = 0
+    await nextFrame()
+    while (Date.now() - startedAt < timeout) {
+      if (!isCurrent(token)) return
+      const now = Date.now()
+      if (isBusy()) {
+        quietSince = 0
+      } else {
+        if (!quietSince) quietSince = now
+        if (now - quietSince >= quietMs) return
+      }
+      await sleep(pollMs)
+    }
+  }
+
+  /** 等目标自身的开场过渡结束（例如弹窗淡入缩放），再对齐高亮与自动演示 */
+  async function waitForTargetAnimations(el: Element, token: number, timeout = 600): Promise<void> {
+    await waitUntilQuiet(() => elementAnimations(el).length > 0, token, { timeout, quietMs: 48, pollMs: 24 })
+  }
+
+  /**
+   * 从功能菜单点进 API 密钥后，等侧栏/抽屉高亮滑块滑到目标项、
+   * 移动端抽屉按自己的节奏收起并退场完毕，再切到下一步。
+   */
+  async function waitForNavTransition(token: number): Promise<void> {
+    await nextTick()
+    await waitUntilQuiet(() => {
+      if (queryVisible('[data-tour="drawer-nav"]')) return true
+      return runningAnimationsIn('.cc__rail-slider, .cc__drawer-slider').length > 0
+    }, token, { timeout: 1600, quietMs: 64, pollMs: 24 })
   }
 
   async function ensureInView(el: HTMLElement): Promise<void> {
@@ -342,14 +407,24 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     }
     if (!isCurrent(token)) return
     if (animate) {
-      await sleep(120)
+      // 等分组下拉展开动画播完再移动光标；选完后也等收合过渡结束
+      await waitUntilQuiet(
+        () => runningAnimationsIn('.select-dropdown-portal').length > 0,
+        token,
+        { timeout: 400, quietMs: 48, pollMs: 24 },
+      )
+      if (!isCurrent(token)) return
       const op = centerOf(option)
       await moveCursorTo(op.x, op.y, token)
       if (!isCurrent(token)) return
       await pressAt(op.x, op.y, token)
       if (!isCurrent(token)) return
       option.click()
-      await sleep(200)
+      await waitUntilQuiet(
+        () => !!queryVisible('[role="option"]') || runningAnimationsIn('.select-dropdown-portal').length > 0,
+        token,
+        { timeout: 400, quietMs: 32, pollMs: 24 },
+      )
     } else {
       await sleep(40)
       option.click()
@@ -361,13 +436,18 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     const needsImportDialog = step.id === 'quick-import'
     const needsCreateForm = step.id === 'keys-fill' || step.id === 'keys-submit'
     if (step.id === 'sidebar-menu') {
-      // 移动端/平板侧栏收在顶栏抽屉里：先打开抽屉，让引导能看到并点击功能菜单
+      // 移动端/平板侧栏收在顶栏抽屉里：先打开抽屉，等抽屉展开动画播完再定位高亮
       if (!queryVisible('[data-tour="rail-nav"]') && !queryVisible('[data-tour="drawer-nav"]')) {
         const burger = queryVisible('.cc__burger')
         if (burger) {
           burger.click()
-          await waitForElement('[data-tour="drawer-nav"]', 1500)
-          await sleep(240)
+          const drawerNav = await waitForElement('[data-tour="drawer-nav"]', 1500)
+          const drawerEl = drawerNav?.closest<HTMLElement>('.cc__drawer')
+          if (drawerEl) {
+            await waitForTargetAnimations(drawerEl, token, 500)
+          } else {
+            await sleep(180)
+          }
         }
       }
     }
@@ -481,8 +561,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     busy.value = true
     phase = 'activating'
     activationStartedAt = Date.now()
-    // 卡片与高亮保持上一帧位置，等新目标定位后平滑过渡，避免切步时卡片消失闪烁
-    index.value = targetIndex
+    // 卡片与高亮保持上一帧的内容与位置，等新目标及其沿途过渡就绪后再一起切换
 
     const step = steps.value[targetIndex]
     if (!step) {
@@ -495,6 +574,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       if (step.route && route.path !== step.route) {
         await router.replace(step.route)
         if (!isCurrent(token)) return
+        await nextTick()
         await sleep(80)
       }
 
@@ -518,30 +598,17 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         if (!isCurrent(token)) return
         const liveEl = queryVisible(selector) ?? el
         const kind = liveEl.closest('.modal-content') ? 'modal' : 'page'
+        // 同一拍切换卡片内容与聚光位置，避免卡片先跳、高亮后追
+        index.value = targetIndex
         targetEl.value = liveEl
         targetKind.value = kind
         targetRect.value = rectOf(liveEl)
         ready.value = true
         focusCardPrimary()
         await nextTick()
-        // 弹窗刚打开时等它自己的过渡结束再对齐高亮；已经打开的弹窗无需空等
-        if (targetEl.value instanceof HTMLElement) {
-          await sleep(16)
-          if (!isCurrent(token)) return
-          let running: Animation[] = []
-          try {
-            running = targetEl.value.getAnimations().filter((animation) => animation.playState === 'running')
-          } catch {
-            running = []
-          }
-          if (running.length > 0) {
-            await Promise.race([
-              Promise.all(running.map((animation) => animation.finished.catch(() => undefined))),
-              sleep(280),
-            ])
-            if (!isCurrent(token)) return
-          }
-        }
+        // 等目标自身（如弹窗淡入展开）的过渡完整播完，再对齐高亮与开始自动演示
+        await waitForTargetAnimations(liveEl, token)
+        if (!isCurrent(token)) return
         if (targetEl.value && targetEl.value.isConnected) targetRect.value = rectOf(targetEl.value)
         if (!step.action) {
           const cursorSelector = step.cursorTarget ?? (kind !== 'modal' ? selector : undefined)
@@ -565,10 +632,13 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
           }
         }
       } else {
+        index.value = targetIndex
         cursor.visible = false
         cursor.pressing = false
         ripple.value = null
+        targetEl.value = null
         targetKind.value = null
+        targetRect.value = null
         ready.value = true
         focusCardPrimary()
         await sleep(120)
@@ -585,6 +655,11 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     if (!active.value) return
     active.value = false
     document.body.classList.remove('st-tour-active')
+    // 移动端在功能菜单步骤直接跳过/关闭时，收起为引导展开的抽屉，避免把抽屉留给真实页面
+    if (queryVisible('[data-tour="drawer-nav"]')) {
+      const burger = queryVisible('.cc__burger')
+      if (burger) burger.click()
+    }
     actionToken += 1
     phase = 'idle'
     activationStartedAt = 0
@@ -638,6 +713,9 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         if (!isCurrent(token)) return
         if (step.nextAction === 'navigate-keys') {
           await waitForRoute('/keys', 7000)
+          if (!isCurrent(token)) return
+          // 让侧栏/抽屉高亮滑块滑到 API 密钥，移动端等抽屉收起退场完毕，再进入下一步
+          await waitForNavTransition(token)
           if (!isCurrent(token)) return
         }
       } finally {

@@ -6,16 +6,6 @@ body.st-tour-active:has(.st-root)::before {
   transition: none !important;
 }
 
-/* 引导内提交成功后弹窗立刻退场，把画面交给新密钥与下一步高亮，避免留下空气高亮框 */
-body.st-tour-active .st-dialog-overlay--simple[data-state='closed'] {
-  animation: none !important;
-}
-
-body.st-tour-active .modal-content--simple[data-state='closed'] {
-  animation: none !important;
-  transition-duration: 1ms !important;
-}
-
 .st-tour-layer {
   /* 弹窗打开时 modal 会锁住 body 的 pointer-events，引导层需显式恢复可点击 */
   pointer-events: auto;
