@@ -8,6 +8,8 @@ import { useAppStore } from '@/stores/app'
 import { sanitizeUrl } from '@/utils/url'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
 import Icon from '@/theme/components/icons/Icon.vue'
+import ConsoleTourQuickEntry from '@/theme/onboarding/ConsoleTourQuickEntry.vue'
+import { tourEntryState } from '@/theme/onboarding/tourEntry'
 
 const appStore = useAppStore()
 const caps = useConsoleCapabilities()
@@ -46,7 +48,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="dash-quick st-card st-card--pad" :aria-labelledby="'dash-quick-title'">
+  <ConsoleTourQuickEntry class="dash-quick__guide" />
+  <section
+    class="dash-quick st-card st-card--pad"
+    :class="{ 'dash-quick--guide-hidden': tourEntryState.visible }"
+    :aria-labelledby="'dash-quick-title'"
+  >
     <header class="dash-quick__head">
       <p id="dash-quick-title" class="dash-quick__eyebrow">{{ c('usercore.dash.quickEyebrow') }}</p>
     </header>
@@ -147,5 +154,13 @@ onMounted(() => {
 
 @container (max-width: 240px) {
   .dash-quick__grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PC：引导期间常用入口卡片原位替换为高亮引导卡；移动端引导卡在仪表盘顶部单独展示 */
+@container (max-width: 859px) {
+  .dash-quick__guide { display: none; }
+}
+@container (min-width: 860px) {
+  .dash-quick--guide-hidden { display: none; }
 }
 </style>

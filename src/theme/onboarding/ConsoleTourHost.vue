@@ -1,11 +1,4 @@
 <template>
-  <ConsoleTourPrompt
-    v-if="promptVisible"
-    :duration-ms="PROMPT_COUNTDOWN_MS"
-    @accept="onPromptAccept"
-    @decline="onPromptDecline"
-    @expire="onPromptDecline"
-  />
   <ConsoleTourOverlay
     v-if="active && currentStep"
     :step="currentStep"
@@ -24,13 +17,12 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAnnouncementStore, useAuthStore, useSubscriptionStore } from '@/stores'
 import type { User, UserAnnouncement, UserSubscription } from '@/types'
 import { installTourSandbox, uninstallTourSandbox } from '@/composables/tourSandboxBridge'
 import ConsoleTourOverlay from './ConsoleTourOverlay.vue'
-import ConsoleTourPrompt from './ConsoleTourPrompt.vue'
 import { useConsoleTour } from './useConsoleTour'
 import {
   enterTourSandbox,
@@ -41,6 +33,11 @@ import {
   writeTourStatus,
   type TourStatus,
 } from './guideState'
+import {
+  registerTourEntryHandlers,
+  tourEntryState,
+  TOUR_ENTRY_DURATION_MS,
+} from './tourEntry'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,17 +45,20 @@ const authStore = useAuthStore()
 const announcementStore = useAnnouncementStore()
 const subscriptionStore = useSubscriptionStore()
 
-const PROMPT_COUNTDOWN_MS = 15_000
-const promptVisible = ref(false)
 let previousStatus: TourStatus | null = null
-let autoTimer: ReturnType<typeof setTimeout> | null = null
-let autoAttempted = false
-let autoDisposed = false
+let disposed = false
 let transitioning = false
 let exiting = false
 let preSandboxUser: User | null = null
 let preSandboxAnnouncements: UserAnnouncement[] | null = null
 let preSandboxSubscriptions: UserSubscription[] | null = null
+let unregisterEntryHandlers: (() => void) | null = null
+let stopAuthWatch: (() => void) | null = null
+let countdownRaf = 0
+let countdownRemaining = TOUR_ENTRY_DURATION_MS
+let countdownLastFrame = 0
+let lastDialogCheckAt = 0
+let dialogOpen = false
 
 const tour = useConsoleTour({
   onClose: ({ completed }) => {
@@ -78,7 +78,7 @@ function hasOpenDialog(): boolean {
     '[role="dialog"], [role="alertdialog"], .modal-content--simple, .ann-modal__panel',
   )
   for (const el of nodes) {
-    if (el.closest('.st-tour-card')) continue
+    if (el.closest('.st-tour-card') || el.closest('.tour-entry')) continue
     const rect = el.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) continue
     const style = window.getComputedStyle(el)
@@ -86,10 +86,6 @@ function hasOpenDialog(): boolean {
     return true
   }
   return false
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function closeAnyModal(): void {
@@ -135,6 +131,86 @@ async function exitSandboxInPlace(options: { closeModals?: boolean } = {}): Prom
     exiting = false
     transitioning = false
   }
+}
+
+function stopEntryCountdown(): void {
+  if (countdownRaf) cancelAnimationFrame(countdownRaf)
+  countdownRaf = 0
+  countdownLastFrame = 0
+  lastDialogCheckAt = 0
+  dialogOpen = false
+}
+
+function hideEntry(): void {
+  tourEntryState.visible = false
+  stopEntryCountdown()
+}
+
+function canOfferEntry(): boolean {
+  if (disposed || active.value || isTourSandboxActive() || tourEntryState.visible) return false
+  if (!authStore.isAuthenticated) return false
+  const user = authStore.user
+  if (!user || user.role === 'admin') return false
+  return readTourStatus() === null
+}
+
+function onEntryDecline(): void {
+  if (!tourEntryState.visible) return
+  hideEntry()
+  writeTourStatus('skipped')
+}
+
+function tickEntryCountdown(now: number): void {
+  if (!tourEntryState.visible) {
+    countdownRaf = 0
+    return
+  }
+  if (!countdownLastFrame) countdownLastFrame = now
+  const delta = Math.min(now - countdownLastFrame, 100)
+  countdownLastFrame = now
+  if (!lastDialogCheckAt || now - lastDialogCheckAt >= 200) {
+    lastDialogCheckAt = now
+    dialogOpen = hasOpenDialog()
+  }
+  // 只在仪表盘可见且没有公告/弹窗遮挡时计时；离开页面或文档隐藏时暂停，剩余时间不浪费
+  const counting = route.path === '/dashboard'
+    && !dialogOpen
+    && document.visibilityState !== 'hidden'
+  if (counting) {
+    countdownRemaining = Math.max(0, countdownRemaining - delta)
+    tourEntryState.progress = TOUR_ENTRY_DURATION_MS > 0
+      ? (countdownRemaining / TOUR_ENTRY_DURATION_MS) * 100
+      : 0
+    tourEntryState.secondsLeft = Math.max(1, Math.ceil(countdownRemaining / 1000))
+    if (countdownRemaining <= 0) {
+      onEntryDecline()
+      return
+    }
+  }
+  countdownRaf = requestAnimationFrame(tickEntryCountdown)
+}
+
+/** 首次进入控制台时在常用入口位置点亮引导入口；进入页面立即显示，不等待定时器。 */
+function showEntry(): void {
+  if (!canOfferEntry()) return
+  tourEntryState.visible = true
+  tourEntryState.progress = 100
+  tourEntryState.secondsLeft = Math.ceil(TOUR_ENTRY_DURATION_MS / 1000)
+  countdownRemaining = TOUR_ENTRY_DURATION_MS
+  stopEntryCountdown()
+  countdownRaf = requestAnimationFrame(tickEntryCountdown)
+}
+
+function syncEntry(): void {
+  if (disposed || tourEntryState.visible || active.value || isTourSandboxActive()) return
+  if (readTourStatus() !== null) return
+  if (canOfferEntry()) showEntry()
+}
+
+function onEntryAccept(): void {
+  if (!tourEntryState.visible || transitioning || active.value) return
+  hideEntry()
+  void enterSandboxAndStart()
 }
 
 async function startTourNow(): Promise<void> {
@@ -198,7 +274,7 @@ async function enterSandboxAndStart(): Promise<void> {
 
 function startTour(): void {
   if (active.value || transitioning || exiting) return
-  promptVisible.value = false
+  hideEntry()
   if (!isTourSandboxActive()) {
     void enterSandboxAndStart()
     return
@@ -206,88 +282,28 @@ function startTour(): void {
   void startTourNow()
 }
 
-function onPromptAccept(): void {
-  if (!promptVisible.value) return
-  promptVisible.value = false
-  void enterSandboxAndStart()
-}
-
-function onPromptDecline(): void {
-  if (!promptVisible.value) return
-  promptVisible.value = false
-  writeTourStatus('skipped')
-}
-
-/** 首次进入控制台时只询问一次：同意后才进入沙箱引导，拒绝或倒计时结束都不再自动询问。 */
-async function checkFirstVisit(): Promise<void> {
-  if (autoAttempted || autoDisposed || active.value || promptVisible.value) return
-  if (!authStore.isAuthenticated) return
-  const user = authStore.user
-  if (!user || user.role === 'admin') return
-  if (readTourStatus() !== null) return
-  autoAttempted = true
-  const deadline = Date.now() + 20000
-  while (Date.now() < deadline && !autoDisposed && !active.value && !promptVisible.value) {
-    if (authStore.isAuthenticated && !hasOpenDialog()) {
-      await sleep(300)
-      if (
-        !hasOpenDialog()
-        && !autoDisposed
-        && !active.value
-        && authStore.isAuthenticated
-        && readTourStatus() === null
-      ) {
-        promptVisible.value = true
-      }
-      return
-    }
-    await sleep(320)
-  }
-}
-
-function scheduleAutoCheck(): void {
-  if (isTourSandboxActive()) return
-  if (autoTimer) clearTimeout(autoTimer)
-  autoTimer = setTimeout(() => {
-    autoTimer = null
-    void checkFirstVisit()
-  }, 3600)
-}
-
-let stopAuthWatch: (() => void) | null = null
-
 onMounted(() => {
+  unregisterEntryHandlers = registerTourEntryHandlers({ accept: onEntryAccept, decline: onEntryDecline })
   if (isTourSandboxActive()) {
-    autoAttempted = true
+    hideEntry()
     // 引导中途刷新页面：主入口已临时安装沙箱，这里原地恢复真实数据，避免假数据滞留。
     void exitSandboxInPlace({ closeModals: true })
   } else {
-    scheduleAutoCheck()
+    syncEntry()
   }
   stopAuthWatch = watch(
-    () => authStore.user?.id,
-    (id) => {
-      if (
-        id != null
-        && !promptVisible.value
-        && !autoAttempted
-        && !autoTimer
-        && !isTourSandboxActive()
-        && readTourStatus() === null
-      ) {
-        scheduleAutoCheck()
-      }
+    () => [authStore.isAuthenticated, authStore.user?.id] as const,
+    () => {
+      syncEntry()
     },
   )
 })
 
 onBeforeUnmount(() => {
-  autoDisposed = true
-  promptVisible.value = false
-  if (autoTimer) {
-    clearTimeout(autoTimer)
-    autoTimer = null
-  }
+  disposed = true
+  hideEntry()
+  unregisterEntryHandlers?.()
+  unregisterEntryHandlers = null
   stopAuthWatch?.()
   stopSilently()
   if (isTourSandboxActive()) {

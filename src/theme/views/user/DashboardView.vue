@@ -16,6 +16,7 @@ import UserShell from '@/theme/components/shell/UserShell.vue'
 import UserDashboardStats from '@/theme/components/user/dashboard/UserDashboardStats.vue'
 import UserDashboardCharts from '@/theme/components/user/dashboard/UserDashboardCharts.vue'
 import UserDashboardQuickActions from '@/theme/components/user/dashboard/UserDashboardQuickActions.vue'
+import ConsoleTourQuickEntry from '@/theme/onboarding/ConsoleTourQuickEntry.vue'
 import UserDashboardRecentUsage from '@/theme/components/user/dashboard/UserDashboardRecentUsage.vue'
 import UserDashboardServiceStatus from '@/theme/components/user/dashboard/UserDashboardServiceStatus.vue'
 import { getDashboardDateRange, useDashboardCharts } from '@/theme/components/user/dashboard/useDashboardCharts'
@@ -203,6 +204,8 @@ onBeforeUnmount(() => {
         </div>
         <AnnouncementDetailDialog :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
 
+        <ConsoleTourQuickEntry class="dash__guide-mobile" />
+
         <div class="dash__overview">
           <article v-if="showStatsSkeleton" class="st-card st-card--pad dash__loading st-skeleton-delay" aria-busy="true" :aria-label="t('common.loading')">
             <div v-for="i in 6" :key="i" class="dash__loading-cell" aria-hidden="true">
@@ -251,7 +254,7 @@ onBeforeUnmount(() => {
 .dash__bottom { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .dash__bottom > :deep(.st-card) { height: 100%; }
 .dash__notice-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.dash__overview :deep(.st-card),
+.dash__overview :deep(.st-card:not(.tour-entry)),
 .dash__bottom :deep(.st-card) { padding: 14px 16px; }
 .dash__notice {
   display: grid;
@@ -319,6 +322,7 @@ onBeforeUnmount(() => {
 @container (min-width: 860px) {
   .dash__overview { grid-template-columns: minmax(0, 2.25fr) minmax(245px, 1fr); }
   .dash__loading { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash__guide-mobile { display: none; }
 }
 @container (min-width: 680px) {
   .dash__notice-row--with-group { grid-template-columns: minmax(0, 1fr) auto; }
