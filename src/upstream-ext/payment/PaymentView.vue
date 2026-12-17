@@ -19,6 +19,7 @@ import { formatBalanceRechargeMultiplier, formatRechargeBonusNumber, normalizeRe
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import ContactChannels from '@/theme/components/common/ContactChannels.vue'
+import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
 import AmountInput from './AmountInput.vue'
 import PaymentMethodSelector from './PaymentMethodSelector.vue'
@@ -1009,12 +1010,9 @@ watch([loading, activeTab, showOwnedSubscriptions, () => route.query.group], ([p
         </div>
 
         <template v-else>
-          <div v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan"
-            class="st-seg st-seg--control st-seg--regular st-seg--wrap pay__tabs" role="group" :aria-label="navCopy('nav.recharge')">
-            <button v-for="option in tabs" :key="String(option.value)" type="button" class="st-seg__item"
-              :class="{ 'st-seg__item--active': activeTab === option.value }" :aria-pressed="activeTab === option.value"
-              @click="selectTab(option.value)">{{ option.label }}</button>
-          </div>
+          <SegmentedControl v-if="tabs.length > 1 && paymentPhase === 'select' && !selectedPlan"
+            class="pay__tabs" :model-value="activeTab" :options="tabs" :label="navCopy('nav.recharge')"
+            @update:model-value="selectTab" />
           <PaymentStatusPanel v-if="paymentPhase === 'paying'"
             :order-id="paymentState.orderId"
             :amount="paymentState.amount"
@@ -1144,12 +1142,9 @@ watch([loading, activeTab, showOwnedSubscriptions, () => route.query.group], ([p
             </div>
 
             <div v-else-if="activeTab === 'subscription'" class="pay__subscriptions">
-              <div v-if="subscriptionPurchaseEnabled && canViewSubscriptions && !selectedPlan"
-                class="st-seg st-seg--control st-seg--regular st-seg--wrap pay__subscription-tabs" role="group" :aria-label="navCopy('recharge.subscription')">
-                <button v-for="option in subscriptionPanes" :key="String(option.value)" type="button" class="st-seg__item"
-                  :class="{ 'st-seg__item--active': showOwnedSubscriptions === option.value }" :aria-pressed="showOwnedSubscriptions === option.value"
-                  @click="selectSubscriptionPane(option.value)">{{ option.label }}</button>
-              </div>
+              <SegmentedControl v-if="subscriptionPurchaseEnabled && canViewSubscriptions && !selectedPlan" class="pay__subscription-tabs"
+                :model-value="showOwnedSubscriptions" :options="subscriptionPanes"
+                :label="navCopy('recharge.subscription')" @update:model-value="selectSubscriptionPane" />
               <SubscriptionsView v-if="showOwnedSubscriptions" :allow-purchase="canPurchaseSubscriptions" />
               <div v-else-if="selectedPlan" class="pay__grid">
                 <div class="pay__col">

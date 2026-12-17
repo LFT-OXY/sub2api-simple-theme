@@ -12,16 +12,10 @@
               :active="usageRangePreset === 'custom'"
               @change="applyCustomUsageRange"
             />
-            <div class="st-seg st-seg--control st-seg--regular st-seg--wrap usage-range__presets" role="group" :aria-label="t('usage.timeRange')">
-              <button v-for="option in usageRangePresets" :key="String(option.value)" type="button" class="st-seg__item"
-                :class="{ 'st-seg__item--active': usageRangePreset === option.value }" :aria-pressed="usageRangePreset === option.value"
-                @click="applyUsageRangePreset(option.value)">{{ option.label }}</button>
-            </div>
-            <div class="st-seg st-seg--control st-seg--regular st-seg--wrap usage-range__granularity" role="group" :aria-label="t('dashboard.granularity')">
-              <button v-for="option in granularityOptions" :key="String(option.value)" type="button" class="st-seg__item"
-                :class="{ 'st-seg__item--active': granularity === option.value }" :aria-pressed="granularity === option.value"
-                @click="setGranularity(option.value)">{{ option.label }}</button>
-            </div>
+            <SegmentedControl class="usage-range__presets" :model-value="usageRangePreset" :options="usageRangePresets"
+              :label="t('usage.timeRange')" @update:model-value="applyUsageRangePreset" />
+            <SegmentedControl class="usage-range__granularity" :model-value="granularity" :options="granularityOptions"
+              :label="t('dashboard.granularity')" @update:model-value="setGranularity" />
           </div>
         </div>
 
@@ -128,12 +122,9 @@
       <div class="st-shell">
         <template v-if="logsVisible">
         <header v-if="errorViewEnabled" class="logs__head">
-          <div class="st-seg st-seg--control st-seg--regular st-seg--wrap" role="group" :aria-label="c('usage.logs.title')">
-            <button type="button" class="st-seg__item" :class="{ 'st-seg__item--active': activeTab === 'usage' }"
-              :aria-pressed="activeTab === 'usage'" @click="switchToUsage()">{{ t('usage.tabs.usage') }}</button>
-            <button type="button" class="st-seg__item" :class="{ 'st-seg__item--active': activeTab === 'errors' }"
-              :aria-pressed="activeTab === 'errors'" @click="switchToErrors()">{{ t('usage.tabs.errors') }}</button>
-          </div>
+          <SegmentedControl :model-value="activeTab"
+            :options="[{ value: 'usage', label: t('usage.tabs.usage') }, { value: 'errors', label: t('usage.tabs.errors') }]"
+            :label="c('usage.logs.title')" @update:model-value="value => value === 'usage' ? switchToUsage() : switchToErrors()" />
         </header>
 
         <div class="st-card st-card--pad filters" role="group" :aria-label="c('usage.filters.title')">
@@ -408,6 +399,7 @@ let logsDataRequested = false
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
+import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import type { SelectOption } from '@/theme/components/common/Select.vue'
 // 明细区组件只在滚动到附近时挂载，异步后首屏不会下载它们与 reka-ui 下拉组件。
 const Pagination = defineAsyncComponent(() => import('@/theme/components/common/Pagination.vue'))
