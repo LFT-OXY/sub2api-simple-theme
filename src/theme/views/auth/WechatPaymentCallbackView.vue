@@ -1,18 +1,18 @@
 <template>
   <AuthLayout>
     <div class="auth-form">
-      <header class="auth-form__head st-reveal">
+      <header class="auth-form__head">
         <p class="st-eyebrow">{{ errorMessage ? c('auth.callback.failed') : c('auth.callback.working') }}</p>
         <h2 class="st-display-3 auth-form__title">{{ callbackTitleText }}</h2>
         <p class="st-body auth-form__lede">{{ errorMessage ? c('auth.callback.failedHint') : callbackProcessingText }}</p>
       </header>
 
-      <div v-if="!errorMessage" class="auth-status st-reveal" style="--i: 1">
+      <div v-if="!errorMessage" class="auth-status">
         <span class="auth-status__spinner" aria-hidden="true"></span>
         <p class="auth-status__title">{{ callbackProcessingText }}</p>
       </div>
 
-      <div v-else class="auth-notice st-reveal" style="--i: 1">
+      <div v-else class="auth-notice">
         <p>{{ errorMessage }}</p>
       </div>
 

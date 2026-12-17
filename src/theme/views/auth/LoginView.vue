@@ -2,7 +2,7 @@
   <AuthLayout compact>
     <div class="auth-form">
       <form class="auth-form__body" @submit.prevent="handleLogin">
-        <div class="auth-field st-reveal" style="--i: 1">
+        <div class="auth-field">
           <label for="email" class="st-label">{{ t('auth.emailLabel') }}</label>
           <input
             id="email"
@@ -18,7 +18,7 @@
           />
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 2">
+        <div class="auth-field">
           <div class="auth-field__row">
             <label for="password" class="st-label">{{ t('auth.passwordLabel') }}</label>
             <router-link
@@ -53,12 +53,12 @@
           </div>
         </div>
 
-        <label class="auth-remember st-reveal" style="--i: 3">
+        <label class="auth-remember">
           <input v-model="rememberAccount" type="checkbox" :disabled="authActionDisabled" />
           <span class="auth-remember__text">{{ c('auth.login.rememberAccount') }}</span>
         </label>
 
-        <div v-if="captchaEnabled" class="auth-captcha st-reveal" style="--i: 4">
+        <div v-if="captchaEnabled" class="auth-captcha">
           <TurnstileWidget
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
@@ -79,8 +79,7 @@
         <button
           type="submit"
           :disabled="authActionDisabled || (turnstileEnabled && !turnstileToken)"
-          class="st-btn st-btn--primary st-btn--lg auth-form__submit st-reveal"
-          style="--i: 5"
+          class="st-btn st-btn--primary st-btn--lg auth-form__submit"
         >
           <svg v-if="isLoading" class="auth-spinner" fill="none" viewBox="0 0 24 24" aria-hidden="true">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -109,7 +108,7 @@
         />
       </form>
 
-      <section v-if="showPasskeyLogin || showOAuthLogin" class="auth-alt st-reveal" style="--i: 6">
+      <section v-if="showPasskeyLogin || showOAuthLogin" class="auth-alt">
         <p class="st-rule-title auth-alt__rule">{{ c('auth.login.or') }}</p>
         <div class="auth-alt__list">
           <button

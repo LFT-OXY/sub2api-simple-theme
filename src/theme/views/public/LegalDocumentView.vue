@@ -42,7 +42,7 @@
 
         <!-- 正文 -->
         <article v-else class="doc__layout">
-          <aside v-if="tocItems.length > 1" class="doc__toc st-reveal">
+          <aside v-if="tocItems.length > 1" class="doc__toc">
             <p class="doc__toc-label">{{ c('legal.toc') }}</p>
             <nav class="doc__toc-nav">
               <a
@@ -55,7 +55,7 @@
             </nav>
           </aside>
 
-          <div class="doc__main st-reveal" style="--i: 1">
+          <div class="doc__main">
             <header class="doc__head">
               <p class="st-eyebrow">{{ documentTypeLabel }}</p>
               <h1 class="st-display-2 doc__title">{{ currentDocument.title }}</h1>
@@ -274,7 +274,10 @@ onBeforeUnmount(() => observer?.disconnect())
 .doc__body :deep(a) { color: var(--st-brand-text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .doc__body :deep(ul),
 .doc__body :deep(ol) { margin: 0 0 1.1em; padding-left: 1.4em; }
+.doc__body :deep(ul) { list-style: disc; }
+.doc__body :deep(ol) { list-style: decimal; }
 .doc__body :deep(li) { margin-bottom: 0.4em; }
+.doc__body :deep(li::marker) { color: var(--st-ink-3); }
 .doc__body :deep(strong) { color: var(--st-ink); font-weight: 600; }
 .doc__body :deep(blockquote) {
   margin: 1.4em 0;

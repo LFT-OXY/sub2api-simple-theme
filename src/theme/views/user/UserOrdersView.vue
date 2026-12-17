@@ -2,7 +2,7 @@
   <UserShell>
     <section class="st-section--tight orders">
       <div class="st-shell orders__wrap">
-        <div class="orders__bar st-reveal" style="--i: 2">
+        <div class="orders__bar">
           <Select v-model="currentFilter" :options="statusFilters" class="orders__select" @change="handlePageChange(1)" />
           <div class="orders__actions">
             <button

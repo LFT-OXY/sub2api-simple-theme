@@ -30,7 +30,7 @@
       </div>
 
       <form v-else class="auth-form__body" @submit.prevent="handleRegister">
-        <div class="auth-field st-reveal" style="--i: 1">
+        <div class="auth-field">
           <label for="email" class="st-label">{{ t('auth.emailLabel') }}</label>
           <input
             id="email"
@@ -46,7 +46,7 @@
           />
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 2">
+        <div class="auth-field">
           <label for="password" class="st-label">{{ t('auth.passwordLabel') }}</label>
           <div class="auth-field__control">
             <input
@@ -73,7 +73,7 @@
           <p class="auth-field__hint">{{ t('auth.passwordHint') }}</p>
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 3">
+        <div class="auth-field">
           <label for="confirmPassword" class="st-label">{{ t('auth.confirmPassword') }}</label>
           <div class="auth-field__control">
             <input
@@ -99,7 +99,7 @@
           </div>
         </div>
 
-        <div v-if="invitationCodeEnabled" class="auth-field st-reveal" style="--i: 4">
+        <div v-if="invitationCodeEnabled" class="auth-field">
           <label for="invitation_code" class="st-label">{{ t('auth.invitationCodeLabel') }}</label>
           <div class="auth-field__control">
             <input
@@ -140,7 +140,7 @@
           </transition>
         </div>
 
-        <div v-else-if="affiliateEnabled" class="auth-field st-reveal" style="--i: 4" data-testid="affiliate-invitation-field">
+        <div v-else-if="affiliateEnabled" class="auth-field" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="st-label">
             {{ t('auth.invitationCodeLabel') }}
             <span class="auth-field__opt">({{ t('common.optional') }})</span>
@@ -155,7 +155,7 @@
           />
         </div>
 
-        <div v-if="promoCodeEnabled" class="auth-field st-reveal" style="--i: 5">
+        <div v-if="promoCodeEnabled" class="auth-field">
           <label for="promo_code" class="st-label">
             {{ t('auth.promoCodeLabel') }}
             <span class="auth-field__opt">({{ t('common.optional') }})</span>
@@ -199,7 +199,7 @@
           </transition>
         </div>
 
-        <div v-if="captchaEnabled" class="auth-captcha st-reveal" style="--i: 6" data-testid="registration-turnstile">
+        <div v-if="captchaEnabled" class="auth-captcha" data-testid="registration-turnstile">
           <TurnstileWidget
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"

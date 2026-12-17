@@ -203,13 +203,6 @@ onMounted(() => {
   .auth__body-in--from-right { animation: none; }
   .auth__tabs-glider.is-moving { transition: none; }
 }
-/* 登录/注册切换直接显示，不做上移动画 */
-.auth__card :deep(.st-reveal) {
-  animation: none !important;
-  opacity: 1;
-  transform: none;
-}
-
 .auth__tabs {
   position: relative;
   display: grid;

@@ -395,9 +395,7 @@ body:has(.st-root) {
 
 /* 禁用态：不要用半透明强调色（在深色下会变成脏橄榄绿），改成中性表面 */
 .st-btn--primary[disabled],
-.st-btn--primary[aria-disabled="true"],
-.st-btn--brand[disabled],
-.st-btn--brand[aria-disabled="true"] {
+.st-btn--primary[aria-disabled="true"] {
   background: var(--st-bg-soft);
   border-color: var(--st-line);
   color: var(--st-ink-3);
@@ -696,27 +694,9 @@ body:has(.st-root) {
 :root[data-theme-updating] .st-marquee__track,
 :root[data-theme-updating] .st-skeleton { animation-play-state: paused; }
 
-/**
- * 入场动画必须「失败也可见」：
- * 起始的透明状态只写在关键帧里 + fill-mode: backwards，
- * 这样一旦动画被取消/被外部样式覆盖/浏览器不跑，元素回落到基础样式（完全可见），
- * 绝不会像以前那样把 opacity:0 写在基础规则里，动画没跑完就永久隐形。
- */
-.st-reveal {
-  animation: st-reveal var(--st-t-slow) var(--st-ease) backwards;
-  animation-delay: calc(var(--i, 0) * 60ms);
-}
-@keyframes st-reveal {
-  /* 首帧保持不透明：opacity:0 加逐项延迟会把 LCP 推迟数百毫秒；只保留轻微位移。 */
-  from { opacity: 1; transform: translateY(12px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes st-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes st-scroll { to { transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .st-reveal, .st-fade-in, .st-marquee__track { animation: none !important; }
-  .st-reveal { opacity: 1; transform: none; }
   * { transition-duration: 1ms !important; }
 }
 
@@ -905,9 +885,70 @@ html:has(body .st-root) :where(
   z-index: 3;
 }
 
+.st-pin-start--body {
+  /* 继承行背景，保证 hover 时固定列与其它单元格一致。 */
+  background: inherit;
+  z-index: 1;
+}
+
+.st-pin-start--shadow.st-pin-start--body::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -14px;
+  width: 14px;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    var(--st-pin-shadow),
+    transparent
+  );
+  animation: st-pin-shadow-in 0.15s var(--st-ease, ease);
+}
+
+.st-pin-end--body {
+  /* sticky 单元格必须不透明，否则横向滚动时下层内容会透出来。
+     但底色不能写死 —— 直接继承所在行的背景，这样行 hover/选中时
+     固定列与其它单元格永远一致（写死会「一块深一块浅」）。
+     前提：行本身要有不透明背景，见 UsageLogsTable 的 .ulog__row。 */
+  background: inherit;
+  z-index: 1;
+}
+
+/* 固定列阴影：整列一条，不是每行一段。
+   ----------------------------------------------------------------------------
+   之前把 box-shadow 加在每个 td 上，行与行之间有 1px 的 border-top，
+   阴影被这些分隔线切断，看起来像「每行各有一块影子」。
+   现在改成用伪元素在整列边缘铺一条竖向渐变：
+   - 高度铺满单元格本身（sticky 列高度=行高），相邻行的伪元素首尾相接；
+   - 渐变方向改为横向，纵向不再有分段感。 */
+/* 阴影只在固定列旁边确实压着内容时出现（由 JS 判断滚动位置加 --shadow）。
+   内容没溢出、或已经滚到最远时都不显示 —— 与 Element Plus / Ant Design
+   的表格固定列行为一致：没有内容被遮就不该有影子。 */
+.st-pin-end--shadow.st-pin-end--body::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -14px;
+  width: 14px;
+  pointer-events: none;
+  background: linear-gradient(
+    to left,
+    var(--st-pin-shadow),
+    transparent
+  );
+  /* 出现/消失不要生硬 */
+  animation: st-pin-shadow-in 0.15s var(--st-ease, ease);
+}
+
 @keyframes st-pin-shadow-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-pin-start--shadow.st-pin-start--body::after,
+  .st-pin-end--shadow.st-pin-end--body::before { animation: none; }
 }
 
 /* ============================================================================

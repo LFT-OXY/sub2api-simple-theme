@@ -4,7 +4,7 @@
       <div class="st-shell">
         <div class="profile-sections" data-testid="profile-shell">
           <!-- 身份与绑定 -->
-          <section class="profile-section st-reveal" style="--i: 3">
+          <section class="profile-section">
             <ProfileInfoCard
               :user="user"
               :linuxdo-enabled="linuxdoOAuthEnabled"
@@ -18,7 +18,7 @@
           </section>
 
           <!-- 安全：首屏下方区块，接近视口后再挂载并加载组件 -->
-          <section ref="securityAnchor" class="profile-section st-reveal" style="--i: 4">
+          <section ref="securityAnchor" class="profile-section">
             <div v-if="securityMounted" class="profile-security">
               <ProfilePasswordForm class="profile-security__password" />
               <ProfileTotpCard />
@@ -27,7 +27,7 @@
           </section>
 
           <!-- 余额提醒 -->
-          <section v-if="user && balanceLowNotifyEnabled && securityMounted" class="profile-section st-reveal" style="--i: 5">
+          <section v-if="user && balanceLowNotifyEnabled && securityMounted" class="profile-section">
             <ProfileBalanceNotifyCard
               :enabled="user.balance_notify_enabled ?? true"
               :threshold="user.balance_notify_threshold"

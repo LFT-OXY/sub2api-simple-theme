@@ -3,9 +3,9 @@
     <!-- 页头（独立形态） -->
     <header v-if="!embedded" class="plaza__hero">
       <div class="plaza__intro">
-        <h1 class="st-display-2 plaza__title st-reveal" style="--i: 1">{{ $t('modelPlaza.title') }}</h1>
+        <h1 class="st-display-2 plaza__title">{{ $t('modelPlaza.title') }}</h1>
         <!-- 控制台里已有导航，整块 CTA 都不显示 -->
-        <div v-if="!consoleShellActive" class="plaza__cta st-reveal" style="--i: 3">
+        <div v-if="!consoleShellActive" class="plaza__cta">
           <RouterLink v-if="isAuthenticated" :to="backTarget" class="st-btn st-btn--primary st-btn--lg">
             {{ c('plaza.backDashboard') }}
           </RouterLink>
@@ -17,12 +17,12 @@
             {{ c('plaza.login') }}
           </RouterLink>
         </div>
-        <p v-if="!isAuthenticated" class="plaza__anon st-reveal" style="--i: 4">
+        <p v-if="!isAuthenticated" class="plaza__anon">
           {{ c('plaza.anonymousHint') }}
         </p>
       </div>
 
-      <dl v-if="response" class="plaza__stats st-reveal" style="--i: 2">
+      <dl v-if="response" class="plaza__stats">
         <div class="plaza__stat st-stat">
           <dt class="st-stat__label">{{ c('plaza.statGroups') }}</dt>
           <dd class="st-stat__value st-num">{{ response.groups?.length ?? 0 }}</dd>
@@ -96,7 +96,6 @@
             :group="g"
             :index="idx"
             :table-component="pricingTable"
-            :style="{ '--i': Math.min(idx + 1, 6) }"
           />
         </template>
       </div>

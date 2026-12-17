@@ -55,8 +55,8 @@
 | 标签 | `.st-pill` + `--accent / --ok / --warn / --danger / --dot` |
 | 分段与统计 | `.st-seg`、`.st-stat` 及其 `__item` / `__label` / `__value` |
 | 排版 | `.st-display-1..4`、`.st-lede`、`.st-body`、`.st-muted`、`.st-num`、`.st-code` |
-| 布局 | `.st-root`、`.st-shell`、`.st-section`、`.st-hr` |
-| 状态 | `.st-skeleton`（`--tight` 为 4px 圆角的小方块）、`.st-fade-in`、`.st-reveal` |
+| 布局 | `.st-root`、`.st-shell`、`.st-section` |
+| 状态 | `.st-skeleton`（`--tight` 为 4px 圆角的小方块） |
 
 ## 外壳与布局
 

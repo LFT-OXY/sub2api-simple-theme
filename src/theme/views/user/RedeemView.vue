@@ -4,7 +4,7 @@
       <div class="st-shell redeem__wrap">
         <!-- 左栏：主操作 + 兑换记录 -->
         <div class="redeem__main">
-          <div class="st-card st-card--halo redeem__card st-reveal" style="--i: 2">
+          <div class="st-card st-card--halo redeem__card">
             <div class="redeem__summary">
               <div class="flex flex-col gap-0.5 min-w-0">
                 <span class="st-stat__label">{{ t('redeem.currentBalance') }}</span>
@@ -81,7 +81,7 @@
 
           </div>
 
-          <section class="st-reveal flex flex-col gap-3 min-w-0" style="--i: 4">
+          <section class="flex flex-col gap-3 min-w-0">
             <div class="hist__head">
               <div class="hist__title-btn">
                 <span class="hist__title-wrap">
@@ -150,7 +150,7 @@
           </section>
         </div>
 
-        <aside class="redeem__side st-reveal" style="--i: 3">
+        <aside class="redeem__side">
           <div class="st-card st-card--pad redeem__notes">
             <p class="redeem__notes-title">{{ t('redeem.aboutCodes') }}</p>
             <ul class="redeem__notes-list">

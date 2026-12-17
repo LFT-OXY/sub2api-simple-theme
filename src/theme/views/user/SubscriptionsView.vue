@@ -11,8 +11,7 @@
 
     <EmptyState
       v-else-if="!loading && subscriptions.length === 0"
-      class="st-card st-card--pad st-card--halo st-reveal"
-      style="--i: 2"
+      class="st-card st-card--pad st-card--halo"
       :title="c('plans.emptyTitle')"
       :description="c('plans.emptyBody')"
     >

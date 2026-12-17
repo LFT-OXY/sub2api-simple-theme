@@ -1,5 +1,5 @@
 <template>
-  <section class="shelf st-reveal">
+  <section class="shelf">
     <header class="shelf__head">
       <span v-if="index != null" class="shelf__idx st-num" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
 
