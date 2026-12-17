@@ -31,7 +31,7 @@
 - **页面内按需拆分**：`BatchImageGuideView` 的 4 个弹窗、预览缓存与引导文案（`GuideDialog`）、`KeyFormDialog`、日期范围面板 `UserDateRangePickerPanel`、`TotpLoginModal`、`SubscriptionPlanCard`、`MonitorDetailDialog` 等均按需加载；`misc` 文案按域拆分为 `miscPlaza` / `miscStatus` / `miscChannels` 等独立模块。
 - **模型广场**：`ModelPlazaView` 的 `PlazaCatalog` 为异步组件；价目表 `PlazaModelPricingTable` 模块在首帧后预加载，加载完成后一次性挂载全部分组并在同一帧渲染出完整高度，避免逐个分组插入或异步组件补渲染造成的 CLS。
 - **路由预载**：构建期在 `index.html` 内联按当前路径预载对应页面 chunk 及其静态依赖闭包；登录态下才追加预载 `ConsoleShell` 闭包。非匹配路径不预载。
-- **按需样式**：用户端 Tailwind 只扫描用户端文件；管理端/安装向导的样式由 `tailwind.admin.config.js` + `src/style-admin.css` 单独生成，进入管理端或 `/setup` 时动态加载。
+- **按需样式**：用户端 Tailwind 只扫描用户端文件；管理端/安装向导的样式由 `tailwind.admin.config.js` + `src/style-admin.css` 单独生成，进入管理端或 `/setup` 时动态加载。两个配置都同时扫描 `src/utils/**` 与 `src/composables/**`，保证 `platformColors`、`useChannelMonitorFormat`、`errorBadges`、`billingMode`、`latencyHealth` 等运行时字符串颜色类不被裁剪。
 - **字体**：桌面端在挂载前加载 Inter / Space Grotesk / JetBrains Mono 拉丁子集（避免字体交换重置 LCP）；移动端首帧用系统回退字体，`load` 后空闲时以 `display: optional` 加载，不与首屏抢带宽。
 - **首屏主数据预取**：`index.html` 解析阶段即提前请求公开配置、登录态公告与部分路由首屏主接口（`window.__API_PREFETCH__`），路由 chunk 加载后复用同一 Promise，组件挂载后的首次请求直接消费结果；预取失败或自定义 API 前缀时自动回退正常接口。
 - **接口前移**：模型广场、可用渠道、批量图片、充值/订阅等页面的数据请求在路由 chunk 加载阶段发起，早于组件挂载，减少数据型 LCP 的串行等待。
