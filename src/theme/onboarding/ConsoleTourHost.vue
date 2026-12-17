@@ -54,6 +54,7 @@ let preSandboxAnnouncements: UserAnnouncement[] | null = null
 let preSandboxSubscriptions: UserSubscription[] | null = null
 let unregisterEntryHandlers: (() => void) | null = null
 let stopAuthWatch: (() => void) | null = null
+let stopRouteWatch: (() => void) | null = null
 let countdownRaf = 0
 let countdownRemaining = TOUR_ENTRY_DURATION_MS
 let countdownLastFrame = 0
@@ -154,10 +155,17 @@ function canOfferEntry(): boolean {
   return readTourStatus() === null
 }
 
+/** 用户主动点「暂不」/ 关闭 / Esc：记为已跳过，之后不再自动提示。 */
 function onEntryDecline(): void {
   if (!tourEntryState.visible) return
   hideEntry()
   writeTourStatus('skipped')
+}
+
+/** 倒计时结束：本次只收起入口，不落状态；下次进入仪表盘仍会重新提示。 */
+function onEntryExpire(): void {
+  if (!tourEntryState.visible) return
+  hideEntry()
 }
 
 function tickEntryCountdown(now: number): void {
@@ -183,7 +191,7 @@ function tickEntryCountdown(now: number): void {
       : 0
     tourEntryState.secondsLeft = Math.max(1, Math.ceil(countdownRemaining / 1000))
     if (countdownRemaining <= 0) {
-      onEntryDecline()
+      onEntryExpire()
       return
     }
   }
@@ -297,6 +305,13 @@ onMounted(() => {
       syncEntry()
     },
   )
+  stopRouteWatch = watch(
+    () => route.path,
+    (path) => {
+      // 倒计时结束只收起本次入口；下一次进入仪表盘时若状态仍为空，重新亮起
+      if (path === '/dashboard') syncEntry()
+    },
+  )
 })
 
 onBeforeUnmount(() => {
@@ -305,6 +320,7 @@ onBeforeUnmount(() => {
   unregisterEntryHandlers?.()
   unregisterEntryHandlers = null
   stopAuthWatch?.()
+  stopRouteWatch?.()
   stopSilently()
   if (isTourSandboxActive()) {
     void uninstallTourSandbox()
