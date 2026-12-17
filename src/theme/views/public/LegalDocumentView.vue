@@ -308,16 +308,6 @@ onBeforeUnmount(() => observer?.disconnect())
 
 .doc__foot { margin-top: clamp(32px, 5vw, 56px); padding-top: 20px; border-top: 1px solid var(--st-line); }
 
-.doc__empty {
-  margin-top: 28px;
-  padding: 28px 20px;
-  text-align: center;
-  font-size: 0.9rem;
-  color: var(--st-ink-faint);
-  border: 1px dashed var(--st-line-strong);
-  border-radius: var(--st-radius-md);
-}
-
 .doc__loading { display: flex; flex-direction: column; gap: 14px; max-width: 70ch; }
 .doc__sk-title { height: 40px; width: 60%; }
 .doc__sk-line { height: 14px; width: 100%; }

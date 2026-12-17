@@ -2,10 +2,7 @@ export default {
     // Channel Status (user-facing read-only view)
   channelStatus: {
     title: 'Channel Status',
-    description: 'Inspect channel availability, latency and recent status',
-    searchPlaceholder: 'Search channels...',
-    allProviders: 'All Providers',
-    loadError: 'Failed to load channel status',
+                loadError: 'Failed to load channel status',
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',
     closeDetail: 'Close',
@@ -20,13 +17,9 @@ export default {
       unavailable: 'UNAVAILABLE'
     },
     columns: {
-      name: 'Name',
-      provider: 'Provider',
-      groupName: 'Group',
-      primaryModel: 'Primary Model',
-      availability7d: '7d Availability',
-      latency: 'Latency (ms)'
-    },
+                  groupName: 'Group',
+            availability7d: '7d Availability',
+          },
     detailColumns: {
       model: 'Model',
       latestStatus: 'Latest Status',

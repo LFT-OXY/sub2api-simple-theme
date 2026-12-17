@@ -158,10 +158,8 @@ const { showSkeleton } = useSkeleton(loading)
 .profile-form__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .profile-credential { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .profile-credential__main { min-width: 0; }
-.profile-credential__name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .profile-credential__icon { color: var(--st-ink-3); flex: none; }
 .profile-credential__label { min-width: 0; overflow-wrap: anywhere; }
-.profile-credential__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .profile-btn-danger { color: var(--st-danger); }
 .profile-btn-danger:hover { background: var(--st-danger-soft); color: var(--st-danger); }
 .profile-sheet { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }

@@ -12,7 +12,6 @@ export default {
     expiresToday: '今天到期',
     expiresTomorrow: '明天到期',
     viewAll: '查看全部订阅',
-    noSubscriptions: '暂无有效订阅',
-    unlimited: '无限制'
+        unlimited: '无限制'
   }
 }

@@ -146,11 +146,6 @@ const emit = defineEmits<{ action: []; 'secondary-action': [] }>()
     transparent 72%
   );
 }
-
-/* 表格单元格、图表卡内部：更紧凑，尺寸降一档 */
-.empty-state--inline {
-  padding: 20px 8px;
-}
 .empty-state--inline .empty-state__mark {
   width: 56px;
   height: 56px;

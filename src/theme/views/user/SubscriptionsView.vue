@@ -336,12 +336,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@media (max-width: 719px) and (max-height: 740px) {
-  .plans-empty, .plans-card { padding: 18px; }
-}
 
 .subs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--st-console-gap, 16px); }
-.sk-card { height: 320px; border-radius: var(--st-r-lg); }
 
 .sub { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .sub__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px; }
@@ -367,10 +363,6 @@ onMounted(() => {
 .sub__quota-head .st-row__meta { min-width: 0; text-align: right; }
 .bar { display: block; height: 6px; border-radius: 999px; background: var(--st-bg-soft); overflow: hidden; }
 .bar__fill { display: block; height: 100%; border-radius: 999px; background: var(--st-chart-1); transition: width var(--st-t) var(--st-ease); }
-.bar--ok { background: var(--st-chart-1); }
-.bar--warn { background: var(--st-warn); }
-.bar--danger { background: var(--st-danger); }
-.bar--muted { background: var(--st-ink-3); }
 
 .sub__unlimited { display: flex; align-items: flex-start; gap: 14px; padding: 16px 2px 4px; }
 .sub__unlimited-mark { font-family: var(--st-font-display); font-size: 2rem; line-height: 1; color: var(--st-brand-text); }
@@ -381,7 +373,6 @@ onMounted(() => {
 .sub__cta { width: 100%; }
 
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-block: clamp(48px, 6vw, 76px); }
-.empty__mark { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--st-brand-soft); color: var(--st-brand-text); }
 .empty .st-body { max-width: 44ch; }
 .empty .st-btn { margin-top: 8px; }
 

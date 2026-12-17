@@ -1107,9 +1107,6 @@ const { showSkeleton } = useSkeleton(computed(() => loading.value && !snapshot.v
 .health-warning  { background: var(--st-warn); }
 .health-critical { background: var(--st-danger); }
 .health-unknown  { background: var(--st-ink-3); }
-.matrix-select {
-  min-width: 10rem;
-}
 details > summary::-webkit-details-marker {
   display: none;
 }

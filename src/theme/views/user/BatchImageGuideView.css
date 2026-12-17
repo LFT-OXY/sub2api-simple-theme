@@ -167,7 +167,6 @@
   .table-page-layout--user :deep(.table-scroll-container) { min-height: 0; }
   .bi-empty { justify-content: flex-start; }
   .bi-empty__mark { width: 38px; height: 38px; }
-  .table-page-layout--user { gap: 8px; }
   .table-page-layout--user :deep(.dt-empty-cell) { padding-top: 18px !important; padding-bottom: 18px !important; }
   .table-page-layout--user :deep(.dt-empty-cell .mb-4) { margin-bottom: 8px; }
   .table-page-layout--user :deep(.table-scroll-container) { margin-bottom: 0; }

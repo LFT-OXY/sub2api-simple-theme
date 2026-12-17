@@ -141,7 +141,6 @@ onMounted(() => {
 
 <style scoped>
 .profile-page { padding-top: clamp(16px, 2vw, 24px); }
-.profile-head { margin-bottom: clamp(14px, 1.6vw, 20px); }
 .profile-head .st-display-2 { margin-top: 14px; }
 .profile-head .st-lede { margin-top: 14px; }
 

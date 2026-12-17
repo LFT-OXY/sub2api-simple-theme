@@ -313,11 +313,6 @@ onBeforeUnmount(() => {
   margin-inline: 2px;
   background: var(--st-line);
 }
-/* 桌面端语言直接放导航栏；手机上收进菜单 */
-.nv__lang { display: none; }
-.nv__balance { font-size: 0.82rem; font-weight: 550; color: var(--st-ink); text-decoration: none; padding: 5px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nv__balance:hover { background: var(--st-bg-soft); }
-.nv__balance-short { display: none; }
 
 /* 主行动按钮：与左侧工具组之间留出更大间距，形成「工具 / 行动」两段 */
 .nv__auth {
@@ -377,10 +372,6 @@ onBeforeUnmount(() => {
 .nv__user-chev { flex: none; color: var(--st-ink-3); transition: transform var(--st-t-fast) var(--st-ease); }
 .nv__user-trigger--open .nv__user-chev { transform: rotate(180deg); }
 
-.nv__burger { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--st-line-2); background: var(--st-bg-soft); color: var(--st-ink-2); cursor: pointer; transition: color var(--st-t) var(--st-ease), background-color var(--st-t) var(--st-ease), border-color var(--st-t) var(--st-ease); }
-.nv__burger:hover { color: var(--st-ink); border-color: var(--st-ink-3); }
-.nv__burger:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
-
 .nv__sheet {
   position: absolute;
   top: calc(100% + 10px);
@@ -425,78 +416,6 @@ onBeforeUnmount(() => {
   transform-origin: top right;
   z-index: 60;
 }
-
-.nv__sheet-account {
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 14px 12px;
-  border-bottom: 1px solid var(--st-line);
-  flex: 0 0 auto;
-}
-.nv__sheet-avatar {
-  display: grid; place-items: center; flex: 0 0 auto;
-  width: 30px; height: 30px; border-radius: 50%;
-  background: var(--st-bg-soft); border: 1px solid var(--st-line-2);
-  font-size: 0.76rem; font-weight: 600; color: var(--st-ink);
-}
-.nv__sheet-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.nv__sheet-name { font-size: 0.84rem; font-weight: 600; color: var(--st-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nv__sheet-mail { font-size: 0.72rem; color: var(--st-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 余额卡：用户卡片下方独立一块，充值入口就在钱旁边 */
-.nv__sheet-balance {
-  margin: 12px 14px 0;
-  padding: 10px 12px 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 12px;
-  background: var(--st-bg-soft);
-}
-.nv__sheet-balance-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.nv__sheet-balance-label { font-size: 0.72rem; color: var(--st-ink-3); letter-spacing: 0.04em; }
-.nv__sheet-balance-num { font-family: var(--st-font-display); font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em; color: var(--st-ink); }
-.nv__sheet-recharge { width: 100%; margin-top: 8px; height: 34px; }
-/* 退出登录：贴在用户卡片右侧的图标按钮 */
-.nv__sheet-logout {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  margin-left: auto;
-  border: 1px solid var(--st-line-2);
-  border-radius: 9px;
-  background: none;
-  color: var(--st-ink-3);
-  cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
-    border-color var(--st-t-fast) var(--st-ease);
-}
-.nv__sheet-logout:hover { color: var(--st-danger); border-color: var(--st-danger); background: var(--st-danger-soft); }
-.nv__sheet-logout:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
-
-/* 菜单主体：内容多了自己滚，高度受限 */
-.nv__sheet-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: visible;
-  padding: 12px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* 抽屉里语言切换用下拉形态，触发器撑满一行更顺手 */
-.nv__sheet-theme {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 40px;
-  padding: 4px 6px 4px 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 10px;
-  background: var(--st-bg);
-}
-.nv__sheet-theme-name { font-size: 0.84rem; color: var(--st-ink-2); }
 .nv__sheet :deep(.ls) { display: flex; width: 100%; }
 .nv__sheet :deep(.ls__trigger) { flex: 1 1 auto; justify-content: space-between; height: 36px; }
 /* 账户面板偏窄：主题三档收紧图标间距与内边距，保证「跟随系统 / System」不被截断 */
@@ -507,32 +426,6 @@ onBeforeUnmount(() => {
 .nv__sheet :deep(.ttg-tabs__label) {
   overflow: visible;
 }
-.nv__sheet-section { display: flex; flex-direction: column; gap: 6px; }
-.nv__sheet-section--links { border-top: 1px solid var(--st-line); padding-top: 12px; }
-.nv__sheet-label { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--st-ink-3); margin-bottom: 4px; }
-
-/* 菜单内的主行动按钮：通栏、和分组同宽 */
-.nv__sheet-cta {
-  padding-top: 12px;
-  border-top: 1px solid var(--st-line);
-}
-.nv__sheet-cta-btn {
-  width: 100%;
-  height: 42px;
-  font-size: 0.88rem;
-}
-.nv__sheet-item {
-  display: flex; align-items: center; gap: 9px;
-  width: 100%; min-height: 40px; text-align: left; user-select: none;
-  padding: 9px 10px; border: 0; border-radius: 9px; background: none;
-  font-family: inherit; font-size: 0.88rem; color: var(--st-ink-2);
-  text-decoration: none; cursor: pointer;
-  transition: background-color var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease);
-}
-.nv__sheet-item:hover { background: var(--st-bg-soft); color: var(--st-ink); }
-.nv__sheet-item-ico { display: grid; place-items: center; flex: 0 0 auto; width: 18px; color: var(--st-ink-3); }
-.nv__sheet-item:hover .nv__sheet-item-ico { color: var(--st-ink-2); }
-.nv__sheet-item.router-link-active { color: var(--st-ink); background: var(--st-bg-soft); font-weight: 550; }
 
 
 
@@ -549,7 +442,6 @@ onBeforeUnmount(() => {
 /* 窄屏（<768）：只留品牌 + 菜单；开始使用收进菜单，余额在底部 Tab 页里看 */
 @media (max-width: 767px) {
   .nv__in { gap: 10px; height: 56px; }
-  .nv__balance { display: none; }
   .nv__right { gap: 4px; }
   /* 主行动按钮进菜单，顶栏不再显示 */
   /* 未登录：主行动按钮直接显示在顶栏（不再收进汉堡菜单） */
@@ -592,11 +484,6 @@ onBeforeUnmount(() => {
   /* 抽屉跟着胶囊的右缘对齐 */
   .nv--console .nv__sheet { right: calc(var(--st-gutter) + 8px); top: calc(100% + 8px); }
   .nv--console + * { margin-top: -8px; }
-}
-
-/* 平板及以上（>=768）就保留完整 PC 导航：工具组、头像、主按钮都在顶栏 */
-@media (min-width: 768px) {
-  .nv__burger { display: none; }
 }
 /* 窄屏：用户胶囊只留头像（与控制台一致），工具组仍然保留 */
 @media (max-width: 767px) {

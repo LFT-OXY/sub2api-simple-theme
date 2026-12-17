@@ -458,31 +458,6 @@ onBeforeUnmount(() => { unmounted = true })
   color: var(--st-danger);
 }
 
-.mcp__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: 1;
-  padding: clamp(28px, 4vw, 40px) 16px;
-  text-align: center;
-  border: 1px dashed var(--st-line-2);
-  border-radius: var(--st-r-md);
-}
-.mcp__empty-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid var(--st-line);
-  background: var(--st-bg-soft);
-  color: var(--st-ink-3);
-}
-.mcp__empty-title { margin: 2px 0 0; font-size: 0.88rem; line-height: 1.65; color: var(--st-ink-2); max-width: 38ch; }
-.mcp__empty-hint { font-size: 0.78rem; line-height: 1.65; color: var(--st-ink-3); max-width: 40ch; }
-
 
 .mcp__row {
   display: flex;

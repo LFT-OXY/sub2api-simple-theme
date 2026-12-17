@@ -493,14 +493,6 @@ onUnmounted(() => {
   background: var(--st-bg-soft);
   color: var(--st-ink-3);
 }
-.page__spinner {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2px solid var(--st-line-2);
-  border-top-color: var(--st-brand-text);
-  animation: page-spin 900ms linear infinite;
-}
 @keyframes page-spin { to { transform: rotate(360deg); } }
 
 .page__panel--state { height: auto; min-height: clamp(360px, 52dvh, 560px); }

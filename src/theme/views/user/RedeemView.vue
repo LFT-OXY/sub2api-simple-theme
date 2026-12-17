@@ -542,12 +542,6 @@ onMounted(() => {
 .hist__error span { flex: 1; min-width: 180px; color: var(--st-ink-2); }
 
 .hist__sk { height: 52px; border-radius: var(--st-r-md); }
-.hist__empty {
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 28px 20px; text-align: center;
-  border: 1px dashed var(--st-line-2); border-radius: var(--st-r-lg);
-  color: var(--st-ink-3);
-}
 
 /* 真正的卡片列表：行间留白 + 圆角 + 描边 */
 

@@ -2,8 +2,7 @@ export default {
     // Key Usage Query Page
   keyUsage: {
     title: 'API Key 用量查询',
-    subtitle: '输入您的 API Key 以查看实时消费金额与使用状态',
-    placeholder: 'sk-ant-mirror-xxxxxxxxxxxx',
+        placeholder: 'sk-ant-mirror-xxxxxxxxxxxx',
     query: '查询',
     querying: '查询中...',
     privacyNote: '您的 Key 仅在浏览器本地处理，不会被存储',
@@ -74,13 +73,6 @@ export default {
     queryFailedRetry: '查询失败，请稍后重试',
     noDailyUsage: '暂无按日用量数据',
     errors: {
-      API_KEY_NOT_FOUND: 'API 密钥不存在，请检查后重试。',
-      API_KEY_INACTIVE: '该 API 密钥未启用。',
-      API_KEY_EXPIRED: '该 API 密钥已过期。',
-      API_KEY_DISABLED: '该 API 密钥已被禁用。',
-      API_KEY_REQUIRED: '请输入 API Key。',
-      SERVICE_UNAVAILABLE: '服务暂时不可用，请稍后重试。',
-      ERR_NETWORK: '网络错误，请检查网络连接后重试。',
-    },
+                                              },
   }
 }

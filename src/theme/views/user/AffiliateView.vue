@@ -421,9 +421,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .aff { padding-top: clamp(8px, 1vw, 12px); }
-.aff__hero { max-width: 58ch; margin-bottom: clamp(24px, 3.4vw, 40px); }
-.aff__title { margin-top: 14px; }
-.aff__lede { margin-top: 14px; }
 .aff .st-card { box-shadow: var(--st-shadow-2); }
 .aff .st-pill { font-size: 0.75rem; }
 .aff .st-btn { min-height: 44px; }
@@ -445,7 +442,6 @@ onBeforeUnmount(() => {
 }
 .aff__value--accent { color: var(--st-brand-text); }
 .aff__hint { font-size: 0.76rem; line-height: 1.6; color: var(--st-ink-3); }
-.aff__hint--quiet { color: var(--st-ink-3); }
 .aff__hint--warn { color: var(--st-warn); }
 
 .aff__transfer {
@@ -555,7 +551,6 @@ onBeforeUnmount(() => {
   border-radius: var(--st-r-md);
 }
 .aff__empty-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--st-line); color: var(--st-ink-3); }
-.aff__empty-btn { min-height: 44px; min-width: 180px; margin-top: 4px; }
 
 /* ---- 状态 ---- */
 .aff__state {
@@ -620,7 +615,6 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .aff__transfer { flex-direction: column; align-items: stretch; }
   .aff__transfer .st-btn { width: 100%; }
-  .aff__empty-btn { width: 100%; }
 
   /* 窄屏：复制按钮换到下一行，避免和长链接互相挤压 */
   .aff__valuebox { flex-wrap: wrap; }

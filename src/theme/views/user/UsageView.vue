@@ -1793,7 +1793,6 @@ onUnmounted(() => {
 .error-state .st-btn { margin-top: 4px; }
 
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-block: clamp(40px, 6vw, 72px); }
-.empty__mark { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 4px; border-radius: 50%; border: 1px solid var(--st-brand-line); background: var(--st-brand-soft); color: var(--st-brand-text); }
 .empty .st-body { max-width: 42ch; }
 .empty .st-btn { margin-top: 8px; }
 

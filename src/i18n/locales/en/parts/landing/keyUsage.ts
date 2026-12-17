@@ -2,8 +2,7 @@ export default {
     // Key Usage Query Page
   keyUsage: {
     title: 'API Key Usage',
-    subtitle: 'Enter your API Key to view real-time spending and usage status',
-    placeholder: 'sk-ant-mirror-xxxxxxxxxxxx',
+        placeholder: 'sk-ant-mirror-xxxxxxxxxxxx',
     query: 'Query',
     querying: 'Querying...',
     privacyNote: 'Your Key is processed locally in the browser and will not be stored',
@@ -74,13 +73,6 @@ export default {
     queryFailedRetry: 'Query failed, please try again later',
     noDailyUsage: 'No daily usage data',
     errors: {
-      API_KEY_NOT_FOUND: 'API key not found. Please check the key and try again.',
-      API_KEY_INACTIVE: 'This API key is not active.',
-      API_KEY_EXPIRED: 'This API key has expired.',
-      API_KEY_DISABLED: 'This API key is disabled.',
-      API_KEY_REQUIRED: 'Please enter an API Key.',
-      SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Please try again later.',
-      ERR_NETWORK: 'Network error. Please check your connection and try again.',
-    },
+                                              },
   }
 }

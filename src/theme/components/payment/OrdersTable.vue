@@ -292,16 +292,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.skeleton ?? false))
 .ordt__td--time { white-space: nowrap; }
 
 .ordt__dash { color: var(--st-ink-faint, var(--st-ink-3)); }
-.ordt__empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding-block: 48px;
-  color: var(--st-ink-3);
-  font-size: 0.85rem;
-}
 .ordt__empty-icon {
   display: grid;
   place-items: center;

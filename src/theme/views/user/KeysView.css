@@ -1,11 +1,5 @@
 .keys { padding-top: clamp(16px, 2vw, 24px); }
 .keys__inner { display: flex; flex-direction: column; gap: var(--st-console-gap, 16px); min-width: 0; }
-
-.keys__head { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.keys__head-copy { display: flex; flex-direction: column; gap: 10px; max-width: 64ch; min-width: 0; }
-.keys__title { margin-top: 2px; overflow-wrap: anywhere; }
-.keys__lede { font-size: clamp(0.95rem, 1.2vw, 1.05rem); }
-.keys__head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .keys__spin { animation: keys-spin 900ms linear infinite; }
 /* 按钮内的加载圈：与文字同色，尺寸跟图标一致 */
 .keys__btn-spin {
@@ -20,13 +14,6 @@
 
 @keyframes keys-spin { to { transform: rotate(360deg); } }
 
-.keys__bulk {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 10px 14px; border-radius: var(--st-r-md);
-  border: 1px solid var(--st-brand-line); background: var(--st-brand-soft);
-}
-.keys__bulk-count { font-size: 0.84rem; font-weight: 550; color: var(--st-ink); }
-
 /* 按实际内容宽度增减列数：至少 320px，最多四列；窄屏单列。 */
 .keys__grid {
   --keys-grid-gap: var(--st-console-gap, 16px);
@@ -35,21 +22,6 @@
   gap: var(--keys-grid-gap);
   min-width: 0;
 }
-
-.keys__key {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; min-width: 0; padding: 8px 10px; border-radius: var(--st-r-md);
-  border: 1px solid var(--st-line); background: var(--st-bg-sink); cursor: pointer;
-  transition: border-color var(--st-t) var(--st-ease), background-color var(--st-t) var(--st-ease);
-}
-.keys__key:hover { border-color: var(--st-brand-line); background: color-mix(in srgb, var(--st-brand) 6%, var(--st-bg-sink)); }
-.keys__key-code { min-width: 0; background: transparent; border: 0; padding: 0; font-size: 0.78rem; color: var(--st-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keys__copy { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 0.72rem; color: var(--st-ink-3); }
-.keys__copy--done { color: var(--st-brand-text); }
-.keys__copy-label { white-space: nowrap; }
-
-.keys__quota { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--st-line); }
-.keys__quota-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 0.76rem; color: var(--st-ink-2); }
 
 /* 无限滚动的哨兵与状态提示 */
 .keys__pagination { margin-top: 12px; }
@@ -78,20 +50,8 @@
   border: 1.5px solid var(--st-line-2); border-top-color: var(--st-brand-text);
   animation: keys-loadmore-spin 900ms linear infinite;
 }
-/* 标题行：左右两端对齐，整行按主按钮高度垂直居中 */
-.keys__head-actions--bar { justify-content: space-between; align-items: center; min-height: 44px; }
 
 .keys__grid { align-items: stretch; }
-.keys__expand-btn {
-  flex: none; display: grid; place-items: center;
-  width: 26px; height: 26px; margin-left: auto;
-  border: 1px solid var(--st-line); border-radius: 8px;
-  background: var(--st-bg-soft); color: var(--st-ink-3); cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), border-color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-.keys__expand-btn:hover { color: var(--st-ink); border-color: var(--st-line-2); }
-.keys__expand-btn svg { transition: transform var(--st-t) var(--st-ease); }
-.keys__expand-btn--open svg { transform: rotate(180deg); }
 
 @keyframes keys-loadmore-spin { to { transform: rotate(360deg); } }
 
@@ -159,9 +119,7 @@
 .keys__label-inline { margin-bottom: 0; }
 .keys-note { display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.8rem; }
 .keys-note__label { color: var(--st-ink-3); }
-.keys-note__value { color: var(--st-ink); font-weight: 500; }
 .keys-form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
-.keys-pager-note { color: var(--st-ink-3); }
 
 /* 创建/编辑弹窗里的分组下拉（Select 的 option 插槽）：
    下拉项是 flex + justify-between，插槽内容必须能收缩，否则长组名会撑破左列、
@@ -189,49 +147,16 @@
 @media (min-width: 480px) {
   .keys-providers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (min-width: 720px) {
-  .keys__head { flex-direction: row; align-items: flex-end; justify-content: space-between; }
-  .keys__head-actions { padding-bottom: 0; }
-}
-@media (min-width: 1100px) {
-
-  .keys__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 32px; }
-}
-.keys__key { padding: 10px 12px; border-color: var(--st-line-2); }
-.keys__key-code { font-size: 0.8rem; }
-.keys__facts { gap: 6px 18px; }
-.keys__fact { min-height: 0; }
-.keys__quota { gap: 7px; padding-top: 10px; }
 
 @media (max-width: 719px) {
 .keys__head-actions .st-btn, .keys__bulk .st-btn { flex-wrap: wrap; }
 
 
   .keys-form-actions .st-btn, .keys-chips .keys-chip { min-height: 44px; }
-
-
-  .keys__key { min-height: 44px; }
 }
 
 /* ---- 卡片信息区排版重整：标签在上、数值在下，窄卡不再硬挤两列 ---- */
 .keys__grid { align-items: start; }
-.keys__key { padding: 10px 12px; }
-.keys__facts {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px 24px;
-  margin: 0;
-  padding: 0;
-}
-@media (min-width: 1100px) {
-  .keys__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.keys__fact { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 0; }
-.keys__fact dt { margin: 0; font-size: 0.7rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--st-ink-3); }
-.keys__fact dd { margin: 0; font-size: 0.86rem; font-weight: 550; line-height: 1.45; color: var(--st-ink); overflow-wrap: anywhere; }
-/* 不再用一条横线把「速率限制」和上面的指标区隔开：那条线正好压在最后一行指标
-   （最近使用 IP）下面，看着像多画了一条。改用间距分组，块与块之间靠留白区分。 */
-.keys__quota { gap: 9px; padding-top: 16px; border-top: 0; }
 
 /* 卡片的标题、密钥和操作固定在中央滚动区之外。详情内容不足时自然收缩。 */
 .keys__grid { align-items: stretch; }
@@ -243,5 +168,3 @@
     overflow: visible;
   }
 }
-/* ---- 批量选择：一个「操作」下拉 + 清空按钮，避免工具栏排满按钮 ---- */
-.keys__bulk-actions { display: inline-flex; align-items: center; gap: 6px; }

@@ -2,29 +2,20 @@ export default {
     // User Subscriptions Page
   userSubscriptions: {
     title: 'My Subscriptions',
-    description: 'View your subscription plans and usage',
-    noActiveSubscriptions: 'No Active Subscriptions',
-    noActiveSubscriptionsDesc:
-      "You don't have any active subscriptions. Contact administrator to get one.",
-    failedToLoad: 'Failed to load subscriptions',
+                failedToLoad: 'Failed to load subscriptions',
     status: {
       active: 'Active',
       expired: 'Expired',
       revoked: 'Revoked'
     },
-    usage: 'Usage',
-    expires: 'Expires',
-    noExpiration: 'No expiration',
+            noExpiration: 'No expiration',
     unlimited: 'Unlimited',
-    unlimitedDesc: 'No usage limits on this subscription',
-    daily: 'Daily',
+        daily: 'Daily',
     weekly: 'Weekly',
     monthly: 'Monthly',
     daysRemaining: '{days} days remaining',
-    expiresOn: 'Expires on {date}',
-    resetIn: 'Resets in {time}',
+        resetIn: 'Resets in {time}',
     quotaEndsIn: 'Quota ends in {time}',
     windowNotActive: 'Awaiting first use',
-    usageOf: '{used} of {limit}'
-  }
+      }
 }

@@ -1,8 +1,7 @@
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
-    title: 'Channel Monitor',
-    updating: 'Updating data',
+        updating: 'Updating data',
     updatedTo: 'Updated {time}',
     partialCoverage: 'Partial historical coverage',
     bootstrap: {
@@ -15,9 +14,7 @@ export default {
     timeRange: 'Time range',
     wheelZoomModifier: 'Alt + scroll to zoom',
     clearFilters: 'Reset',
-    refreshingFilters: 'Filters changed; refreshing matrix, trend, and details…',
-    switchingData: 'Switching filtered data…',
-    summaryAria: 'Selected range summary',
+            summaryAria: 'Selected range summary',
     loadFailed: 'Failed to load channel monitor',
     detailLoadFailed: 'Failed to load channel monitor details',
     otherModels: 'Other models',
@@ -38,23 +35,19 @@ export default {
     tabs: { aria: 'Detail dimension', models: 'Models', errors: 'Error reasons', users: 'User ranking' },
     metrics: {
       rpm: 'RPM',
-      tpm: 'TPM',
-      tps: 'Tokens/s',
+            tps: 'Tokens/s',
       rpmDetail: 'Requests per minute',
-      tpmDetail: 'Tokens per minute',
-      tpsDetail: 'Derived as TPM ÷ 60',
+            tpsDetail: 'Derived as TPM ÷ 60',
       errorRate: 'Error rate',
       ttft: 'First token',
       ttftP50: 'First token P50',
-      durationP50: 'Duration P50',
-      cacheRate: 'Cache hit rate',
+            cacheRate: 'Cache hit rate',
       cacheDetail: 'Cache read share',
       successRate: 'Success rate',
       successRateValue: 'Success rate {value}',
       errorRateValue: 'Error rate {value}',
       rpmValue: 'RPM {value}',
-      tpmValue: 'TPM {value}',
-      tpsValue: 'Tokens/s {value}',
+            tpsValue: 'Tokens/s {value}',
       ttftValue: 'First token {value}',
       durationValue: 'Duration {value}',
       cacheRateValue: 'Cache hit rate {value}',
@@ -68,7 +61,7 @@ export default {
     chart: {
       title: 'Availability trend', description: 'Smoothed trend: error rate · first token P50 · cache hit rate', emptyTitle: 'No trend data for the selected window', errorLegend: 'Error rate (left axis %)', cacheLegend: 'Cache hit rate (left axis %)', ttftLegend: 'First token P50 (right axis)', errorDataset: 'Error rate trend %', cacheDataset: 'Cache hit rate trend %', ttftDataset: 'First token trend P50 (ms)', percentAxis: 'Rate %', resetZoom: 'Reset zoom'
     },
-    errorDetail: { http: 'HTTP {code}', upstream: 'Upstream {code}', noMessage: 'No error message', empty: 'Category rates only (sample messages are admin-only)' },
+    errorDetail: { empty: 'Category rates only (sample messages are admin-only)' },
     errorCategories: {
       content_policy: 'Content policy', authentication: 'Authentication', context_limit: 'Context limit', invalid_request: 'Invalid request', model_unsupported: 'Unsupported model', group_access: 'Group access', quota_or_balance: 'Quota or balance', account_pool_unavailable: 'Account pool unavailable', rate_or_capacity: 'Rate or capacity', timeout: 'Timeout', transport_or_stream: 'Transport or stream', upstream_forbidden: 'Upstream forbidden', not_found: 'Not found', client_cancelled: 'Client cancelled', upstream_5xx: 'Upstream 5xx', internal: 'Internal', other: 'Other'
     },

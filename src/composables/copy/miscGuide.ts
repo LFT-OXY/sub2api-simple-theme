@@ -3,9 +3,7 @@ import { createCopyComposable } from './miscShared'
 type Dict = Record<string, string>
 
 const zh: Dict = {
-  "guide.eyebrow": "批量生图",
   "guide.title": "一次排队，批量出图",
-  "guide.lede": "建一个任务，把提示词和参考图一起传上去，后台排队出图，好了直接打包下载。",
   "guide.step1Title": "准备一个 API 密钥",
   "guide.step1Body": "在「API 密钥」页创建一个密钥，生图任务和普通调用共用同一份额度。",
   "guide.step2Title": "写任务参数",
@@ -17,9 +15,7 @@ const zh: Dict = {
 }
 
 const en: Dict = {
-  "guide.eyebrow": "Batch images",
   "guide.title": "Queue once, render in bulk",
-  "guide.lede": "Create a job, upload prompts and references together, and download the whole batch when it finishes.",
   "guide.step1Title": "Get a key",
   "guide.step1Body": "Create an API key on the Keys page. Image jobs bill against the same balance.",
   "guide.step2Title": "Fill the job",
