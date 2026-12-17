@@ -23,48 +23,42 @@
         </span>
         <span class="tour-entry__meta">
           <span class="tour-entry__eyebrow">{{ c('tour.eyebrow') }}</span>
-          <span class="tour-entry__count st-num" aria-hidden="true">{{ countdownLabel }}</span>
+          <span class="tour-entry__count st-num" aria-hidden="true">
+            <span class="tour-entry__count-dot"></span>
+            {{ countdownLabel }}
+          </span>
         </span>
-        <button
-          type="button"
-          class="tour-entry__close"
-          :aria-label="c('tour.prompt.decline')"
-          :title="c('tour.prompt.decline')"
-          @click="declineTourEntry"
-        >
-          <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-            <path
-              d="M5 5l10 10M15 5 5 15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
       </header>
 
       <h2 :id="titleId" class="tour-entry__title">{{ c('tour.prompt.title') }}</h2>
       <p class="tour-entry__body">{{ c('tour.prompt.body') }}</p>
 
       <footer class="tour-entry__actions">
-        <button type="button" class="tour-entry__later" @click="declineTourEntry">
+        <button type="button" class="st-btn st-btn--quiet tour-entry__later" @click="declineTourEntry">
           {{ c('tour.prompt.decline') }}
         </button>
         <button
           type="button"
-          class="st-btn st-btn--primary st-btn--sm tour-entry__start"
+          class="st-btn st-btn--primary tour-entry__start"
           data-tour-prompt-start
           @click="acceptTourEntry"
         >
-          {{ c('tour.prompt.accept') }}
+          <span>{{ c('tour.prompt.accept') }}</span>
+          <svg class="tour-entry__start-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
       </footer>
     </div>
 
-    <div class="tour-entry__timer" aria-hidden="true">
-      <span class="tour-entry__timer-fill" :style="{ width: tourEntryState.progress + '%' }"></span>
-    </div>
+    <span class="tour-entry__beam" aria-hidden="true"></span>
   </section>
 </template>
 
@@ -104,24 +98,44 @@ const countdownLabel = computed(() =>
   animation: tour-entry-in 300ms var(--st-ease) both;
 }
 
-.tour-entry::before {
+/* 流光沿着卡片边框绕行：蒙版只保留 1.5px 边圈 */
+.tour-entry__beam {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1.5px;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.tour-entry__beam::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    transparent 35%,
-    var(--st-brand) 47%,
-    var(--st-brand-text) 50%,
-    var(--st-brand) 53%,
-    transparent 65%,
-    transparent 100%
+  left: 50%;
+  top: 50%;
+  width: max(220%, 720px);
+  aspect-ratio: 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 252deg,
+    color-mix(in srgb, var(--st-brand) 32%, transparent) 302deg,
+    var(--st-brand) 334deg,
+    var(--st-brand-text) 345deg,
+    transparent 360deg
   );
-  background-size: 220% 100%;
-  pointer-events: none;
-  animation: tour-entry-sheen 3.4s linear infinite;
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: tour-entry-orbit 3.6s linear infinite;
+}
+
+.tour-entry__inner {
+  position: relative;
+  z-index: 2;
 }
 
 @keyframes tour-entry-in {
@@ -135,9 +149,8 @@ const countdownLabel = computed(() =>
   }
 }
 
-@keyframes tour-entry-sheen {
-  from { background-position: 140% 0; }
-  to { background-position: -40% 0; }
+@keyframes tour-entry-orbit {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
 .tour-entry__inner {
@@ -207,8 +220,9 @@ const countdownLabel = computed(() =>
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -222,108 +236,92 @@ const countdownLabel = computed(() =>
 }
 
 .tour-entry__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: none;
-  color: var(--st-ink-3);
-  font-size: 0.72rem;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--st-brand-line) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--st-brand) 9%, var(--st-bg));
+  color: var(--st-ink-2);
+  font-size: 0.68rem;
+  line-height: 1.45;
+  white-space: nowrap;
 }
 
-.tour-entry__close {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  margin: -4px -4px -4px 0;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--st-ink-3);
-  cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
+.tour-entry__count-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--st-brand) 18%, transparent);
+  animation: tour-entry-pulse 2s ease-in-out infinite;
 }
 
-.tour-entry__close:hover {
-  background: var(--st-bg-soft);
-  color: var(--st-ink);
-}
-
-.tour-entry__close:focus-visible,
-.tour-entry__later:focus-visible {
-  outline: 2px solid var(--st-brand);
-  outline-offset: 1px;
+@keyframes tour-entry-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
 }
 
 .tour-entry__title {
-  margin: 9px 0 0;
+  margin: 10px 0 0;
   color: var(--st-ink);
   font-family: var(--st-font-display);
-  font-size: 1.04rem;
+  font-size: 1.06rem;
   font-weight: 650;
-  line-height: 1.26;
+  line-height: 1.28;
   letter-spacing: -0.02em;
 }
 
 .tour-entry__body {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   color: var(--st-ink-2);
   font-size: 0.84rem;
-  line-height: 1.5;
-  text-wrap: pretty;
+  line-height: 1.55;
+  text-wrap: balance;
 }
 
 .tour-entry__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 8px;
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: 12px;
+}
+
+.tour-entry__later,
+.tour-entry__start {
+  width: 100%;
+  height: 38px;
+  padding-inline: 10px;
+  font-size: 0.84rem;
 }
 
 .tour-entry__later {
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--st-ink-2);
-  font-family: inherit;
-  font-size: 0.83rem;
-  cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-
-.tour-entry__later:hover {
-  background: var(--st-bg-soft);
-  color: var(--st-ink);
+  min-width: 0;
 }
 
 .tour-entry__start {
-  min-width: 88px;
-  height: 36px;
-  padding-inline: 14px;
-  font-size: 0.84rem;
-  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--st-brand) 65%, transparent);
+  min-width: 0;
+  font-weight: 600;
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--st-brand) 72%, transparent);
 }
 
-.tour-entry__timer {
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: color-mix(in srgb, var(--st-brand) 13%, transparent);
-  pointer-events: none;
+.tour-entry__start-arrow {
+  flex: none;
+  transition: transform var(--st-t-fast) var(--st-ease);
 }
 
-.tour-entry__timer-fill {
-  display: block;
-  height: 100%;
-  border-radius: 0 999px 999px 0;
-  background: linear-gradient(
-    90deg,
-    var(--st-brand),
-    color-mix(in srgb, var(--st-brand) 55%, var(--st-brand-text))
-  );
-  box-shadow: 0 0 10px color-mix(in srgb, var(--st-brand) 45%, transparent);
+.tour-entry__start:hover .tour-entry__start-arrow {
+  transform: translateX(2px);
 }
 
 @media (max-width: 639px) {
@@ -333,20 +331,17 @@ const countdownLabel = computed(() =>
 
   .tour-entry__later,
   .tour-entry__start {
-    min-height: 40px;
+    height: 40px;
     font-size: 0.86rem;
-  }
-
-  .tour-entry__start {
-    padding-inline: 16px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tour-entry,
-  .tour-entry::before,
+  .tour-entry__beam::before,
   .tour-entry__spark::after,
-  .tour-entry__spark svg {
+  .tour-entry__spark svg,
+  .tour-entry__count-dot {
     animation: none;
   }
 }

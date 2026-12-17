@@ -186,9 +186,6 @@ function tickEntryCountdown(now: number): void {
     && document.visibilityState !== 'hidden'
   if (counting) {
     countdownRemaining = Math.max(0, countdownRemaining - delta)
-    tourEntryState.progress = TOUR_ENTRY_DURATION_MS > 0
-      ? (countdownRemaining / TOUR_ENTRY_DURATION_MS) * 100
-      : 0
     tourEntryState.secondsLeft = Math.max(1, Math.ceil(countdownRemaining / 1000))
     if (countdownRemaining <= 0) {
       onEntryExpire()
@@ -202,7 +199,6 @@ function tickEntryCountdown(now: number): void {
 function showEntry(): void {
   if (!canOfferEntry()) return
   tourEntryState.visible = true
-  tourEntryState.progress = 100
   tourEntryState.secondsLeft = Math.ceil(TOUR_ENTRY_DURATION_MS / 1000)
   countdownRemaining = TOUR_ENTRY_DURATION_MS
   stopEntryCountdown()

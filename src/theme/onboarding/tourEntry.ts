@@ -6,7 +6,6 @@ export const TOUR_ENTRY_DURATION_MS = 15_000
 /** 用户端引导入口共享状态：常用入口卡片（PC）与首屏引导卡（移动端）共用。 */
 export const tourEntryState = reactive({
   visible: false,
-  progress: 100,
   secondsLeft: Math.ceil(TOUR_ENTRY_DURATION_MS / 1000),
 })
 
