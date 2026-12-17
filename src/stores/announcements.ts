@@ -35,7 +35,11 @@ export const useAnnouncementStore = defineStore('announcements', () => {
 
     try {
       loading.value = true
-      const all = await announcementsAPI.list(false)
+      // 复用 index.html 在解析阶段发起的预取；失败或无预取时回退到正常请求。
+      const prefetched = (window as unknown as {
+        __API_PREFETCH__?: Record<string, Promise<UserAnnouncement[] | null> | undefined>
+      }).__API_PREFETCH__?.['/announcements']
+      const all = (prefetched ? await prefetched : null) ?? await announcementsAPI.list(false)
       if (generation !== fetchGeneration) return
       announcements.value = all.slice(0, 20)
       enqueueNewPopups()

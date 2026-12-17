@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { RouterView, useRouter, useRoute } from 'vue-router'
-import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { ConfigProvider } from 'reka-ui'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import Toast from '@/theme/components/common/Toast.vue'
 import NavigationProgress from '@/theme/components/common/NavigationProgress.vue'
-import AdminComplianceDialog from '@/upstream/components/admin/AdminComplianceDialog.vue'
 import { resolveRouteDocumentTitle } from '@/router/title'
-import AnnouncementPopup from '@/theme/components/common/AnnouncementPopup.vue'
 import { useAppStore, useAuthStore, useSubscriptionStore, useAnnouncementStore, useAdminComplianceStore, useAdminSettingsStore } from '@/stores'
 import { getSetupStatus } from '@/api/setup'
 import { updateFavicon } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
-import ConsoleShell from '@/theme/components/shell/ConsoleShell.vue'
 import { tourSandboxEpoch } from '@/theme/onboarding/guideState'
+
+// 首屏关键路径外的重组件按需加载：
+// - ConsoleShell 只在登录后的控制台路由渲染，公共页不下载；
+// - AnnouncementPopup 只在真有待弹公告时下载（marked + DOMPurify 不进首屏）；
+// - AdminComplianceDialog 只在管理端路由下载。
+const ConsoleShell = defineAsyncComponent(() => import('@/theme/components/shell/ConsoleShell.vue'))
+const AnnouncementPopup = defineAsyncComponent(() => import('@/theme/components/common/AnnouncementPopup.vue'))
+const AdminComplianceDialog = defineAsyncComponent(() => import('@/upstream/components/admin/AdminComplianceDialog.vue'))
 
 const router = useRouter()
 const route = useRoute()
@@ -22,14 +26,6 @@ const authStore = useAuthStore()
 /** 控制台：登录 + 控制台路由（含公开的模型广场）时，由 App 提供常驻外壳。
     桌面端侧栏常驻；窄屏侧栏隐藏、入口挂顶栏菜单按钮 + 抽屉（见 ConsoleShell）。 */
 const CONSOLE_ROUTE_NAMES = new Set(['ModelPlaza', 'UserAvailableChannels'])
-
-// Reka measures the gutter and locks scrolling. The user shell uses that one
-// measurement in CSS for both the document and fixed navigation.
-const scrollBodyConfig = computed(() => {
-  const isAdminPage =
-    route.meta?.requiresAdmin === true || String(route.path ?? '').startsWith('/admin')
-  return isAdminPage
-})
 
 /**
  * 是否套用户端控制台外壳（ConsoleShell）。
@@ -48,6 +44,21 @@ const consoleChrome = computed(
 
 const subscriptionStore = useSubscriptionStore()
 const announcementStore = useAnnouncementStore()
+// 管理端 / 安装向导的 Tailwind 样式独立成包，按路由加载，不拖累用户端首屏 CSS。
+let adminStylesPromise: Promise<unknown> | null = null
+function ensureAdminStyles() {
+  if (!adminStylesPromise) adminStylesPromise = import('@/style-admin.css')
+  return adminStylesPromise
+}
+
+const announcementPopupMounted = ref(false)
+watch(
+  () => announcementStore.currentPopup,
+  (popup) => {
+    if (popup) announcementPopupMounted.value = true
+  },
+  { immediate: true },
+)
 const adminComplianceStore = useAdminComplianceStore()
 const adminSettingsStore = useAdminSettingsStore()
 
@@ -165,6 +176,14 @@ router.afterEach(() => {
   }
 })
 
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.meta?.requiresAdmin === true || route.path === '/setup') void ensureAdminStyles()
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('admin-compliance-required', onAdminComplianceRequired)
@@ -193,7 +212,6 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ConfigProvider :scroll-body="scrollBodyConfig">
   <NavigationProgress />
   <!-- PC 控制台外壳放在路由之外：切页时导航不重挂载，滑块/过渡才能连续 -->
   <ConsoleShell v-if="consoleChrome">
@@ -201,7 +219,6 @@ onMounted(async () => {
   </ConsoleShell>
   <RouterView v-else :key="tourSandboxEpoch" />
   <Toast />
-  <AnnouncementPopup />
+  <AnnouncementPopup v-if="announcementPopupMounted" />
   <AdminComplianceDialog v-if="route.meta.requiresAdmin === true" />
-  </ConfigProvider>
 </template>

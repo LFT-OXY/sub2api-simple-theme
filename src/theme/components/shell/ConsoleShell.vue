@@ -210,7 +210,6 @@ import { useAppStore, useAuthStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
 import { SLIDE_DURATION, useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
-import { sanitizeSvg } from '@/utils/sanitize'
 import { provideUserShell } from '@/composables/useUserShell'
 import UserContextMenu from './UserContextMenu.vue'
 import ConsoleTourHost from '@/theme/onboarding/ConsoleTourHost.vue'
@@ -291,15 +290,27 @@ interface ConsoleNavGroup {
   items: ConsoleNavItem[]
 }
 
-const customPageLinks = computed<ConsoleNavItem[]>(() =>
+// DOMPurify 仅在有自定义菜单 SVG 图标时才需要；按需加载，避免拖进外壳首屏。
+const sanitizeSvgLazy = shallowRef<((svg: string) => string) | null>(null)
+const customMenuSource = computed(() =>
   (appStore.cachedPublicSettings?.custom_menu_items ?? [])
     .filter(item => item.visibility === 'user')
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map(item => ({
-      to: router.resolve({ name: 'CustomPage', params: { id: item.id } }).path,
-      label: item.label,
-      iconSvg: sanitizeSvg(item.icon_svg),
-    })),
+    .sort((a, b) => a.sort_order - b.sort_order),
+)
+watch(
+  () => customMenuSource.value.some(item => Boolean(item.icon_svg)),
+  (hasSvg) => {
+    if (!hasSvg || sanitizeSvgLazy.value) return
+    void import('@/utils/sanitize').then((mod) => { sanitizeSvgLazy.value = mod.sanitizeSvg })
+  },
+  { immediate: true },
+)
+const customPageLinks = computed<ConsoleNavItem[]>(() =>
+  customMenuSource.value.map(item => ({
+    to: router.resolve({ name: 'CustomPage', params: { id: item.id } }).path,
+    label: item.label,
+    iconSvg: item.icon_svg && sanitizeSvgLazy.value ? sanitizeSvgLazy.value(item.icon_svg) : undefined,
+  })),
 )
 
 // 桌面侧栏和移动抽屉共用菜单：功能开关关掉时整组/整条入口消失。
@@ -608,38 +619,6 @@ function preloadRouteFromEvent(to: string): void {
   preloadRouteView(to)
 }
 
-/**
- * 空闲时把侧栏各页的代码块提前拉下来，侧栏切换变成即点即到。
- *
- * 只在生产构建里跑：那里每页是一个 chunk，预取就是几次静态文件下载。
- * dev 下每个模块都是独立请求，一次预取十几页会打出上千个模块请求，
- * 把 dev server 的转译队列占满、反而拖慢当前页；dev 交给 vite.config 的
- * server.warmup 在启动时预热，浏览器侧不需要再预取。
- */
-function prefetchRailRoutesOnIdle(): void {
-  if (typeof window === 'undefined' || !import.meta.env.PROD) return
-  const connection = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-  if (connection?.saveData) return
-  if (connection?.effectiveType && /2g|slow-2g|3g/.test(connection.effectiveType)) return
-  const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 800))
-  const targets = railLinks.value.map((item) => item.to).filter((to) => !preloadedViews.has(to))
-  const step = (index: number): void => {
-    if (index >= targets.length) return
-    preloadRouteView(targets[index])
-    window.setTimeout(() => idle(() => step(index + 1)), 120)
-  }
-  /**
-   * 等 load 之后再开始预取。
-   *
-   * idle 在首屏还在加载时就会触发，十几个路由 chunk 会和首屏的 LCP 抢带宽与主线程：
-   * Lighthouse 在 /usage 冷加载上统计到 /keys 的 chunk 被白拉 25KB、脚本传输 927KB。
-   * 预取本来就是「白拿的提前量」，先让首屏画完再逐个来。
-   */
-  const start = (): void => { idle(() => step(0)) }
-  if (document.readyState === 'complete') start()
-  else window.addEventListener('load', start, { once: true })
-}
-
 async function signOut() {
   menuOpen.value = false
   await authStore.logout()
@@ -745,7 +724,6 @@ function syncTopGeometry() {
 
 onMounted(() => {
   syncRailSlider()
-  prefetchRailRoutesOnIdle()
   window.addEventListener('resize', syncRailSlider)
   window.addEventListener('resize', syncDrawerSlider)
   syncTopGeometry()

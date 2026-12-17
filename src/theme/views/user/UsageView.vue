@@ -349,7 +349,7 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
@@ -361,10 +361,11 @@ import EmptyState from '@/theme/components/common/EmptyState.vue'
 import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
 import UserDateRangePicker from '@/theme/components/user/usage/UserDateRangePicker.vue'
 import { clampUsageDateRange, getUsagePresetDates, isUsagePresetAvailable, type UsageDatePreset, type UsageDateRange } from '@/theme/components/user/usage/usageDateRange'
-import ModelDistributionChart from '@/theme/components/charts/ModelDistributionChart.vue'
-import GroupDistributionChart from '@/theme/components/charts/GroupDistributionChart.vue'
-import EndpointDistributionChart from '@/theme/components/charts/EndpointDistributionChart.vue'
-import TokenUsageTrend from '@/theme/components/charts/TokenUsageTrend.vue'
+// 图表运行时（ECharts 约 182 kB gzip）只在图表真正放行时按需下载，不进首屏关键路径。
+const ModelDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/ModelDistributionChart.vue'))
+const GroupDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/GroupDistributionChart.vue'))
+const EndpointDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/EndpointDistributionChart.vue'))
+const TokenUsageTrend = defineAsyncComponent(() => import('@/theme/components/charts/TokenUsageTrend.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/theme/components/user/UserErrorRequestsTable.vue'
 import UsageLogsTable from '@/theme/components/user/usage/UsageLogsTable.vue'
@@ -1534,6 +1535,13 @@ onUnmounted(() => {
 /* 趋势行：两张卡片等高；趋势卡不设固定高度，两列时由右边的分布卡决定行高 */
 .charts__trend { align-items: stretch; }
 .chart { min-width: 0; padding: clamp(12px, 1.2vw, 16px); }
+/* 异步图表 chunk 未就绪时卡片先按最终高度占位，避免加载完成时撑开布局。 */
+.chart--trend, .chart--distribution { min-height: 383px; }
+.chart--endpoint { min-height: 344px; }
+@media (min-width: 760px) {
+  .chart--trend, .chart--distribution { min-height: 239px; }
+  .chart--endpoint { min-height: 235px; }
+}
 .chart :deep(.chart-box) { gap: 8px; }
 /* 单列（窄屏）时趋势图定高 236px，四张卡各按内容高 */
 .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { height: 236px; min-height: 0; }

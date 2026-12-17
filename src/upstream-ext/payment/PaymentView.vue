@@ -11,7 +11,7 @@ import { usePaymentStore } from '@/stores/payment'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { useAppStore } from '@/stores'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
-import { paymentAPI } from '@/api/payment'
+import { takeInitialCheckoutInfo } from './prefetchPayment'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
 import { formatCurrency } from '@/utils/format'
@@ -909,8 +909,8 @@ onMounted(async () => {
   try {
     if (!appStore.publicSettingsLoaded) await appStore.fetchPublicSettings()
     if (!paymentEnabled.value) return
-    const res = await paymentAPI.getCheckoutInfo()
-    checkout.value = { ...res.data, methods: res.data.methods ?? {}, plans: res.data.plans ?? [] }
+    const res = await takeInitialCheckoutInfo()
+    checkout.value = { ...res, methods: res.methods ?? {}, plans: res.plans ?? [] }
     if (enabledMethods.value.length) {
       const order: readonly string[] = METHOD_ORDER
       const sorted = [...enabledMethods.value].sort((a, b) => {

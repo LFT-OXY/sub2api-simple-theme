@@ -196,7 +196,7 @@ import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
-import subscriptionsAPI from '@/api/subscriptions'
+import { takeInitialSubscriptions } from '@/theme/utils/prefetchSubscriptions'
 import type { UserSubscription } from '@/types'
 import Icon from '@/theme/components/icons/Icon.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
@@ -237,7 +237,7 @@ async function loadSubscriptions() {
   try {
     loading.value = true
     loadError.value = false
-    subscriptions.value = await subscriptionsAPI.getMySubscriptions()
+    subscriptions.value = await takeInitialSubscriptions()
   } catch (error) {
     console.error('Failed to load subscriptions:', error)
     loadError.value = true

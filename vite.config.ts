@@ -197,14 +197,60 @@ function preloadInitialChunks(): Plugin {
         )
 
 
-        // 控制台首屏入口：正常要等首次导航才开始下载页面 chunk。这里按路径
-        // 提前预载（只匹配这三个入口），与入口并行，渲染结果完全不变。
-        // 其余路由不预载，避免为不确定的访问白下 chunk。
+        // 主题路由页 chunk + 控制台外壳：正常要等入口执行后由路由懒加载才开始下载，
+        // 这里按当前路径提前 modulepreload/preload，与入口并行，渲染结果不变。
+        // 未匹配的路径不预载，避免为不确定的访问白下 chunk。
         const entryViews: Array<[string, string]> = [
+          ['/home', '/theme/views/HomeView.vue'],
+          ['/login', '/theme/views/auth/LoginView.vue'],
+          ['/register', '/theme/views/auth/RegisterView.vue'],
+          ['/forgot-password', '/theme/views/auth/ForgotPasswordView.vue'],
+          ['/reset-password', '/theme/views/auth/ResetPasswordView.vue'],
+          ['/email-verify', '/theme/views/auth/EmailVerifyView.vue'],
+          ['/key-usage', '/theme/views/KeyUsageView.vue'],
+          ['/model-plaza', '/theme/views/ModelPlazaView.vue'],
+          ['/auth/callback', '/theme/views/auth/OAuthCallbackView.vue'],
+          ['/auth/linuxdo/callback', '/theme/views/auth/LinuxDoCallbackView.vue'],
+          ['/auth/wechat/callback', '/theme/views/auth/WechatCallbackView.vue'],
+          ['/auth/wechat/payment/callback', '/theme/views/auth/WechatPaymentCallbackView.vue'],
+          ['/auth/dingtalk/callback', '/theme/views/auth/DingTalkCallbackView.vue'],
+          ['/auth/dingtalk/email-completion', '/theme/views/auth/DingTalkEmailCompletionView.vue'],
+          ['/auth/oidc/callback', '/theme/views/auth/OidcCallbackView.vue'],
           ['/dashboard', '/theme/views/user/DashboardView.vue'],
           ['/keys', '/theme/views/user/KeysView.vue'],
+          ['/batch-image', '/theme/views/user/BatchImageGuideView.vue'],
           ['/usage', '/theme/views/user/UsageView.vue'],
+          ['/redeem', '/theme/views/user/RedeemView.vue'],
+          ['/affiliate', '/theme/views/user/AffiliateView.vue'],
+          ['/available-channels', '/theme/views/user/AvailableChannelsView.vue'],
+          ['/settings/mcp', '/theme/views/user/MCPView.vue'],
+          ['/oauth/mcp/authorize', '/theme/views/auth/MCPOAuthAuthorizeView.vue'],
+          ['/profile', '/theme/views/user/ProfileView.vue'],
+          ['/topup', '/upstream-ext/payment/PaymentView.vue'],
+          ['/topup/balance', '/upstream-ext/payment/PaymentView.vue'],
+          ['/subscriptions', '/upstream-ext/payment/PaymentView.vue'],
+          ['/purchase', '/upstream-ext/payment/PaymentView.vue'],
+          ['/orders', '/theme/views/user/UserOrdersView.vue'],
+          ['/monitor', '/theme/views/user/ChannelStatusView.vue'],
+          ['/payment/qrcode', '/upstream-ext/payment/PaymentQRCodeView.vue'],
+          ['/payment/result', '/upstream-ext/payment/PaymentResultView.vue'],
+          ['/payment/stripe', '/upstream-ext/payment/StripePaymentView.vue'],
+          ['/payment/airwallex', '/upstream-ext/payment/AirwallexPaymentView.vue'],
+          ['/payment/stripe-popup', '/upstream-ext/payment/StripePopupView.vue'],
         ]
+        // 动态参数路由按前缀匹配
+        const prefixViews: Array<[string, string]> = [
+          ['/legal/', '/theme/views/public/LegalDocumentView.vue'],
+          ['/custom/', '/theme/views/user/CustomPageView.vue'],
+        ]
+        // 渲染 ConsoleShell（登录态控制台外壳）的路径；公共路由不预载外壳 chunk。
+        const consolePaths = new Set([
+          '/dashboard', '/keys', '/batch-image', '/usage', '/redeem', '/affiliate',
+          '/available-channels', '/settings/mcp', '/oauth/mcp/authorize', '/profile',
+          '/topup', '/topup/balance', '/subscriptions', '/purchase', '/orders', '/monitor',
+          '/payment/qrcode', '/model-plaza',
+        ])
+        const consolePrefixes = ['/custom/']
         // 页面 chunk 的静态依赖闭包：外壳组件、图表运行时等。只预载页面 chunk
         // 的话，这些依赖要等它解析完才开始下载，慢网下多出一两个往返。
         type ChunkWithCss = OutputChunk & { viteMetadata?: { importedCss?: Set<string> } }
@@ -222,26 +268,49 @@ function preloadInitialChunks(): Plugin {
           visit(fileName)
           return { js: [...js], css: [...css] }
         }
-        const entryChunks: Record<string, { js: string[]; css: string[] }> = {}
-        for (const [routePath, viewSuffix] of entryViews) {
-          const chunk = Object.values(bundle).find(
+        const chunkBySuffix = (viewSuffix: string): OutputChunk | undefined =>
+          Object.values(bundle).find(
             (item): item is OutputChunk =>
               item.type === 'chunk' &&
               !item.isEntry &&
               (item.facadeModuleId || '').replace(/\\/g, '/').endsWith(viewSuffix),
           )
-          if (chunk) entryChunks[routePath] = chunkClosure(chunk.fileName)
+        const shellChunk = chunkBySuffix('/theme/components/shell/ConsoleShell.vue')
+        const shellClosure = shellChunk ? chunkClosure(shellChunk.fileName) : null
+        const mergeClosure = (...closures: Array<{ js: string[]; css: string[] } | null>) => {
+          const js = new Set<string>()
+          const css = new Set<string>()
+          for (const c of closures) {
+            if (!c) continue
+            for (const f of c.js) js.add(f)
+            for (const f of c.css) css.add(f)
+          }
+          return { js: [...js], css: [...css] }
         }
+        const entryChunks: Record<string, { js: string[]; css: string[]; shell?: { js: string[]; css: string[] } }> = {}
+        const addEntry = (routePath: string, viewSuffix: string) => {
+          const chunk = chunkBySuffix(viewSuffix)
+          if (!chunk) return
+          const needsShell = consolePaths.has(routePath) || consolePrefixes.some((prefix) => routePath.startsWith(prefix))
+          entryChunks[routePath] = {
+            ...mergeClosure(chunkClosure(chunk.fileName)),
+            ...(needsShell && shellClosure ? { shell: shellClosure } : {}),
+          }
+        }
+        for (const [routePath, viewSuffix] of entryViews) addEntry(routePath, viewSuffix)
+        for (const [routePath, viewSuffix] of prefixViews) addEntry(routePath, viewSuffix)
         const routeScript = Object.keys(entryChunks).length
           ? '<script>(function(){try{var p=location.pathname.replace(/\\/+$/,"");' +
-            'var m=' + JSON.stringify(entryChunks) + ';var list=null;' +
-            'for(var k in m){if(p.slice(-k.length)===k){list=m[k];break}}' +
-            'if(list){for(var i=0;i<list.js.length;i++){var s=document.createElement("link");' +
-            's.rel="modulepreload";s.crossOrigin="";s.href="' + base + '" + list.js[i];' +
-            'document.head.appendChild(s)}' +
-            'for(var j=0;j<list.css.length;j++){var c=document.createElement("link");' +
-            'c.rel="preload";c.as="style";c.crossOrigin="";c.href="' + base + '" + list.css[j];' +
-            'document.head.appendChild(c)}}}catch(e){}})();</script>'
+            'var m=' + JSON.stringify(entryChunks) + ';var list=m[p]||null;' +
+            'if(!list){for(var k in m){if(k.slice(-1)==="/"&&p.indexOf(k)===0){list=m[k];break}}}' +
+            'if(list){' +
+            'var authed=false;try{authed=!!(localStorage.getItem("auth_token")&&localStorage.getItem("auth_user"))}catch(e){}' +
+            'var seen={};var add=function(x){for(var i=0;i<x.js.length;i++){if(seen[x.js[i]])continue;seen[x.js[i]]=1;' +
+            'var s=document.createElement("link");s.rel="modulepreload";s.crossOrigin="";s.href="' + base + '" + x.js[i];' +
+            'document.head.appendChild(s)}for(var j=0;j<x.css.length;j++){if(seen[x.css[j]])continue;seen[x.css[j]]=1;' +
+            'var c=document.createElement("link");c.rel="preload";c.as="style";c.crossOrigin="";c.href="' + base + '" + x.css[j];' +
+            'document.head.appendChild(c)}};add(list);if(authed&&list.shell)add(list.shell);' +
+            '}}catch(e){}})();</script>'
           : ''
         const assetUrl = (fileName: string) => base + fileName
         const demoLink = demo
@@ -308,13 +377,10 @@ export default defineConfig(() => {
          */
         manualChunks(id: string) {
           if (id.includes('node_modules')) {
-            // Vue 核心库
+            // Vue 核心库（精确到包名，避免 @floating-ui/vue 等含 /vue/ 路径的包被误并入，
+            // 否则会与 @floating-ui/core|dom 形成跨 chunk 初始化环）
             if (
-              id.includes('/vue/') ||
-              id.includes('/vue-router/') ||
-              id.includes('/vue-demi/') ||
-              id.includes('/pinia/') ||
-              id.includes('/@vue/')
+              /node_modules[\\/](?:vue|vue-router|vue-demi|pinia|@vue)[\\/]/.test(id)
             ) {
               return 'vendor-vue'
             }
@@ -349,11 +415,6 @@ export default defineConfig(() => {
             // Stripe 仅在支付流程中按需加载，避免进入首页公共依赖。
             if (id.includes('/@stripe/stripe-js/')) {
               return 'vendor-stripe'
-            }
-
-            // 无样式日历组件在模块求值时调用 Vue，独立分包以避开 Vue 与杂项依赖的循环初始化。
-            if (id.includes('/reka-ui/') || id.includes('/@internationalized/date/')) {
-              return 'vendor-calendar'
             }
 
             // DOMPurify 只在管理员配置了自定义首页 HTML 时才用（HomeView 里动态 import），

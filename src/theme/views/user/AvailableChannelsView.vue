@@ -267,14 +267,14 @@ import ModelPricingChip from '@/theme/components/user/channels/ModelPricingChip.
 import Icon from '@/theme/components/icons/Icon.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
 import PlatformIcon from '@/theme/components/common/PlatformIcon.vue'
-import userChannelsAPI, {
+import {
   type UserAvailableChannel,
   type UserAvailableGroup,
   type UserChannelPlatformSection,
   type UserSupportedModel,
 } from '@/api/channels'
-import userGroupsAPI from '@/api/groups'
-import { getModelPlaza, type ModelPlazaGroup } from '@/api/modelPlaza'
+import type { ModelPlazaGroup } from '@/api/modelPlaza'
+import { takeInitialChannelsLoad } from '@/theme/utils/prefetchChannels'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { platformLabel, platformAccentColor } from '@/utils/platformColors'
@@ -560,18 +560,19 @@ async function loadChannels() {
   loadError.value = false
   groupRatesFailed.value = false
   try {
+    const initial = takeInitialChannelsLoad()
     const [list, rates, groupList, plaza] = await Promise.all([
-      userChannelsAPI.getAvailable(),
-      userGroupsAPI.getUserGroupRates().catch((err: unknown) => {
+      initial.list,
+      initial.rates.catch((err: unknown) => {
         console.error('Failed to load user group rates:', err)
         groupRatesFailed.value = true
         return {} as Record<number, number>
       }),
-      userGroupsAPI.getAvailable().catch((err: unknown) => {
+      initial.groups.catch((err: unknown) => {
         console.warn('Failed to load user group details:', err)
         return [] as Group[]
       }),
-      getModelPlaza().catch(() => null),
+      initial.plaza.catch(() => null),
     ])
     channels.value = list
     userGroupRates.value = rates

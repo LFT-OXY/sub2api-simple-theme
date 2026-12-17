@@ -63,6 +63,58 @@
     <!-- 中性占位标题：真实站点名由后端公开配置决定，运行时写入。
          这里不能写具体品牌，否则后端慢时标签页会先闪出不属于本站的名字。 -->
     <title>AI API Gateway</title>
+    <script>
+      // 公开配置尽早发起：与入口 JS/CSS 并行，挂载前即可就绪。
+      // 生产环境若后端已注入 window.__APP_CONFIG__ 则跳过。
+      (function () {
+        try {
+          if (window.__APP_CONFIG__) return
+          var tz = 'UTC'
+          try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch (e) {}
+          var lang = document.documentElement.lang || 'zh-CN'
+          window.__PUBLIC_SETTINGS_PREFETCH__ = fetch(
+            '/api/v1/settings/public?timezone=' + encodeURIComponent(tz),
+            { headers: { 'Accept-Language': lang } }
+          )
+            .then(function (r) { return r.ok ? r.json() : null })
+            .then(function (j) { return j && j.code === 0 ? j.data : null })
+            .catch(function () { return null })
+
+          // 首屏主数据按当前路由提前发起（带登录态），与入口 JS/CSS 并行。
+          // 自定义 API 前缀下若 404，请求返回 null，页面会回退到正常接口调用。
+          var api = (window.__API_PREFETCH__ = {})
+          var get = function (path) {
+            if (api[path]) return api[path]
+            var headers = { 'Accept-Language': lang }
+            try {
+              var token = localStorage.getItem('auth_token')
+              if (token) headers.Authorization = 'Bearer ' + token
+            } catch (e) {}
+            var sep = path.indexOf('?') >= 0 ? '&' : '?'
+            api[path] = fetch('/api/v1' + path + sep + 'timezone=' + encodeURIComponent(tz), { headers: headers })
+              .then(function (r) { return r.ok ? r.json() : null })
+              .then(function (j) { return j && j.code === 0 ? j.data : null })
+              .catch(function () { return null })
+            return api[path]
+          }
+          var routes = {
+            '/model-plaza': ['/model-plaza'],
+            '/available-channels': ['/channels/available', '/groups/rates', '/groups/available', '/model-plaza'],
+            '/topup': ['/payment/checkout-info', '/subscriptions'],
+            '/topup/balance': ['/payment/checkout-info', '/subscriptions'],
+            '/subscriptions': ['/payment/checkout-info', '/subscriptions'],
+            '/purchase': ['/payment/checkout-info', '/subscriptions'],
+            '/monitor': ['/channel-monitors']
+          }
+          var list = routes[location.pathname.replace(/\/+$/, '')] || []
+          for (var i = 0; i < list.length; i++) get(list[i])
+          // 登录态下公告列表在多数控制台页挂载后立即拉取，提前并发请求。
+          try {
+            if (localStorage.getItem('auth_token')) get('/announcements')
+          } catch (e) {}
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <!-- @attribution:body-start -->
   <body data-app="sub2api-web-simple-theme" data-upstream-version="v0.2.29" data-upstream-ref="b0d97176144fddc6e860a011bb43e10397650165" data-source="https://github.com/geekMus/sub2api-web-simple-theme" data-license="LGPL-3.0-or-later">

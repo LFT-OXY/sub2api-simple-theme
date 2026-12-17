@@ -9,26 +9,29 @@
 
 | chunk | 原始 | gzip | 说明 |
 | --- | ---: | ---: | --- |
-| `AccountsView-*.js` | 863 KB | 180 KB | 上游管理端账户页；**路由懒加载** |
-| `vendor-echarts-*.js` | 528 KB | 184 KB | 图表库；进入含图表的页面再加载 |
-| `vendor-xlsx-*.js` | 488 KB | 160 KB | 报表导出库；只在导出时加载 |
-| `SettingsView-*.js` | 443 KB | 89 KB | 上游管理端设置页；懒加载 |
-| `index-*.js`（用户端入口） | 376 KB | 132 KB | kernel + App + 外壳 + 路由表 |
-| `vendor-calendar` / `vendor-chart` / `vendor-vue` | 199 / 176 / 161 KB | 57 / 61 / 54 KB | 已按依赖拆分 |
-| 管理端语言包（zh / en） | 311 / 325 KB | 108 / 101 KB | 进入管理端路由后按需加载，不进用户端首屏 |
+| `AccountsView-*.js` | ~864 KB | ~181 KB | 上游管理端账户页；**路由懒加载** |
+| `vendor-echarts-*.js` | ~528 KB | ~184 KB | 图表库；图表异步组件首次进入视口/放行时才加载 |
+| `vendor-xlsx-*.js` | ~488 KB | ~160 KB | 报表导出库；只在导出时加载 |
+| `SettingsView-*.js` | ~443 KB | ~89 KB | 上游管理端设置页；懒加载 |
+| `index-*.js`（用户端入口） | ~160 KB | ~54 KB | kernel + App + 路由表 + axios；已不含 ConsoleShell / marked / DOMPurify / 主题动画库 |
+| `index-*.css`（用户端首屏样式） | ~120 KB | ~21 KB | 只含用户端用到的 Tailwind 类与主题样式 |
+| `style-admin-*.css`（管理端/安装向导样式） | ~214 KB | ~29 KB | 只在 `requiresAdmin` 路由或 `/setup` 按需加载 |
+| 语言包（zh / en 基础包） | ~127 / ~134 KB | ~42 / ~40 KB | 按语言预载；管理端语言包仍按路由懒加载 |
+| `vendor-vue-*.js` / `vendor-i18n-*.js` | ~117 / ~42 KB | ~46 / ~13 KB | 已按依赖拆分 |
 
-`vite.config.ts` 已配置 `manualChunks`：`vendor-vue`、`vendor-ui`（@vueuse）、`vendor-chart`、
-`vendor-xlsx`、`vendor-i18n`、`vendor-stripe`、`vendor-calendar`（reka-ui + @internationalized/date）、
-`vendor-dompurify`，并设置 `chunkSizeWarningLimit: 900`。
+`vite.config.ts` 的 `manualChunks` 仅显式分组 `vendor-vue`（精确匹配包名，避免 `@floating-ui/vue` 被误并入形成循环）、`vendor-i18n`、`vendor-ui`、`vendor-chart`、`vendor-echarts`、`vendor-xlsx`、`vendor-stripe`、`vendor-dompurify`；reka-ui 等交回 Rollup 按路由自动拆分，减少单页无效下载。`chunkSizeWarningLimit` 仍为 900。
 
-### 结论
+### 首屏关键路径
 
-- **用户端首屏**：入口 chunk 约 132 KB（gzip），按语言预载基础语言包约 40–42 KB，
-  加上运行时依赖（vendor-vue 54 KB、vendor-calendar 57 KB 等），无阻塞式大依赖；
-  管理端全量语言包与页面模块都按路由懒加载。
-- **管理端大 chunk**：体积来自上游页面自身的静态导入与完整管理端文案。`src/upstream/**` 是生成目录、
-  管理端页面结构保持上游原样，**不能在本仓库手工拆分**；要优化得在上游把大表格 / 弹窗改成异步组件。
-- **长列表**：密钥页是无限滚动，使用记录 / 渠道监控是分页表格；当前没有需要虚拟滚动的证据。
+- **入口拆包**：`ConsoleShell`、`AnnouncementPopup`（marked + DOMPurify）、`AdminComplianceDialog`、主题切换动画库均为异步组件/动态 import，公共页与登录页不下载控制台代码。
+- **路由预载**：构建期在 `index.html` 内联按当前路径预载对应页面 chunk 及其静态依赖闭包；登录态下才追加预载 `ConsoleShell` 闭包。非匹配路径不预载。
+- **按需样式**：用户端 Tailwind 只扫描用户端文件；管理端/安装向导的样式由 `tailwind.admin.config.js` + `src/style-admin.css` 单独生成，进入管理端或 `/setup` 时动态加载。
+- **字体**：桌面端在挂载前加载 Inter / Space Grotesk / JetBrains Mono 拉丁子集（避免字体交换重置 LCP）；移动端首帧用系统回退字体，`load` 后空闲时以 `display: optional` 加载，不与首屏抢带宽。
+- **首屏主数据预取**：`index.html` 解析阶段即提前请求公开配置、登录态公告与部分路由首屏主接口（`window.__API_PREFETCH__`），路由 chunk 加载后复用同一 Promise，组件挂载后的首次请求直接消费结果；预取失败或自定义 API 前缀时自动回退正常接口。
+- **接口前移**：模型广场、可用渠道、批量图片、充值/订阅等页面的数据请求在路由 chunk 加载阶段发起，早于组件挂载，减少数据型 LCP 的串行等待。
+- **图表延后**：`UsageView` / `DashboardView` 的 ECharts 图表用 `defineAsyncComponent` + 视口/放行触发，首屏不下载；容器预留最终高度（Usage 图表卡片 `min-height`、Dashboard 桌面图表锚点 `min-height`）避免懒加载造成 CLS。
+- **不做全量空闲预取**：控制台外壳不再空闲预取所有侧栏路由（只在悬停/聚焦时预载单个目标），避免 Lighthouse / 慢网下首屏后继续拉取大量页面 chunk。
+- **动画不遮内容**：`.st-reveal`、引导卡入场等关键内容动画首帧保持 `opacity: 1`，只用轻微位移；禁止用 `opacity: 0` 作为首帧状态，否则带延迟的元素会把 LCP 推迟数百毫秒。
 
 ## 二、首屏与滚动性能约定
 
@@ -52,10 +55,8 @@
 需要柔边就用径向 / 多段渐变，视觉接近但零运行时成本。
 
 ```css
-/* ✗ */
-.beam { filter: blur(42px); }
-/* ✓ */
-.beam { background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--st-brand), transparent 72%); }
+/* ✗ */ .beam { filter: blur(42px); }
+/* ✓ */ .beam { background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--st-brand), transparent 72%); }
 ```
 
 ### 3. 不要动画 `conic-gradient` 的角度
@@ -92,11 +93,17 @@
 | p95 | 6.1 ms |
 | 超过 32 ms 的帧 | 0 |
 
+本地 `preview` 冷缓存 Lighthouse 性能（全部主题页面）：
+
+| 预设 | 结果 |
+| --- | --- |
+| Desktop | 全部页面 Performance 100 |
+
 ## 四、后续可选优化
 
 1. 用 `rollup-plugin-visualizer` 生成 treemap，确认用户端入口 chunk 的具体构成（需引入 devDependency）。
 2. 管理端页面拆包需要上游改动：把大弹窗 / 图表改成异步组件。
-3. 若首屏仍偏大，再评估按语言懒加载 i18n（当前语言包已独立成块，收益有限）。
+3. 移动端模拟（Slow 4G + 4x CPU）在数据量大的控制台页面仍受入口 axios / vue-i18n / 首屏数据往返限制，可继续按路由拆语言包与首屏数据预取。
 
 ## 五、基线命令
 

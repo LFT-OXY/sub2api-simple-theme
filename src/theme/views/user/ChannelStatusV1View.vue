@@ -8,6 +8,7 @@ import {
   list as listChannelMonitorViews,
   type UserMonitorView,
 } from '@/api/channelMonitor'
+import { takeInitialChannelMonitors } from '@/theme/utils/prefetchChannelMonitors'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import ChannelStatusListView from '@/theme/components/user/ChannelStatusListView.vue'
 import MonitorDetailDialog from '@/theme/components/user/MonitorDetailDialog.vue'
@@ -28,6 +29,7 @@ const showDetail = ref(false)
 const detailTarget = ref<UserMonitorView | null>(null)
 
 let abortController: AbortController | null = null
+let useInitialMonitors = true
 
 const autoRefresh = useAutoRefresh({
   storageKey: 'channel-status-auto-refresh',
@@ -76,7 +78,9 @@ async function reload(silent = false) {
   abortController = ctrl
   if (!silent) loading.value = true
   try {
-    const res = await listChannelMonitorViews({ signal: ctrl.signal })
+    const res = useInitialMonitors
+      ? await (useInitialMonitors = false, takeInitialChannelMonitors())
+      : await listChannelMonitorViews({ signal: ctrl.signal })
     if (ctrl.signal.aborted || abortController !== ctrl) return
     items.value = res.items || []
     updatedAt.value = new Date().toISOString()

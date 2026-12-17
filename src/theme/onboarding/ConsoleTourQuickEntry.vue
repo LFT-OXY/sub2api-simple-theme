@@ -139,8 +139,9 @@ const countdownLabel = computed(() =>
 }
 
 @keyframes tour-entry-in {
+  /* 首帧保持不透明，避免引导卡入场动画推迟 LCP。 */
   from {
-    opacity: 0;
+    opacity: 1;
     transform: translate3d(0, -6px, 0) scale(0.99);
   }
   to {

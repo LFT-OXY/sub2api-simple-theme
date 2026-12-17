@@ -10,10 +10,8 @@ import { isIOSDevice } from '@/utils/device'
 import { initializeTheme, syncStoredThemePreference } from '@/utils/theme-transition'
 import { installChartFeedbackSync } from '@/theme/composables/useChartFeedbackSync'
 import { isTourSandboxActive } from '@/theme/onboarding/guideState'
+import { loadWebFontsNow, scheduleWebFonts } from '@/theme/fonts'
 import { installTourSandbox, registerTourSandboxLoader } from '@/composables/tourSandboxBridge'
-import '@fontsource-variable/inter'
-import '@fontsource-variable/space-grotesk'
-import '@fontsource-variable/jetbrains-mono'
 import './style.css'
 import '@/theme/styles/simple-theme.css'
 import '@/theme/styles/simple-theme-compat.css'
@@ -62,6 +60,11 @@ async function bootstrap() {
   // 隐形版权信息：window 只读归属对象 + 控制台启动 banner（源码仓库 / 许可证 / 上游署名）
   installAttribution()
 
+  // 桌面端口径：首帧前加载品牌字体；移动端等首帧绘制后再加载。
+  if (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches) {
+    await loadWebFontsNow()
+  }
+
   // Apply theme class globally before app mount to keep all routes consistent.
   initializeTheme()
   initIOSViewportZoomFix()
@@ -78,6 +81,9 @@ async function bootstrap() {
   // This must happen after pinia is installed but before router and i18n
   const appStore = useAppStore()
   appStore.initFromInjectedConfig()
+  // 公开配置与语言包 / 路由 chunk 并行拉取；挂载前就绪，品牌、注册开关等不再等
+  // 首个接口串行返回，也不会在挂载后重复发请求。
+  const publicSettingsReady = appStore.fetchPublicSettings()
 
   // 注入了公开配置就立刻用真实站点名写标题；没注入则保留 index.html 里的中性标题，
   // 等运行时拉取成功后再由 App.vue 的 watcher 接上（避免先闪一个兜底品牌名）
@@ -95,9 +101,11 @@ async function bootstrap() {
   app.use(i18n)
 
   // 等待路由器完成初始导航后再挂载，避免竞态条件导致的空白渲染
-  await Promise.all([localeReady, router.isReady()])
+  await Promise.all([localeReady, router.isReady(), publicSettingsReady])
   app.mount('#app')
 
+  // scheduleWebFonts()
+  scheduleWebFonts()
   installChartFeedbackSync()
 }
 

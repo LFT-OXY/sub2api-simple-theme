@@ -55,19 +55,23 @@
     </PopoverRoot>
 
     <!-- 详情：点条目后开弹窗，正文长文在这里读 -->
-    <AnnouncementDetailDialog :show="detailOpen" :item="detailItem" @close="closeDetail" />
+    <AnnouncementDetailDialog v-if="detailMounted" :show="detailOpen" :item="detailItem" @close="closeDetail" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useI18n } from 'vue-i18n'
 import { useAnnouncementStore } from '@/stores/announcements'
-import AnnouncementDetailDialog from '@/theme/components/user/common/AnnouncementDetailDialog.vue'
-import { announcementPlainText } from '@/theme/utils/announcementMarkdown'
+import { announcementPlainText } from '@/theme/utils/announcementText'
 import type { UserAnnouncement } from '@/types'
+
+// 详情弹窗才需要 marked + DOMPurify，首次点开公告再下载。
+const AnnouncementDetailDialog = defineAsyncComponent(
+  () => import('@/theme/components/user/common/AnnouncementDetailDialog.vue'),
+)
 
 const { t } = useI18n()
 const store = useAnnouncementStore()
@@ -81,6 +85,7 @@ const anchor = computed(() => {
 })
 const open = ref(false)
 const detailOpen = ref(false)
+const detailMounted = ref(false)
 const detailItem = ref<UserAnnouncement | null>(null)
 
 const announcements = computed<UserAnnouncement[]>(() => store.announcements)
@@ -102,6 +107,7 @@ function close() {
 
 /** 点条目：开弹窗看全文，并顺手标记已读 */
 function openDetail(item: UserAnnouncement) {
+  detailMounted.value = true
   detailItem.value = item
   detailOpen.value = true
   close()

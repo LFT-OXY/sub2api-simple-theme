@@ -104,6 +104,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
 import { getUserTablePageSize } from '@/theme/utils/tablePageSize'
+import { takeInitialOrders, takeInitialRefundEligibility } from '@/theme/utils/prefetchOrders'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { PaymentOrder } from '@/types/payment'
 import UserShell from '@/theme/components/shell/UserShell.vue'
@@ -136,6 +137,8 @@ const cancelTargetId = ref<number | null>(null)
 const refundTarget = ref<PaymentOrder | null>(null)
 const refundReason = ref('')
 const pagination = reactive({ page: 1, page_size: getUserTablePageSize(), total: 0 })
+let useInitialOrders = true
+let useInitialRefundEligibility = true
 
 /** 只有首次加载（还没有任何订单）才显示骨架；刷新时沿用旧卡片，不闪骨架 */
 const showOrdersSkeleton = computed(() => loading.value && orders.value.length === 0)
@@ -196,13 +199,15 @@ async function fetchOrders() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const res = await paymentAPI.getMyOrders({
-      page: pagination.page,
-      page_size: pagination.page_size,
-      status: currentFilter.value || undefined,
-    })
-    orders.value = res.data.items || []
-    pagination.total = res.data.total || 0
+    const res = useInitialOrders
+      ? await (useInitialOrders = false, takeInitialOrders())
+      : (await paymentAPI.getMyOrders({
+          page: pagination.page,
+          page_size: pagination.page_size,
+          status: currentFilter.value || undefined,
+        })).data
+    orders.value = res.items || []
+    pagination.total = res.total || 0
   } catch (err: unknown) {
     const message = extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))
     errorMessage.value = message
@@ -256,8 +261,10 @@ async function confirmRefund() {
 
 async function loadRefundEligibility() {
   try {
-    const res = await paymentAPI.getRefundEligibleProviders()
-    refundEligibleProviders.value = new Set(res.data.provider_instance_ids || [])
+    const res = useInitialRefundEligibility
+      ? await (useInitialRefundEligibility = false, takeInitialRefundEligibility())
+      : (await paymentAPI.getRefundEligibleProviders()).data
+    refundEligibleProviders.value = new Set(res.provider_instance_ids || [])
   } catch { /* ignore — default to hiding refund button */ }
 }
 

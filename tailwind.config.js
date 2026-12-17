@@ -1,6 +1,15 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
+  // 用户端入口只扫描用户端文件：管理端页面（src/upstream/**）的 Tailwind 类
+  // 由 tailwind.admin.config.js 单独生成，进入 /admin 或 /setup 时再加载。
+  content: [
+    './index.html',
+    './src/theme/**/*.{vue,js,ts}',
+    './src/upstream-ext/payment/**/*.{vue,ts}',
+    './src/upstream-ext/demo/**/*.{vue,ts}',
+    './src/App.vue',
+    './src/main.ts',
+  ],
   darkMode: 'class',
   theme: {
     extend: {

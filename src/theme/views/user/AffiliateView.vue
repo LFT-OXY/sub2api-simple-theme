@@ -270,14 +270,26 @@
   </UserShell>
 </template>
 
+<script lang="ts">
+import userAPI from '@/api/user'
+import type { UserAffiliateDetail } from '@/types'
+
+// 路由 chunk 加载即发起首屏数据请求，早于组件挂载；挂载后的首次加载直接复用该 Promise。
+let initialDetailRequest: Promise<UserAffiliateDetail> | null = userAPI.getAffiliateDetail()
+initialDetailRequest.catch(() => {})
+function takeInitialDetailRequest(): Promise<UserAffiliateDetail> {
+  const request = initialDetailRequest ?? userAPI.getAffiliateDetail()
+  initialDetailRequest = null
+  return request
+}
+</script>
+
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
-import userAPI from '@/api/user'
-import type { UserAffiliateDetail } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
@@ -340,7 +352,8 @@ async function loadAffiliateDetail(silent = false): Promise<void> {
   }
   errorMessage.value = ''
   try {
-    detail.value = await userAPI.getAffiliateDetail()
+    const request = silent ? userAPI.getAffiliateDetail() : takeInitialDetailRequest()
+    detail.value = await request
   } catch (error) {
     const message = extractApiErrorMessage(error, t('affiliate.loadFailed'))
     errorMessage.value = message

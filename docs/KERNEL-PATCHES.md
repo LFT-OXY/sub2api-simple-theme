@@ -45,8 +45,8 @@
 | `i18n/locales/zh/landing.ts` | 同步 `keyUsage.errors`；keyUsage 缓存文案统一为「缓存写入」；Token 单位统一为「Token」、计费类型统一为「计费类型」 | 与英文 key 对应；同一概念使用同一表述 |
 | `i18n/locales/zh/misc.ts` | 同步 `announcements.detail`；分组引导中的「原价计费」改为「基准价计费」 | 与英文 key 对应；价格术语统一 |
 | `stores/adminSettings.ts` | `adminAPI` 改为在 `fetch()` 内动态 import | 整棵管理端 API 不再进入首屏入口 |
-| `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()` | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知 |
-| `stores/announcements.ts` | 移除弹窗队列，只取最新一条未读公告 | 避免旧公告重复弹出 |
+| `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()`；`fetchPublicSettings()` 复用 `index.html` 提前发起的公开配置预取，失败回退接口 | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知；公开配置与入口并行加载，缩短首屏等待 |
+| `stores/announcements.ts` | 移除弹窗队列，只取最新一条未读公告；`fetchAnnouncements()` 复用 `index.html` 提前发起的公告预取，失败回退接口 | 避免旧公告重复弹出；登录态首屏公告提前加载，避免数据型 LCP 等待 |
 | `types/index.ts` | `PublicSettings` 增加 `purchase_subscription_enabled` | 控制购买订阅入口；字段由后端提供，需求登记见 `docs/UI-REQUESTS.md` |
 | `utils/format.ts` | `formatCurrency` 使用 `narrowSymbol` | 中文环境统一显示 `$` |
 | `utils/keyGroupProviders.ts` | 增加 `groupMatchesKeyProvider`，`composite` 匹配所有厂商 | 创建密钥时可选混合平台分组 |

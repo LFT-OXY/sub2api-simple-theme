@@ -12,13 +12,16 @@
       </nav>
 
       <div class="nv__right">
-        <!-- 用户端工具组：明暗、配色、语言。 -->
-        <div class="nv__tools">
+        <!-- 用户端工具组：明暗、配色、语言。首帧后挂载，先用等宽占位避免跳动。 -->
+        <div v-if="toolsReady" class="nv__tools">
           <span class="nv__tools-cell"><ThemeToggle /></span>
           <span class="nv__tools-sep" aria-hidden="true"></span>
           <PaletteSwitcher />
           <span class="nv__tools-sep" aria-hidden="true"></span>
           <span class="nv__tools-cell nv__tools-cell--lang"><LocaleSwitcher /></span>
+        </div>
+        <div v-else class="nv__tools nv__tools--pending" aria-hidden="true">
+          <span class="nv__tools-ph"></span>
         </div>
 
         <!-- 未登录：首页显示「开始使用」跳登录；登录/注册等认证页显示「返回首页」 -->
@@ -79,13 +82,15 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore, useAuthStore } from '@/stores'
 import BrandMark from './BrandMark.vue'
-import UserAccountCard from './UserAccountCard.vue'
 // 公告铃铛首页不显示（见模板里的 !isHomeRoute），但静态 import 会把它依赖的
 // reka-ui（日历/浮层，约 176 kB）拖进首屏。改成异步组件后首页完全不加载这块。
 const AnnouncementPopover = defineAsyncComponent(() => import('./AnnouncementPopover.vue'))
-import ThemeToggle from './ThemeToggle.vue'
-import PaletteSwitcher from './PaletteSwitcher.vue'
-import LocaleSwitcher from '@/theme/components/common/LocaleSwitcher.vue'
+// 工具组与账户卡片依赖 reka-ui 浮层（约 41 kB gzip）。首帧先用等宽占位占住位置，
+// 绘制完成后再挂载，避免它们进入首屏关键路径。
+const ThemeToggle = defineAsyncComponent(() => import('./ThemeToggle.vue'))
+const PaletteSwitcher = defineAsyncComponent(() => import('./PaletteSwitcher.vue'))
+const LocaleSwitcher = defineAsyncComponent(() => import('@/theme/components/common/LocaleSwitcher.vue'))
+const UserAccountCard = defineAsyncComponent(() => import('./UserAccountCard.vue'))
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useNavLinks } from '@/composables/useNavLinks'
 import { sanitizeUrl } from '@/utils/url'
@@ -130,6 +135,8 @@ function syncDesktop(e?: MediaQueryListEvent) {
   isDesktop.value = e ? e.matches : !!mq?.matches
 }
 
+const toolsReady = ref(false)
+let toolsTimer: number | undefined
 const sheetOpen = ref(false)
 const sheetRef = ref<HTMLElement | null>(null)
 /** 用户入口容器（胶囊 + 弹出的卡片）：点击其中任意位置都不应关闭 */
@@ -196,6 +203,8 @@ async function signOut() {
 }
 
 onMounted(() => {
+  // 首帧绘制后再拉工具组 chunk（reka-ui 浮层），不参与 FCP/LCP 关键路径。
+  toolsTimer = window.setTimeout(() => { toolsReady.value = true }, 100)
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', closeSheetOnOutside)
   document.addEventListener('keydown', closeSheetOnEsc)
@@ -208,6 +217,7 @@ onMounted(() => {
   onScroll()
 })
 onBeforeUnmount(() => {
+  if (toolsTimer !== undefined) window.clearTimeout(toolsTimer)
   window.removeEventListener('scroll', onScroll)
   document.removeEventListener('click', closeSheetOnOutside)
   document.removeEventListener('keydown', closeSheetOnEsc)
@@ -249,6 +259,13 @@ onBeforeUnmount(() => {
 .nv__link.router-link-active { color: var(--st-ink); font-weight: 550; background: var(--st-bg-soft); }
 
 .nv__right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+/* 首帧占位：与真实工具组同宽（移动 124px / 桌面 227px），避免控件挂载时布局跳动。 */
+.nv__tools--pending { width: 124px; justify-content: center; }
+.nv__tools-ph { width: 64px; height: 12px; border-radius: 6px; background: var(--st-bg-soft); }
+@media (min-width: 768px) {
+  .nv__tools--pending { width: 227px; }
+  .nv__tools-ph { width: 128px; }
+}
 /* 工具组：主题 | 语言 同处一个胶囊，中线分隔，各自独立内边距 */
 .nv__tools {
   display: inline-flex;

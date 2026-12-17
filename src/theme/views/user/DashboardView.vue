@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -14,14 +14,15 @@ import ContactChannels from '@/theme/components/common/ContactChannels.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import UserDashboardStats from '@/theme/components/user/dashboard/UserDashboardStats.vue'
-import UserDashboardCharts from '@/theme/components/user/dashboard/UserDashboardCharts.vue'
+// 图表运行时（ECharts）与公告详情（marked + DOMPurify）都按需加载，不进首屏关键路径。
+const UserDashboardCharts = defineAsyncComponent(() => import('@/theme/components/user/dashboard/UserDashboardCharts.vue'))
 import UserDashboardQuickActions from '@/theme/components/user/dashboard/UserDashboardQuickActions.vue'
 import ConsoleTourQuickEntry from '@/theme/onboarding/ConsoleTourQuickEntry.vue'
 import UserDashboardRecentUsage from '@/theme/components/user/dashboard/UserDashboardRecentUsage.vue'
 import UserDashboardServiceStatus from '@/theme/components/user/dashboard/UserDashboardServiceStatus.vue'
 import { getDashboardDateRange, useDashboardCharts } from '@/theme/components/user/dashboard/useDashboardCharts'
-import AnnouncementDetailDialog from '@/theme/components/user/common/AnnouncementDetailDialog.vue'
-import { announcementPlainText } from '@/theme/utils/announcementMarkdown'
+const AnnouncementDetailDialog = defineAsyncComponent(() => import('@/theme/components/user/common/AnnouncementDetailDialog.vue'))
+import { announcementPlainText } from '@/theme/utils/announcementText'
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
@@ -34,6 +35,21 @@ const hasContactChannels = computed(
 )
 
 const announcementOpen = shallowRef(false)
+const announcementDetailMounted = shallowRef(false)
+function openAnnouncement(): void {
+  announcementDetailMounted.value = true
+  announcementOpen.value = true
+}
+// 图表区进入视口附近后再挂载，首屏不为 ECharts 运行时买单。
+const chartsAnchor = shallowRef<HTMLElement | null>(null)
+const chartsMounted = shallowRef(false)
+let chartsObserver: IntersectionObserver | null = null
+function mountCharts(): void {
+  if (chartsMounted.value) return
+  chartsMounted.value = true
+  chartsObserver?.disconnect()
+  chartsObserver = null
+}
 const latestAnnouncement = computed(() => announcementStore.announcements[0] ?? null)
 const announcementText = computed(() => announcementPlainText(latestAnnouncement.value?.content))
 
@@ -157,6 +173,14 @@ onMounted(() => {
   void loadStats()
   void loadRecent()
   void announcementStore.fetchAnnouncements()
+  if (chartsAnchor.value && typeof IntersectionObserver !== 'undefined') {
+    chartsObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) mountCharts()
+    })
+    chartsObserver.observe(chartsAnchor.value)
+  } else {
+    mountCharts()
+  }
   // 字体加载完成后宽度会变，补一次测量避免漏判溢出。
   if (typeof document !== 'undefined' && document.fonts) {
     document.fonts.ready.then(() => measureNoticeText()).catch(() => {})
@@ -166,6 +190,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   noticeObserver?.disconnect()
   noticeObserver = null
+  chartsObserver?.disconnect()
+  chartsObserver = null
 })
 </script>
 
@@ -179,7 +205,7 @@ onBeforeUnmount(() => {
             class="st-card dash__notice"
             :disabled="!latestAnnouncement"
             :aria-haspopup="latestAnnouncement ? 'dialog' : undefined"
-            @click="announcementOpen = true"
+            @click="openAnnouncement()"
           >
             <span class="dash__notice-tag">
               <Icon name="bell" size="sm" aria-hidden="true" />
@@ -202,7 +228,7 @@ onBeforeUnmount(() => {
           </button>
           <ContactChannels v-if="hasContactChannels" />
         </div>
-        <AnnouncementDetailDialog :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
+        <AnnouncementDetailDialog v-if="announcementDetailMounted" :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
 
         <ConsoleTourQuickEntry class="dash__guide-mobile" />
 
@@ -222,15 +248,18 @@ onBeforeUnmount(() => {
           <UserDashboardQuickActions />
         </div>
 
-        <UserDashboardCharts
-          v-model:range="range"
-          v-model:granularity="granularity"
-          :loading="loadingCharts"
-          :failed="chartsFailed"
-          :trend="trend"
-          :models="models"
-          @refresh="loadCharts"
-        />
+        <div ref="chartsAnchor" class="dash__charts-anchor">
+          <UserDashboardCharts
+            v-if="chartsMounted"
+            v-model:range="range"
+            v-model:granularity="granularity"
+            :loading="loadingCharts"
+            :failed="chartsFailed"
+            :trend="trend"
+            :models="models"
+            @refresh="loadCharts"
+          />
+        </div>
 
         <div class="dash__bottom" :class="{ 'dash__bottom--with-status': monitorEnabled }">
           <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
@@ -251,6 +280,10 @@ onBeforeUnmount(() => {
 }
 .dash__inner { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; container-type: inline-size; }
 .dash__overview, .dash__bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* 桌面端图表区先占住最终高度，懒挂载图表时不会把下方「最近调用 / 服务状态」顶下去。 */
+@media (min-width: 1024px) {
+  .dash__charts-anchor { min-height: 280px; }
+}
 .dash__bottom { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .dash__bottom > :deep(.st-card) { height: 100%; }
 .dash__notice-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

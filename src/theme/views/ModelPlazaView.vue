@@ -5,6 +5,7 @@ import Icon from '@/theme/components/icons/Icon.vue'
 import ModelPlazaContent from '@/theme/components/modelPlaza/ModelPlazaContent.vue'
 import PlazaCatalog from '@/theme/components/modelPlaza/PlazaCatalog.vue'
 import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
+import { takeInitialModelPlaza } from '@/theme/utils/prefetchModelPlaza'
 import { useAppStore } from '@/stores/app'
 import { useMiscCopy } from '@/composables/copy/misc'
 
@@ -16,6 +17,7 @@ const data = shallowRef<ModelPlazaResponse | null>(null)
 const loading = shallowRef(false)
 const loadFailed = shallowRef(false)
 let request: AbortController | undefined
+let useInitialPrefetch = true
 
 async function loadPlaza() {
   request?.abort()
@@ -28,8 +30,15 @@ async function loadPlaza() {
   request = controller
   loading.value = true
   loadFailed.value = false
+  let requestFromPrefetch: Promise<ModelPlazaResponse> | null = null
+  if (useInitialPrefetch) {
+    useInitialPrefetch = false
+    requestFromPrefetch = takeInitialModelPlaza()
+  }
   try {
-    const response = await getModelPlaza({ signal: controller.signal })
+    const response = requestFromPrefetch
+      ? await requestFromPrefetch
+      : await getModelPlaza({ signal: controller.signal })
     if (!controller.signal.aborted) data.value = response
   } catch {
     if (!controller.signal.aborted) loadFailed.value = true

@@ -393,7 +393,7 @@ import { cleanupPreviewCache, createThumbnailBlob, getCachedPreviewBlob, preview
 import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize, setPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useAppStore } from '@/stores/app'
-import { keysAPI } from '@/api'
+import { takeInitialBatchKeys } from '@/theme/utils/prefetchBatchImage'
 import {
   cancelBatchImageJob,
   deleteBatchImageJobRecord,
@@ -911,7 +911,7 @@ function readFileAsBase64(file: File): Promise<string> {
 async function loadApiKeys() {
   loadingKeys.value = true
   try {
-    const response = await keysAPI.list(1, 100, { status: 'active', sort_by: 'created_at', sort_order: 'desc' })
+    const response = await takeInitialBatchKeys()
     apiKeys.value = response.items || []
     if (!selectedApiKey.value && geminiApiKeys.value.length > 0) {
       form.apiKeyId = geminiApiKeys.value[0].id

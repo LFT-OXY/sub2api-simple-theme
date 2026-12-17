@@ -305,7 +305,7 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
@@ -316,13 +316,13 @@ import LinuxDoOAuthSection from '@/theme/components/auth/LinuxDoOAuthSection.vue
 import OidcOAuthSection from '@/theme/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
 import EmailOAuthButtons from '@/theme/components/auth/EmailOAuthButtons.vue'
-import LoginAgreementPrompt from '@/theme/components/auth/LoginAgreementPrompt.vue'
+// 协议弹窗依赖 reka Dialog，仅在开启协议功能时渲染/下载。
+const LoginAgreementPrompt = defineAsyncComponent(() => import('@/theme/components/auth/LoginAgreementPrompt.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
-import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
+const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
 import { useAuthStore, useAppStore } from '@/stores'
 import {
   buildOAuthLoginStartURL,
-  getPublicSettings,
   isWeChatWebOAuthEnabled,
   startOAuthLogin,
   type OAuthLoginStart,
@@ -517,7 +517,8 @@ onMounted(async () => {
   syncAffiliateReferralCode()
 
   try {
-    const settings = await getPublicSettings()
+    const settings = await appStore.fetchPublicSettings()
+    if (!settings) throw new Error('Failed to load public settings')
     registrationEnabled.value = settings.registration_enabled
     emailVerifyEnabled.value = settings.email_verify_enabled
     promoCodeEnabled.value = settings.promo_code_enabled
