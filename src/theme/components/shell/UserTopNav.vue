@@ -436,14 +436,14 @@ onBeforeUnmount(() => {
 
 /* 窄屏（<768）：只留品牌 + 菜单；开始使用收进菜单，余额在底部 Tab 页里看 */
 @media (max-width: 767px) {
-  .nv__in { gap: 10px; height: 56px; }
+  .nv__in { gap: 8px; height: 56px; }
   .nv__right { gap: 4px; }
   /* 主行动按钮进菜单，顶栏不再显示 */
   /* 未登录：主行动按钮直接显示在顶栏（不再收进汉堡菜单） */
   .nv__auth {
     display: inline-flex;
     height: 34px;
-    padding-inline: 10px;
+    padding-inline: 8px;
     margin-left: 0;
     font-size: 0.82rem;
   }

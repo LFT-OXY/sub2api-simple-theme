@@ -128,6 +128,10 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { useMiscCopy } from '@/composables/copy/miscAction'
 
+// 自定义页面不依赖其它模块对全局 marked 的预设（那些模块现在是懒加载的），
+// 显式保持软换行渲染为 <br>，与后台编辑的 Markdown 预期一致。
+marked.setOptions({ breaks: true, gfm: true })
+
 interface TocItem {
   id: string
   text: string
