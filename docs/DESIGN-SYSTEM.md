@@ -85,6 +85,7 @@
 - `BaseDialog`：封装 Reka Dialog 的焦点、Escape、遮罩、滚动锁与离场快照。
 - `Select`：Reka Popover + Listbox，支持搜索、远程搜索、插槽和自定义选项内容；保留值类型。指针（鼠标/触摸）打开时不自动聚焦搜索框，避免移动端弹软键盘；键盘打开时保留聚焦以支持输入过滤。
 - `SegmentedControl`：基于原生按钮 + `useSlidingIndicator` 的胶囊滑块分段控件，`modelValue` / `update:modelValue` + `options`，支持 `layout="scroll"`、`layout="mobile-stack"` 和 `size="compact"`；页面里不要手写 `.st-seg` 按钮组，否则点击时缺少滑块过渡。
+- 新手引导自动填写密钥名称时，窄屏或触摸设备不调用 `input.focus()`（改为直接写值并派发 input 事件），避免自动弹出系统输入法；桌面端保留焦点提示。
 - `Pagination`、日期选择器、右键菜单、语言/配色/公告浮层同样使用 Reka UI。
 - 使用记录的 Token 与费用明细共用 Reka Popover：鼠标悬停预览，可从图标移入卡片，收起时不抢占卡片外的焦点；触屏只通过点击开关，不响应合成鼠标事件。键盘可用 Enter / Space 开关、Esc 关闭。
 - 标准线性图标统一由 Heroicons 24/outline 提供（24px 网格、1.5 描边、圆角端点），经 `Icon.vue` 单一入口按需引入，保持 `stroke="currentColor"`；品牌/专有图标（MCP、模型厂商等）保留内联 SVG。

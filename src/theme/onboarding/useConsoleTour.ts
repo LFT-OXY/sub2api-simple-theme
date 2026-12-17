@@ -25,6 +25,16 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/**
+ * 窄屏 / 触摸设备聚焦文本输入框会立刻弹出系统输入法。
+ * 引导里的自动填写是直接写值并派发 input 事件，不依赖焦点，移动端不抢焦点即可完成演示。
+ */
+function isTouchLikeViewport(): boolean {
+  if (typeof window === 'undefined') return true
+  if (window.innerWidth < 640) return true
+  return typeof window.matchMedia === 'function' && window.matchMedia('(any-pointer: coarse)').matches
+}
+
 function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
@@ -381,7 +391,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       await pressAt(p.x, p.y, token)
       if (!isCurrent(token)) return
     }
-    input.focus({ preventScroll: true })
+    // 移动端/触摸屏不聚焦输入框，避免自动演示填写时弹出软键盘；桌面保留光标与聚焦提示
+    if (!isTouchLikeViewport()) input.focus({ preventScroll: true })
     const value = c('tour.exampleKeyName')
     setInputValue(input, '')
     await sleep(animate ? 120 : 40)
