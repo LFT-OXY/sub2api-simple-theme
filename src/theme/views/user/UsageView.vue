@@ -1652,17 +1652,45 @@ onUnmounted(() => {
 .charts__distribution { align-items: stretch; }
 /* 趋势行：两张卡片等高；趋势卡不设固定高度，两列时由右边的分布卡决定行高 */
 .charts__trend { align-items: stretch; }
-.chart { min-width: 0; padding: clamp(12px, 1.2vw, 16px); }
+.chart { min-width: 0; min-height: var(--chart-min-h, 0px); padding: clamp(12px, 1.2vw, 16px); }
 /* 未进入视口的图表卡：先用同尺寸骨架占位，避免提前下载 ECharts 运行时。 */
 .chart-pending { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .chart-pending__title { width: min(40%, 160px); height: 16px; border-radius: 6px; }
-.chart-pending__body { width: 100%; height: 180px; border-radius: 12px; }
-/* 异步图表 chunk 未就绪时卡片先按最终高度占位，避免加载完成时撑开布局。 */
-.chart--trend, .chart--distribution { min-height: 383px; }
-.chart--endpoint { min-height: 344px; }
-@media (min-width: 760px) {
-  .chart--trend, .chart--distribution { min-height: 239px; }
-  .chart--endpoint { min-height: 235px; }
+.chart-pending__body { width: 100%; height: 176px; border-radius: 12px; }
+/* 图表卡最小高度：按容器宽度分档锁死，让骨架态与真实图表的卡片高度始终一致，
+   避免图表揭示时下方所有内容一起跳动。
+   分档取各宽度下真实图表内容驱动的最大高度并留 1~2px 余量：
+   - 单列窄卡：分布图单列堆叠（趋势 300 / 模型·端点 401 / 分组 362）；
+   - 单列宽卡：分布图并排（均 ≤262）；
+   - 两列窄卡（容器 680–973）：分布图仍堆叠（≤390；≤720 视口表格切换为移动布局时 ≤401）；
+   - 两列宽卡（容器 ≥974）：分布图并排，并固定环图直径，统一 241。 */
+.charts__trend .chart--trend { --chart-min-h: 302px; }
+.charts__trend .chart--distribution { --chart-min-h: 404px; }
+.charts__distribution .chart--endpoint { --chart-min-h: 404px; }
+.charts__distribution .chart--distribution { --chart-min-h: 363px; }
+@container usage-charts (min-width: 477px) and (max-width: 679px) {
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 264px; }
+}
+@container usage-charts (min-width: 680px) and (max-width: 690px) {
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 403px; }
+}
+@container usage-charts (min-width: 691px) and (max-width: 973px) {
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 392px; }
+}
+@container usage-charts (min-width: 974px) {
+  .chart :deep(.distribution-layout) { --distribution-ring: 164px; }
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 241px; }
 }
 .chart :deep(.chart-box) { gap: 8px; }
 /* 单列（窄屏）时趋势图定高 236px，四张卡各按内容高 */
