@@ -1,7 +1,9 @@
 import { computed, nextTick, reactive, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useConsoleTourCopy } from '@/composables/copy/consoleTour'
+import { syncTourSandboxState } from '@/composables/tourSandboxBridge'
 import { createQuickTourSteps } from './guides'
+import { tourSandboxEpoch } from './guideState'
 import type {
   CursorState,
   RippleState,
@@ -70,6 +72,9 @@ function selectorForStep(step: TourStep): string | undefined {
   return window.innerWidth < 640 && step.targetMobile ? step.targetMobile : step.target
 }
 
+/** 这些步骤的时间线里已经创建了演示密钥；回退到更早步骤时要撤销创建 */
+const CREATED_KEY_STEP_IDS = new Set(['key-secret', 'keys-quick-import', 'quick-import'])
+
 export interface UseConsoleTourOptions {
   onClose?: (result: { completed: boolean }) => void
 }
@@ -96,6 +101,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   type TourPhase = 'idle' | 'activating' | 'acting' | 'nextAction'
   let phase: TourPhase = 'idle'
   let activationStartedAt = 0
+  // 当前激活/已提交到的步骤下标：卡片内容延迟提交，但上一步/下一步始终按它判断目标
+  let requestedIndex = 0
 
   const currentStep = computed<TourStep | null>(() => steps.value[index.value] ?? null)
   const total = computed(() => steps.value.length)
@@ -387,7 +394,8 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
   }
 
   async function selectKeyGroup(token: number, animate = true): Promise<void> {
-    const trigger = queryVisible('#key-form-group') ?? queryVisible('[data-tour="key-form-group"] button')
+    let trigger = queryVisible('#key-form-group') ?? queryVisible('[data-tour="key-form-group"] button')
+    if (!trigger) trigger = await waitForElement('#key-form-group', 1500)
     if (!trigger) return
     let option = queryVisible('[role="option"]')
     if (!option) {
@@ -432,9 +440,10 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     }
   }
 
-  async function ensureStepContext(step: TourStep, token: number): Promise<void> {
+  async function ensureStepContext(step: TourStep, token: number): Promise<{ reopenedCreateModal: boolean }> {
     const needsImportDialog = step.id === 'quick-import'
     const needsCreateForm = step.id === 'keys-fill' || step.id === 'keys-submit'
+    let reopenedCreateModal = false
     if (step.id === 'sidebar-menu') {
       // 移动端/平板侧栏收在顶栏抽屉里：先打开抽屉，等抽屉展开动画播完再定位高亮
       if (!queryVisible('[data-tour="rail-nav"]') && !queryVisible('[data-tour="drawer-nav"]')) {
@@ -463,11 +472,15 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
       if (!isQuickImportOpen()) await openQuickImportModal()
     } else if (needsCreateForm) {
       if (isQuickImportOpen()) await closeOpenModal()
-      if (!isModalOpen()) await openCreateModal()
+      if (!isModalOpen()) {
+        reopenedCreateModal = true
+        await openCreateModal()
+      }
     } else if (isModalOpen()) {
       await closeOpenModal()
     }
-    if (!isCurrent(token)) return
+    if (!isCurrent(token)) return { reopenedCreateModal }
+    return { reopenedCreateModal }
   }
 
   async function runAction(action: TourActionType, token: number): Promise<void> {
@@ -558,6 +571,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
 
   async function activateStep(targetIndex: number): Promise<void> {
     const token = ++actionToken
+    requestedIndex = targetIndex
     busy.value = true
     phase = 'activating'
     activationStartedAt = Date.now()
@@ -567,10 +581,23 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     if (!step) {
       phase = 'idle'
       busy.value = false
+      requestedIndex = index.value
       return
     }
 
     try {
+      const willChangeRoute = !!step.route && route.path !== step.route
+      // 状态机：按目标步骤同步沙箱数据；回退到创建之前时撤销演示创建的密钥
+      const wasCreated = CREATED_KEY_STEP_IDS.has(steps.value[index.value]?.id ?? '')
+      const isCreated = CREATED_KEY_STEP_IDS.has(step.id)
+      syncTourSandboxState(isCreated)
+      if (wasCreated && !isCreated && !willChangeRoute) {
+        // 已展示的密钥列表还留在页面里：重挂当前页让它回到空态，后续再按步骤打开弹窗
+        tourSandboxEpoch.value += 1
+        await nextTick()
+        if (!isCurrent(token)) return
+      }
+
       if (step.route && route.path !== step.route) {
         await router.replace(step.route)
         if (!isCurrent(token)) return
@@ -578,7 +605,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         await sleep(80)
       }
 
-      await ensureStepContext(step, token)
+      const context = await ensureStepContext(step, token)
       if (!isCurrent(token)) return
 
       const selector = selectorForStep(step)
@@ -610,6 +637,13 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         await waitForTargetAnimations(liveEl, token)
         if (!isCurrent(token)) return
         if (targetEl.value && targetEl.value.isConnected) targetRect.value = rectOf(targetEl.value)
+        if (context.reopenedCreateModal && step.id === 'keys-submit') {
+          // 回退到「完成创建」步：弹窗重新打开后恢复当时的填写状态（名称 + 分组）
+          const nameInput = queryVisible('[data-tour="key-form-name"]') as HTMLInputElement | null
+          if (nameInput) setInputValue(nameInput, c('tour.exampleKeyName'))
+          await selectKeyGroup(token, false)
+          if (!isCurrent(token)) return
+        }
         if (!step.action) {
           const cursorSelector = step.cursorTarget ?? (kind !== 'modal' ? selector : undefined)
           const cursorEl = cursorSelector
@@ -663,6 +697,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     actionToken += 1
     phase = 'idle'
     activationStartedAt = 0
+    requestedIndex = 0
     busy.value = false
     ready.value = false
     targetRect.value = null
@@ -687,6 +722,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     active.value = true
     document.body.classList.add('st-tour-active')
     index.value = 0
+    requestedIndex = 0
     ready.value = false
     busy.value = false
     targetRect.value = null
@@ -702,7 +738,7 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
     await activateStep(0)
   }
 
-  async function proceedNext(step: TourStep): Promise<void> {
+  async function proceedNext(step: TourStep, fromIndex: number): Promise<void> {
     if (step.nextAction) {
       const token = ++actionToken
       busy.value = true
@@ -725,44 +761,45 @@ export function useConsoleTour(options: UseConsoleTourOptions = {}) {
         }
       }
       if (token !== actionToken || !active.value) return
-      await activateStep(index.value + 1)
+      await activateStep(fromIndex + 1)
       return
     }
-    await activateStep(index.value + 1)
+    await activateStep(fromIndex + 1)
   }
 
   async function next(): Promise<void> {
     if (!active.value) return
-    const step = currentStep.value
+    const at = requestedIndex
+    const step = steps.value[at]
     if (!step) return
-    if (index.value >= steps.value.length - 1) {
-      closeTour(true)
+    if (at >= steps.value.length - 1) {
+      if (!busy.value) closeTour(true)
       return
     }
     if (busy.value) {
       // 自动演示（打字 / 选分组）期间允许直接打断进入下一步；
       // 切步动画刚开始的 180ms 防抖，避免双击直接跨两步。
       if (phase === 'acting') {
-        await proceedNext(step)
+        await proceedNext(step, at)
         return
       }
       if (phase === 'activating' && Date.now() - activationStartedAt >= 180) {
-        await proceedNext(step)
+        await proceedNext(step, at)
       }
       return
     }
-    await proceedNext(step)
+    await proceedNext(step, at)
   }
 
   async function prev(): Promise<void> {
-    if (!active.value || index.value === 0) return
+    if (!active.value || requestedIndex === 0) return
     if (busy.value) {
       if (phase === 'acting' || (phase === 'activating' && Date.now() - activationStartedAt >= 180)) {
-        await activateStep(index.value - 1)
+        await activateStep(requestedIndex - 1)
       }
       return
     }
-    await activateStep(index.value - 1)
+    await activateStep(requestedIndex - 1)
   }
 
   function skip(): void {

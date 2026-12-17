@@ -6,26 +6,40 @@
 export interface TourSandboxModule {
   installTourSandbox: () => void
   uninstallTourSandbox: () => void
+  syncTourSandboxState?: (hasCreatedKey: boolean) => void
 }
 
 type Loader = () => Promise<TourSandboxModule>
 
 let loader: Loader | null = null
 let modulePromise: Promise<TourSandboxModule> | null = null
+let loadedModule: TourSandboxModule | null = null
 
 export function registerTourSandboxLoader(fn: Loader): void {
   loader = fn
   modulePromise = null
+  loadedModule = null
 }
 
 async function loadModule(): Promise<TourSandboxModule | null> {
   if (!loader) return null
   if (!modulePromise) modulePromise = loader()
   try {
-    return await modulePromise
+    loadedModule = await modulePromise
+    return loadedModule
   } catch {
     modulePromise = null
+    loadedModule = null
     return null
+  }
+}
+
+/** 按引导步骤同步沙箱数据（前进/回退时撤销或保留演示创建的内容）。 */
+export function syncTourSandboxState(hasCreatedKey: boolean): void {
+  try {
+    loadedModule?.syncTourSandboxState?.(hasCreatedKey)
+  } catch {
+    /* ignore */
   }
 }
 
