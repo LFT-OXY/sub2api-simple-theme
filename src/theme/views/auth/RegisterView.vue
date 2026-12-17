@@ -311,7 +311,7 @@ import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import RegistrationClosedArt from '@/theme/components/auth/RegistrationClosedArt.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
-import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
+import { useAuthPageSettings } from '@/theme/composables/useAuthPageSettings'
 import LinuxDoOAuthSection from '@/theme/components/auth/LinuxDoOAuthSection.vue'
 import OidcOAuthSection from '@/theme/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
@@ -322,7 +322,7 @@ import Icon from '@/theme/components/icons/Icon.vue'
 const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import { buildOAuthLoginStartURL, isWeChatWebOAuthEnabled } from '@/utils/authHelpers'
+import { buildOAuthLoginStartURL } from '@/utils/authHelpers'
 import type { OAuthLoginStart } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
@@ -336,11 +336,9 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
-import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
 const { c } = useAuthCopy()
-const LOGIN_AGREEMENT_STORAGE_KEY = STORAGE_KEYS.loginAgreement
 
 // ==================== Router & Stores ====================
 
@@ -358,68 +356,51 @@ const showPassword = ref<boolean>(false)
 const showConfirmPassword = ref<boolean>(false)
 const confirmPassword = ref('')
 
-// Public settings
+const {
+  registrationEnabled,
+  emailVerifyEnabled,
+  promoCodeEnabled,
+  invitationCodeEnabled,
+  affiliateEnabled,
+  turnstileEnabled,
+  turnstileSiteKey,
+  tencentCaptchaEnabled,
+  tencentCaptchaAppId,
+  tencentCaptchaRegion,
+  aliyunCaptchaEnabled,
+  aliyunCaptchaSceneId,
+  aliyunCaptchaPrefix,
+  aliyunCaptchaRegion,
+  siteName,
+  linuxdoOAuthEnabled,
+  wechatOAuthEnabled,
+  oidcOAuthEnabled,
+  oidcOAuthProviderName,
+  githubOAuthEnabled,
+  googleOAuthEnabled,
+  registrationEmailSuffixWhitelist,
+  emailDomainQuotaEnabled,
+  loginAgreementEnabled,
+  loginAgreementMode,
+  loginAgreementUpdatedAt,
+  loginAgreementDocuments,
+  agreementAccepted,
+  showAgreementModal,
+  actionCaptchaEnabled,
+  captchaEnabled,
+  applyPublicSettings,
+  applyLoginAgreementSettings,
+  acceptLoginAgreement,
+  rejectLoginAgreement
+} = useAuthPageSettings('legal.loginAgreementPrompt.registerRejectedWarning')
 // 首屏直接用注入的公开配置，避免「先显示表单、再跳成已关闭」的闪动
-const registrationEnabled = ref<boolean>(
-  appStore.cachedPublicSettings?.registration_enabled ?? true
-)
-const emailVerifyEnabled = ref<boolean>(false)
-// Public settings are injected into the app store before Vue mounts. Use that
-// value for the first render so a disabled promo-code field never flashes
-// while the async settings request is still in flight. If injection is
-// unavailable, fail closed until the request explicitly enables the field.
-const promoCodeEnabled = ref<boolean>(
-  appStore.cachedPublicSettings?.promo_code_enabled === true
-)
-const invitationCodeEnabled = ref<boolean>(false)
-const affiliateEnabled = ref<boolean>(false)
-const turnstileEnabled = ref<boolean>(false)
-const turnstileSiteKey = ref<string>('')
-const tencentCaptchaEnabled = ref<boolean>(false)
-const tencentCaptchaAppId = ref<string>('')
-const tencentCaptchaRegion = ref<string>('cn')
-const aliyunCaptchaEnabled = ref<boolean>(false)
-const aliyunCaptchaSceneId = ref<string>('')
-const aliyunCaptchaPrefix = ref<string>('')
-const aliyunCaptchaRegion = ref<string>('cn')
-const siteName = ref<string>('')
-const linuxdoOAuthEnabled = ref<boolean>(false)
-const wechatOAuthEnabled = ref<boolean>(false)
-const oidcOAuthEnabled = ref<boolean>(false)
-const oidcOAuthProviderName = ref<string>('OIDC')
-const githubOAuthEnabled = ref<boolean>(false)
-const googleOAuthEnabled = ref<boolean>(false)
-const registrationEmailSuffixWhitelist = ref<string[]>([])
-// 域名限量注册开关：开启时非白名单域名可注册 1 个账户（由后端判定），前端不做白名单预检。
-const emailDomainQuotaEnabled = ref<boolean>(false)
-const loginAgreementEnabled = ref<boolean>(false)
-const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
-const loginAgreementUpdatedAt = ref<string>('')
-const loginAgreementRevision = ref<string>('')
-const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
-const agreementAccepted = ref<boolean>(false)
-const showAgreementModal = ref<boolean>(false)
+registrationEnabled.value = appStore.cachedPublicSettings?.registration_enabled ?? true
+promoCodeEnabled.value = appStore.cachedPublicSettings?.promo_code_enabled === true
 
 // Turnstile
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 const turnstileToken = ref<string>('')
 const tencentCaptchaRandstr = ref<string>('')
-const aliyunCaptchaReady = computed(
-  () =>
-    aliyunCaptchaEnabled.value &&
-    Boolean(aliyunCaptchaSceneId.value) &&
-    Boolean(aliyunCaptchaPrefix.value)
-)
-// 动作触发式验证码（腾讯/阿里云）：提交、OAuth 启动时弹窗验证
-const actionCaptchaEnabled = computed(
-  () =>
-    (tencentCaptchaEnabled.value && Boolean(tencentCaptchaAppId.value)) ||
-    aliyunCaptchaReady.value
-)
-const captchaEnabled = computed(
-  () =>
-    (turnstileEnabled.value && Boolean(turnstileSiteKey.value)) || actionCaptchaEnabled.value
-)
 
 // Promo code validation
 const promoValidating = ref<boolean>(false)
@@ -514,31 +495,7 @@ onMounted(async () => {
   try {
     const settings = await appStore.fetchPublicSettings()
     if (!settings) throw new Error('Failed to load public settings')
-    registrationEnabled.value = settings.registration_enabled
-    emailVerifyEnabled.value = settings.email_verify_enabled
-    promoCodeEnabled.value = settings.promo_code_enabled
-    invitationCodeEnabled.value = settings.invitation_code_enabled
-    affiliateEnabled.value = settings.affiliate_enabled
-    turnstileEnabled.value = settings.turnstile_enabled
-    turnstileSiteKey.value = settings.turnstile_site_key || ''
-    tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
-    tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''
-    tencentCaptchaRegion.value = settings.tencent_captcha_region || 'cn'
-    aliyunCaptchaEnabled.value = settings.aliyun_captcha_enabled === true
-    aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
-    aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
-    aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
-    siteName.value = settings.site_name || ''
-    linuxdoOAuthEnabled.value = settings.linuxdo_oauth_enabled
-    wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)
-    oidcOAuthEnabled.value = settings.oidc_oauth_enabled
-    oidcOAuthProviderName.value = settings.oidc_oauth_provider_name || 'OIDC'
-    githubOAuthEnabled.value = settings.github_oauth_enabled
-    googleOAuthEnabled.value = settings.google_oauth_enabled
-    registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(
-      settings.registration_email_suffix_whitelist || []
-    )
-    emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
+    applyPublicSettings(settings)
     applyLoginAgreementSettings(settings)
 
     // Read promo code from URL parameter only if promo code is enabled
@@ -575,68 +532,6 @@ onUnmounted(() => {
     clearTimeout(invitationValidateTimeout)
   }
 })
-
-// ==================== Login Agreement ====================
-
-function applyLoginAgreementSettings(settings: {
-  login_agreement_enabled?: boolean
-  login_agreement_mode?: string
-  login_agreement_updated_at?: string
-  login_agreement_revision?: string
-  login_agreement_documents?: LoginAgreementDocument[]
-}): void {
-  const documents = Array.isArray(settings.login_agreement_documents)
-    ? settings.login_agreement_documents.filter((doc) => doc.title?.trim())
-    : []
-  loginAgreementDocuments.value = documents
-  loginAgreementEnabled.value = settings.login_agreement_enabled === true && documents.length > 0
-  loginAgreementMode.value = settings.login_agreement_mode === 'checkbox' ? 'checkbox' : 'modal'
-  loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
-  loginAgreementRevision.value =
-    settings.login_agreement_revision ||
-    `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
-
-  agreementAccepted.value = !loginAgreementEnabled.value || hasAcceptedLoginAgreement(loginAgreementRevision.value)
-  showAgreementModal.value =
-    loginAgreementEnabled.value && !agreementAccepted.value && loginAgreementMode.value !== 'checkbox'
-}
-
-function hasAcceptedLoginAgreement(revision: string): boolean {
-  if (!revision) {
-    return false
-  }
-  try {
-    const raw = localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY)
-    if (!raw) {
-      return false
-    }
-    const parsed = JSON.parse(raw) as { revision?: string }
-    return parsed.revision === revision
-  } catch {
-    return false
-  }
-}
-
-function acceptLoginAgreement(): void {
-  if (loginAgreementRevision.value) {
-    localStorage.setItem(
-      LOGIN_AGREEMENT_STORAGE_KEY,
-      JSON.stringify({
-        revision: loginAgreementRevision.value,
-        accepted_at: new Date().toISOString()
-      })
-    )
-  }
-  agreementAccepted.value = true
-  showAgreementModal.value = false
-}
-
-function rejectLoginAgreement(): void {
-  localStorage.removeItem(LOGIN_AGREEMENT_STORAGE_KEY)
-  agreementAccepted.value = false
-  showAgreementModal.value = false
-  appStore.showWarning(t('legal.loginAgreementPrompt.registerRejectedWarning'))
-}
 
 // ==================== Promo Code Validation ====================
 
