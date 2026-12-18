@@ -545,9 +545,10 @@ export default defineConfig(() => {
           '**/.*.tmpdir/**',
           '**/*.tmp',
           '**/.git/**',
-          // 无头浏览器临时用户目录：内部 Cookies 等文件被浏览器独占，监听会 EBUSY 崩掉 dev server
-          /\.tmp-edge-profile/,
-          /\.tmp-shots/,
+          // 本地临时目录 .tmp-*（见 .gitignore）：截图、性能采样、子代理产物、无头浏览器
+          // profile 等动辄数万文件，浏览器独占文件还会 EBUSY；不排除会让 watcher 建立海量
+          // 监听，拖垮事件循环与内存，进而卡死 dev server。分隔符兼容 POSIX 与 Windows。
+          /[/\\]\.tmp-/,
           // 开发栈目录：首次启动并行下载/解压的压缩包与 PG 数据文件被 tar/initdb 独占，
           // chokidar 监听会 EBUSY 崩掉 dev server；这里面的文件也与前端编译无关
           /\.devstack/,

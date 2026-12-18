@@ -44,6 +44,10 @@ bun run serve    # 终端 2：后端栈
 
 `server` 未启动时 `dev` 仍可运行，只是接口请求会失败。
 
+dev server 监听整个仓库，默认跳过 `node_modules`、`dist`、`.git` 与全部 `.tmp-*` 临时目录。
+本地截图、性能采样、子代理产物等大体积临时文件请统一放进 `.tmp-*`（已在 `.gitignore`），
+否则会为海量文件建立监听，拖垮事件循环并卡死 dev server。
+
 dev server **不做类型检查**：原先由 `vite-plugin-checker` 在启动时跑一遍 `vue-tsc`
 （实测约 24s CPU，与首屏编译抢核），现已移除。类型错误以提交前的 `bun run typecheck` 为准，
 需要即时反馈时看编辑器的 Volar 提示。
