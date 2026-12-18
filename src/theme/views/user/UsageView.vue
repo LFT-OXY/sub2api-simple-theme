@@ -316,13 +316,18 @@
                   </tbody>
                 </table>
               </div>
+              <div class="ulog-sk__pager">
+                <span class="st-skeleton ulog-sk__pager-meta"></span>
+                <span class="st-skeleton ulog-sk__pager-nav"></span>
+              </div>
             </div>
 
             <template v-else>
               <div v-if="pagingLogs" class="logs__loading" role="status" :aria-label="t('common.loading')">
                 <span class="logs__spinner" aria-hidden="true"></span>
               </div>
-              <UsageLogsTable
+              <component
+                :is="UsageLogsTable"
                 :logs="usageLogs"
                 :columns="visibleColumns"
                 :time-sort-order="sortState.sort_order"
@@ -330,9 +335,10 @@
                 @ipGeoBatchFailed="handleIpGeoBatchFailed"
                 @row-context-menu="openLogContextMenu"
               >
-                <template v-if="pagination.total > 0" #footer>
+                <template v-if="pagination.total > 0 && Pagination" #footer>
                   <div class="logs__pager">
-                    <Pagination
+                    <component
+                      :is="Pagination"
                       :page="pagination.page"
                       :total="pagination.total"
                       :page-size="pagination.page_size"
@@ -341,7 +347,7 @@
                     />
                   </div>
                 </template>
-              </UsageLogsTable>
+              </component>
             </template>
           </div>
         </template>
@@ -372,7 +378,8 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
+import type { Component, ShallowRef } from 'vue'
 const TokenUsageTrendLite = defineAsyncComponent(() => import('@/theme/components/charts/TokenUsageTrendLite.vue'))
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -402,8 +409,18 @@ import EmptyState from '@/theme/components/common/EmptyState.vue'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import type { SelectOption } from '@/theme/components/common/Select.vue'
 // 明细区组件只在滚动到附近时挂载，异步后首屏不会下载它们与 reka-ui 下拉组件。
-const Pagination = defineAsyncComponent(() => import('@/theme/components/common/Pagination.vue'))
-const Select = defineAsyncComponent(() => import('@/theme/components/common/Select.vue'))
+const loadPagination = () => import('@/theme/components/common/Pagination.vue')
+const loadSelect = () => import('@/theme/components/common/Select.vue')
+const Pagination: ShallowRef<Component | null> = shallowRef(null)
+// Select chunk 未到时先占住与真实触发器同高的位置，避免筛选卡在加载后突然长高
+const SelectLoading = defineComponent({
+  name: 'SelectLoading',
+  inheritAttrs: false,
+  render() {
+    return h('div', { class: 'st-skeleton select-loading', 'aria-hidden': 'true' })
+  },
+})
+const Select = defineAsyncComponent({ loader: loadSelect, loadingComponent: SelectLoading, delay: 0 })
 import UserDateRangePicker from '@/theme/components/user/usage/UserDateRangePicker.vue'
 import { clampUsageDateRange, getUsagePresetDates, isUsagePresetAvailable, type UsageDatePreset, type UsageDateRange } from '@/theme/components/user/usage/usageDateRange'
 // 图表运行时（ECharts 约 182 kB gzip）只在图表真正放行时按需下载，不进首屏关键路径。
@@ -413,7 +430,36 @@ const EndpointDistributionChart = defineAsyncComponent(() => import('@/theme/com
 const TokenUsageTrend = defineAsyncComponent(() => import('@/theme/components/charts/TokenUsageTrend.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
 const UserErrorRequestsTable = defineAsyncComponent(() => import('@/theme/components/user/UserErrorRequestsTable.vue'))
-const UsageLogsTable = defineAsyncComponent(() => import('@/theme/components/user/usage/UsageLogsTable.vue'))
+// 日志表格不走 defineAsyncComponent：数据可能先于组件 chunk 到达，需要显式知道组件是否就绪，
+// 在就绪前继续保留骨架，避免表格区先消失、页面高度缩下去再弹回来。
+const UsageLogsTable: ShallowRef<Component | null> = shallowRef(null)
+let usageLogsTableLoading = false
+function ensureUsageLogsTable(): void {
+  if (UsageLogsTable.value || usageLogsTableLoading) return
+  usageLogsTableLoading = true
+  void import('@/theme/components/user/usage/UsageLogsTable.vue')
+    .then((mod) => {
+      UsageLogsTable.value = mod.default
+    })
+    .catch((error: unknown) => {
+      usageLogsTableLoading = false
+      console.error('Failed to load usage logs table:', error)
+    })
+}
+// 分页组件同样显式持有：就绪前继续保留骨架，表格和页脚一起出现，避免表格先撑高、页脚晚到再跳一下。
+let paginationLoading = false
+function ensurePagination(): void {
+  if (Pagination.value || paginationLoading) return
+  paginationLoading = true
+  void loadPagination()
+    .then((mod) => {
+      Pagination.value = mod.default
+    })
+    .catch((error: unknown) => {
+      paginationLoading = false
+      console.error('Failed to load pagination:', error)
+    })
+}
 import { getUserTablePageSize, USER_TABLE_DEFAULT_PAGE_SIZE } from '@/theme/utils/tablePageSize'
 import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 import { formatReasoningEffort } from '@/utils/format'
@@ -487,12 +533,16 @@ function fmtCompact(value: number | null | undefined): string {
 }
 
 /** 首次加载（还没有任何统计数据）时才显示骨架；刷新时保留旧数据不闪 */
-/** 明细表同理：只有还没有任何行时才是首次加载，刷新场景沿用旧行不闪骨架 */
 /**
- * 首次加载：整块换成骨架屏。
+ * 明细表：首次取数期间、以及取数完成但异步表格组件尚未就绪期间都保留同尺寸骨架。
+ * 否则数据先到、表格 chunk 后到时，骨架消失又出现，页面高度和滚动条会闪一下。
  * 翻页/换筛选：保留旧表格但加遮罩（见 pagingLogs），避免整片闪白。
  */
-const showLogsSkeleton = computed(() => loading.value && usageLogs.value.length === 0)
+const showLogsSkeleton = computed(() => {
+  if (usageLogs.value.length === 0) return loading.value
+  if (UsageLogsTable.value === null) return true
+  return pagination.total > 0 && Pagination.value === null
+})
 
 /** 已有数据时的加载（翻页、改筛选）：表格上方盖一层半透明遮罩 + 转圈 */
 const pagingLogs = computed(() => loading.value && usageLogs.value.length > 0)
@@ -1010,7 +1060,15 @@ function startChartReveal(): void {
   chartRevealFrames.clear()
 }
 
+/** 日志相关 chunk 与取数并行预载，避免数据先到、组件 chunk 后到造成明细区空窗 */
+function ensureLogsChunks(): void {
+  ensureUsageLogsTable()
+  ensurePagination()
+  void loadSelect().catch(() => {})
+}
+
 const ensureLogsData = () => {
+  ensureLogsChunks()
   if (logsDataRequested) return
   logsDataRequested = true
   void loadFilterOptions()
@@ -1413,6 +1471,7 @@ const onErrorPageSize = (pageSize: number) => {
 const switchToUsage = () => {
   activeTab.value = 'usage'
   showColumnDropdown.value = false
+  if (logsVisible.value) ensureLogsChunks()
 }
 
 const switchToErrors = () => {
@@ -1463,14 +1522,21 @@ onMounted(() => {
     }, 0)
   })
   if (typeof IntersectionObserver !== 'undefined' && logsSectionEl.value) {
-    logsObserver = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return
+    // 首屏内已在视口附近时同步展开明细区：放到 IntersectionObserver 回调里会晚一帧，
+    // 首帧先画 520px 占位卡再换成完整骨架，看起来会闪一下。
+    if (logsSectionEl.value.getBoundingClientRect().top < window.innerHeight + 240) {
       logsVisible.value = true
-      logsObserver?.disconnect()
-      logsObserver = null
       ensureLogsData()
-    }, { rootMargin: '240px 0px', threshold: 0.01 })
-    logsObserver.observe(logsSectionEl.value)
+    } else {
+      logsObserver = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        logsVisible.value = true
+        logsObserver?.disconnect()
+        logsObserver = null
+        ensureLogsData()
+      }, { rootMargin: '240px 0px', threshold: 0.01 })
+      logsObserver.observe(logsSectionEl.value)
+    }
   } else {
     logsVisible.value = true
     ensureLogsData()
@@ -1539,6 +1605,17 @@ onUnmounted(() => {
 /* 明细表骨架：与 UsageLogsTable 的 .ulog__table 同结构、同内边距、同行高，
    加载完成时只是把单元格里的灰条换成文字，表格高度不变 */
 
+/* 骨架整卡与真实 .ulog--with-footer 同外框：边框、圆角、底色、阴影一致 */
+.ulog-sk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: clip;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-bg);
+  box-shadow: var(--st-shadow-1);
+}
 /* 工具条：与 .ulog__geo 同内边距 / 同边框（量得 49px） */
 .ulog-sk__geo {
   display: flex;
@@ -1546,9 +1623,7 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 10px;
   padding: 8px 14px;
-  border: 1px solid var(--st-line);
-  border-bottom: 0;
-  border-radius: var(--st-r-lg) var(--st-r-lg) 0 0;
+  border-bottom: 1px solid var(--st-line);
   background: var(--st-bg-soft);
 }
 .ulog-sk__geo-hint { display: block; width: 118px; height: 12px; border-radius: 999px; }
@@ -1557,13 +1632,8 @@ onUnmounted(() => {
 /* 骨架与真实表同一个固定高度（见 UsageLogsTable 的 .ulog__scroll），加载完不跳高度 */
 .ulog-sk__scroll {
   overflow-x: auto;
-  border: 1px solid var(--st-line);
-  border-radius: var(--st-r-lg);
   background: var(--st-bg);
-  box-shadow: var(--st-shadow-1);
 }
-
-.ulog-sk__geo + .ulog-sk__scroll { border-top-left-radius: 0; border-top-right-radius: 0; }
 .ulog-sk__table {
   width: 100%;
   min-width: 1180px;
@@ -1592,10 +1662,9 @@ onUnmounted(() => {
   border-top: 1px solid var(--st-line);
   line-height: 0;
 }
-/* 内容层锁高 53.8px：真实数据行实测 75.8px（内边距 11px×2 + 内容 53.8，时间/IP/费用等多列都是两行），
-   以前按 37.2px（60px 行）算，10 行骨架比真实矮 280px —— 数据落地时整块往下顶一屏。
-   首行若有额外工具行会再高 ~25px，属残留小差。line-height: 1 用来消掉行内盒行距 */
-.ulog-sk__cell { display: flex; align-items: center; height: 53.8px; line-height: 1; }
+/* 内容层锁高 57.5px：真实数据行实测 81px（内边距 11px×2 + Token 三行指标 58px + 边框），
+   10 行骨架与真实表格等高，数据落地时行区和下方分页不跳。line-height: 1 消掉行内盒行距 */
+.ulog-sk__cell { display: flex; align-items: center; height: 57.5px; line-height: 1; }
 .ulog-sk__row:first-child .ulog-sk__td { border-top: 0; }
 .ulog-sk__td--created_at { white-space: nowrap; }
 .ulog-sk__th--created_at, .ulog-sk__td--created_at { min-width: 78px; }
@@ -1630,6 +1699,19 @@ onUnmounted(() => {
 .ulog-sk__time { display: flex; flex-direction: column; justify-content: center; gap: 4px; line-height: 1; }
 .ulog-sk__bar--date { width: 44px; height: 11px; }
 .ulog-sk__bar--clock { width: 32px; height: 9px; }
+
+/* 分页占位：与 .st-pagination 同高（57px：1px 上边框 + 20px 内边距 + 36px 控件） */
+.ulog-sk__pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 57px;
+  padding: 0 14px;
+  border-top: 1px solid var(--st-line);
+  background: var(--st-bg);
+}
+.ulog-sk__pager-meta { display: block; width: min(42%, 170px); height: 12px; border-radius: 6px; }
+.ulog-sk__pager-nav { display: block; width: 132px; height: 30px; border-radius: 8px; }
 
 @media (max-width: 719px) {
   .ulog-sk__table { min-width: 760px; }
@@ -1794,6 +1876,7 @@ onUnmounted(() => {
 .filters__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); flex: 1 1 720px; min-width: 0; gap: 12px; }
 .filters__grid > div { min-width: 0; }
 .filters__grid :deep(.select-trigger) { min-height: 40px; gap: 6px; padding-inline: 9px; }
+.filters__grid :deep(.select-loading) { display: block; width: 100%; min-height: 40px; height: 40px; border-radius: var(--st-r-sm); }
 .filters__actions { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .filters__actions .st-btn { min-height: 40px; border-radius: var(--st-r-sm); }
 .logs__pager :deep(.st-pagination) { padding-inline: 14px; }
@@ -1839,6 +1922,7 @@ onUnmounted(() => {
   .filters__actions { width: 100%; }
   .filters__actions .st-colset { position: static; }
   .filters__grid :deep(.select-trigger), :deep(.st-seg__item), .st-btn, :global(.st-colset__item) { min-height: 44px; }
+  .filters__grid :deep(.select-loading) { min-height: 44px; height: 44px; }
   .logs__pager :deep(button), .logs__pager :deep(select) { min-height: 44px; }
 }
 </style>
