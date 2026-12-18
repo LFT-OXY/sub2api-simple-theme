@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUserCoreCopy } from '@/composables/copy/userCore'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
@@ -8,13 +8,16 @@ import { useAppStore } from '@/stores/app'
 import { sanitizeUrl } from '@/utils/url'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
 import Icon from '@/theme/components/icons/Icon.vue'
+import ConsoleTourQuickEntry from '@/theme/onboarding/ConsoleTourQuickEntry.vue'
+import { tourEntryState } from '@/theme/onboarding/tourEntry'
 
 const appStore = useAppStore()
 const caps = useConsoleCapabilities()
 const { c } = useUserCoreCopy()
 const { c: navCopy } = useSimpleCopy()
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl, { allowRelative: true }))
-const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
+// 能力状态由 ConsoleShell 延后探测并共享，这里只读；首屏不触发接口加载。
+const { canUseBatchImage } = useBatchImageAccess()
 
 interface QuickAction {
   to: string
@@ -40,19 +43,28 @@ const actions = computed(() => {
   return items
 })
 
-onMounted(() => {
-  void refreshBatchImageAccess()
-})
+
 </script>
 
 <template>
-  <section class="dash-quick st-card st-card--pad" :aria-labelledby="'dash-quick-title'">
+  <ConsoleTourQuickEntry class="dash-quick__guide" />
+  <section
+    class="dash-quick st-card st-card--pad"
+    :class="{ 'dash-quick--guide-hidden': tourEntryState.visible }"
+    :aria-labelledby="'dash-quick-title'"
+  >
     <header class="dash-quick__head">
       <p id="dash-quick-title" class="dash-quick__eyebrow">{{ c('usercore.dash.quickEyebrow') }}</p>
     </header>
 
     <nav class="dash-quick__grid" :aria-label="c('usercore.dash.quickTitle')">
-      <RouterLink v-for="item in actions" :key="item.to" :to="item.to" class="dash-quick__item">
+      <RouterLink
+        v-for="item in actions"
+        :key="item.to"
+        :to="item.to"
+        class="dash-quick__item"
+        :data-tour="item.to === '/keys' ? 'dash-quick-keys' : undefined"
+      >
         <Icon :name="item.icon" class="dash-quick__icon" size="sm" aria-hidden="true" />
         <span class="dash-quick__label">{{ item.title }}</span>
       </RouterLink>
@@ -64,7 +76,7 @@ onMounted(() => {
         class="dash-quick__item"
       >
         <Icon name="questionCircle" class="dash-quick__icon" size="sm" aria-hidden="true" />
-        <span class="dash-quick__label">{{ navCopy('home.ctaDocs') }}</span>
+        <span class="dash-quick__label">{{ navCopy('nav.docs') }}</span>
       </a>
     </nav>
   </section>
@@ -141,5 +153,13 @@ onMounted(() => {
 
 @container (max-width: 240px) {
   .dash-quick__grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PC：引导期间常用入口卡片原位替换为高亮引导卡；移动端引导卡在仪表盘顶部单独展示 */
+@container (max-width: 859px) {
+  .dash-quick__guide { display: none; }
+}
+@container (min-width: 860px) {
+  .dash-quick--guide-hidden { display: none; }
 }
 </style>

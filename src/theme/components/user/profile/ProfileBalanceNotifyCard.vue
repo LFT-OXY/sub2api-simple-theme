@@ -139,7 +139,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import { userAPI } from '@/api'
+import { lazyApi } from '@/theme/utils/lazyApi'
+const userAPI = lazyApi<typeof import('@/api/user')['userAPI']>(() => import('@/api/user').then((mod) => mod.userAPI))
 import { extractApiErrorMessage } from '@/utils/apiError'
 import type { NotifyEmailEntry } from '@/types'
 
@@ -394,7 +395,6 @@ async function verifySavedEmail(email: string) {
 .profile-tag { display: inline-flex; align-items: center; height: 22px; padding-inline: 9px; border-radius: 999px; font-size: 0.72rem; }
 .profile-tag--ok { background: var(--st-ok-soft); color: var(--st-ok); }
 .profile-tag--warn { background: var(--st-warn-soft); color: var(--st-warn); }
-.profile-providers { display: flex; flex-direction: column; }
 .profile-bind { padding: 14px 0; }
 .profile-bind + .profile-bind { border-top: 1px solid var(--st-line); }
 </style>

@@ -19,7 +19,7 @@
 import { computed, inject } from 'vue'
 import { useRoute } from 'vue-router'
 import { getActivePinia } from 'pinia'
-import { useAuthStore } from '@/stores'
+import { useAuthStore } from '@/stores/auth'
 import UserTopNav from './UserTopNav.vue'
 import UserTabBar from './UserTabBar.vue'
 import { provideUserShell } from '@/composables/useUserShell'

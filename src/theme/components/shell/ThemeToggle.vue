@@ -1,39 +1,36 @@
 <template>
-  <!-- tab 模式：三段式分段控件，整块可点 -->
-  <ToggleGroupRoot
+  <!-- tab 模式：三段式分段控件，整块可点（手写 radiogroup，避免为 3 个按钮引入整套浮层运行时） -->
+  <div
     v-if="variant === 'tabs'"
-    as-child
-    type="single"
-    :model-value="preference"
+    ref="tabsEl"
+    class="ttg-tabs"
+    :class="{ 'ttg-tabs--ready': indicatorVisible, 'ttg-tabs--motion': indicatorMoving }"
+    data-theme-group
+    role="radiogroup"
+    aria-label="主题"
   >
-    <div
-      ref="tabsEl"
-      v-bind="parentScopeAttrs"
-      class="ttg-tabs"
-      :class="{ 'ttg-tabs--ready': indicatorVisible, 'ttg-tabs--motion': indicatorMoving }"
-      data-theme-group
-      aria-label="主题"
+    <!-- 滑块指示器：随当前主题档位平移，切换时是滑过去而不是瞬间跳 -->
+    <span class="ttg-tabs__indicator" :style="indicatorStyle" aria-hidden="true"></span>
+    <button
+      v-for="(item, index) in OPTIONS"
+      :key="item.value"
+      type="button"
+      role="radio"
+      :aria-checked="preference === item.value"
+      :tabindex="preference === item.value ? 0 : -1"
+      class="ttg-tabs__seg"
+      :class="{ 'ttg-tabs__seg--on': preference === item.value }"
+      data-theme-control
+      :title="item.label"
+      @click="select(item.value, $event)"
+      @keydown="onSegKeydown($event, index)"
     >
-      <!-- 滑块指示器：随当前主题档位平移，切换时是滑过去而不是瞬间跳 -->
-      <span class="ttg-tabs__indicator" :style="indicatorStyle" aria-hidden="true"></span>
-      <ToggleGroupItem v-for="item in OPTIONS" :key="item.value" as-child :value="item.value">
-        <button
-          type="button"
-          v-bind="parentScopeAttrs"
-          class="ttg-tabs__seg"
-          :class="{ 'ttg-tabs__seg--on': preference === item.value }"
-          data-theme-control
-          :title="item.label"
-          @click="select(item.value, $event)"
-        >
-          <svg class="ttg-tabs__ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path v-for="(d, i) in item.paths" :key="i" :d="d" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span class="ttg-tabs__label">{{ item.label }}</span>
-        </button>
-      </ToggleGroupItem>
-    </div>
-  </ToggleGroupRoot>
+      <svg class="ttg-tabs__ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path v-for="(d, i) in item.paths" :key="i" :d="d" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="ttg-tabs__label">{{ item.label }}</span>
+    </button>
+  </div>
 
   <!-- 独立节点模式：圆形图标按钮，点击循环 -->
   <button
@@ -59,8 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { ToggleGroupItem, ToggleGroupRoot } from 'reka-ui'
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { getRequestedThemePreference, setThemePreference, themePreference as preference, themeUpdating, type ThemePreference } from '@/utils/theme-transition'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
@@ -92,10 +88,6 @@ const OPTIONS = computed<Array<{ value: ThemePreference; label: string; paths: s
   },
   { value: 'dark', label: c('theme.dark'), paths: ['M16.2 12.4A6.6 6.6 0 017.6 3.8 6.8 6.8 0 1016.2 12.4z'] },
 ])
-
-// Reka's as-child slot forwards the button with its component scope ID.
-const parentScopeId = getCurrentInstance()?.vnode.scopeId
-const parentScopeAttrs = parentScopeId ? { [parentScopeId]: '' } : {}
 
 const tabsEl = useTemplateRef<HTMLDivElement>('tabsEl')
 // 位移轴取 both：容器带内边距，滑块要同时带上 offsetTop 才能垂直居中
@@ -194,6 +186,22 @@ function select(next: ThemePreference, event: MouseEvent) {
   if (next === getRequestedThemePreference()) return
   setThemePreference(next, event)
   emit('change', next)
+}
+
+/** 标准 radiogroup 键盘操作：方向键/Home/End 移动并切换档位。 */
+function onSegKeydown(event: KeyboardEvent, index: number) {
+  const last = OPTIONS.value.length - 1
+  let nextIndex: number | null = null
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = index === last ? 0 : index + 1
+  else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = index === 0 ? last : index - 1
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = last
+  if (nextIndex === null) return
+  event.preventDefault()
+  const next = OPTIONS.value[nextIndex]
+  if (!next) return
+  buttons()[nextIndex]?.focus()
+  if (next.value !== preference.value) select(next.value, event as unknown as MouseEvent)
 }
 
 function cycle(event: MouseEvent) {

@@ -137,7 +137,7 @@ bun scripts/dev/shot.ts --url http://localhost:3000/dashboard --out .tmp-shots/d
 bun scripts/dev/shot-session.ts --url http://localhost:3000/dashboard --out .tmp-shots/authed.png
 ```
 
-`shot.ts` 参数：`--theme dark|light`、`--width`、`--height`、`--wait`、`--token`、`--user`。
+`shot.ts` 参数：`--theme dark|light`、`--locale zh|en`、`--width`、`--height`、`--dpr`、`--full-page`、`--wait`、`--token`、`--user`。
 需要登录态时用 `shot-session.ts`，它从 `.tmp-shots/session.json` 读 token 与用户信息。 Edge 安装在其他位置时，可通过 `EDGE_PATH` 覆盖截图脚本使用的可执行文件。
 
 ### 全量巡检
@@ -169,7 +169,8 @@ SMOKE_EMAIL=user@example.com SMOKE_PASSWORD=*** bun run a11y
 
 ### 存放
 
-截图只放 `.tmp-shots/`（已 gitignore），**不要提交**。交付时在回复里直接贴图。
+自检截图只放 `.tmp-shots/`（已 gitignore），**不要提交**。交付时在回复里直接贴图。
+README 展示图放 `docs/screenshots/<lang>/{desktop,mobile}/`，中英文档各用对应语言界面。
 
 ## 4. 提交前自查
 

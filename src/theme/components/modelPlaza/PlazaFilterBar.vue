@@ -79,7 +79,7 @@ import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PlatformIcon from '@/theme/components/common/PlatformIcon.vue'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 import type { GroupPlatform } from '@/types'
 
 const props = defineProps<{

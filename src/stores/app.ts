@@ -16,12 +16,18 @@ import type { Toast, ToastType, PublicSettings } from '@/types'
 export type ToastVariant = 'toast' | 'notify'
 export type AppToast = Toast & { variant?: ToastVariant }
 import { i18n } from '@/i18n'
-import {
-  checkUpdates as checkUpdatesAPI,
-  type VersionInfo,
-  type ReleaseInfo
-} from '@/api/admin/system'
-import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+import type { VersionInfo, ReleaseInfo } from '@/api/admin/system'
+
+/** 版本检查只在打开更新提示时用，API 模块按需加载，避免把 axios 拉进入口。 */
+async function checkUpdatesAPI(force: boolean) {
+  const mod = await import('@/api/admin/system')
+  return mod.checkUpdates(force)
+}
+
+async function fetchPublicSettingsAPI(): Promise<PublicSettings> {
+  const mod = await import('@/api/auth')
+  return mod.getPublicSettings()
+}
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
@@ -412,9 +418,19 @@ export const useAppStore = defineStore('app', () => {
     }
 
     publicSettingsLoading.value = true
+    // index.html 已提前发起公开配置请求时直接复用，避免等待入口 JS 解析后再串一次往返；
+    // 预取失败（例如自定义 API 前缀）时回退到正常接口调用。
+    const prefetched = (window as unknown as {
+      __PUBLIC_SETTINGS_PREFETCH__?: Promise<PublicSettings | null>
+    }).__PUBLIC_SETTINGS_PREFETCH__
     let apiRequest: Promise<PublicSettings>
     try {
-      apiRequest = fetchPublicSettingsAPI()
+      apiRequest = prefetched
+        ? prefetched.then((data) => {
+            if (data) return data
+            return fetchPublicSettingsAPI()
+          })
+        : fetchPublicSettingsAPI()
     } catch (error) {
       console.error('Failed to fetch public settings:', error)
       publicSettingsLoading.value = false

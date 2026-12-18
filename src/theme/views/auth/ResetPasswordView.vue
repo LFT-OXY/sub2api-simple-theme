@@ -205,9 +205,8 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
-import { resetPassword } from '@/api/auth'
 
 const { t } = useI18n()
 
@@ -304,6 +303,7 @@ async function handleSubmit(): Promise<void> {
   isLoading.value = true
 
   try {
+    const { resetPassword } = await import('@/api/auth')
     await resetPassword({
       email: email.value,
       token: token.value,

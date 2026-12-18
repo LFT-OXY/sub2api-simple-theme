@@ -31,8 +31,9 @@
 import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { resolveWeChatOAuthStart, type OAuthLoginStart } from '@/api/auth'
-import { useAppStore } from '@/stores'
+import type { OAuthLoginStart } from '@/api/auth'
+import { resolveWeChatOAuthStart } from '@/utils/wechatOAuth'
+import { useAppStore } from '@/stores/app'
 import { resolveAffiliateReferralCode, storeOAuthAffiliateCode } from '@/utils/oauthAffiliate'
 
 const props = withDefaults(defineProps<{

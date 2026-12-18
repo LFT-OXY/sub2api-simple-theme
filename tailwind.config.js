@@ -1,6 +1,20 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
+  // 用户端入口只扫描用户端文件：管理端页面（src/upstream/**）的 Tailwind 类
+  // 由 tailwind.admin.config.js 单独生成，进入 /admin 或 /setup 时再加载。
+  content: [
+    './index.html',
+    './src/theme/**/*.{vue,js,ts}',
+    './src/upstream-ext/payment/**/*.{vue,ts}',
+    './src/upstream-ext/demo/**/*.{vue,ts}',
+    // 内核工具 / composable 里以字符串形式返回的平台色、状态色（platformColors、
+    // errorBadges、billingMode、latencyHealth、useChannelMonitorFormat 等）也要参与生成，
+    // 否则运行时拼出的 bg-*/text-*/border-*/dark:* 类会缺失。
+    './src/utils/**/*.{ts,js}',
+    './src/composables/**/*.{ts,js}',
+    './src/App.vue',
+    './src/main.ts',
+  ],
   darkMode: 'class',
   theme: {
     extend: {

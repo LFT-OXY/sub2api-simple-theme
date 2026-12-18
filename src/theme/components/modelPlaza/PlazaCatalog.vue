@@ -2,12 +2,11 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
 import type { ModelPlazaGroup, ModelPlazaResponse, PlazaModel, PlazaOfficialPricing } from '@/api/modelPlaza'
-import { getAvailable as getAvailableGroups } from '@/api/groups'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+import { looksLikeMarkdown, renderPlainMarkdown, renderRichMarkdown } from '@/theme/utils/lazyMarkdown'
 import type { Group } from '@/types'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
@@ -23,6 +22,9 @@ import BaseDialog from '@/theme/components/common/BaseDialog.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
 import PricingTierSwitch from '@/theme/components/common/PricingTierSwitch.vue'
 import { resolveModelIcon } from '@/theme/components/common/modelIcon'
+import { ensureProviderIcons } from '@/theme/components/icons/providerIconsLazy'
+
+ensureProviderIcons()
 import Icon from '@/theme/components/icons/Icon.vue'
 import ProviderIcon from '@/theme/components/icons/ProviderIcon.vue'
 import { platformAccentColor, platformLabel } from '@/utils/platformColors'
@@ -82,7 +84,13 @@ const groupDetails = shallowRef<Record<number, Group>>({})
 const groupDetailsLoaded = shallowRef(false)
 onMounted(async () => {
   try {
-    const groups = await getAvailableGroups()
+    // 未登录访客不需要分组详情，直接跳过，避免无谓的 401 请求。
+    const hasToken = (() => { try { return Boolean(localStorage.getItem('auth_token')) } catch { return false } })()
+    if (!hasToken) { groupDetailsLoaded.value = false; return }
+    const fetchGroups = () => import('@/api/groups').then((mod) => mod.getAvailable())
+    const request = prefetchedOr<Group[]>('/groups/available', fetchGroups)
+    const groups = await (request ?? fetchGroups())
+    if (!groups) { groupDetailsLoaded.value = false; return }
     groupDetails.value = Object.fromEntries(groups.map(group => [group.id, group]))
     groupDetailsLoaded.value = true
   } catch {
@@ -202,10 +210,18 @@ const en: typeof zh = {
 }
 const copy = computed(() => (isZh.value ? zh : en))
 
-const descriptionHtml = computed(() => {
-  const description = props.response?.description?.trim()
-  return description ? DOMPurify.sanitize(marked.parse(description, { async: false })) : ''
-})
+const descriptionHtml = ref('')
+let descriptionToken = 0
+watch(() => props.response?.description, (value) => {
+  const description = (value ?? '').trim()
+  const token = ++descriptionToken
+  if (!description) { descriptionHtml.value = ''; return }
+  descriptionHtml.value = renderPlainMarkdown(description, false)
+  if (!looksLikeMarkdown(description)) return
+  void renderRichMarkdown(description, false).then((html) => {
+    if (token === descriptionToken) descriptionHtml.value = html
+  }).catch(() => {})
+}, { immediate: true })
 
 const models = computed(() => {
   const entries = new Map<string, CatalogModel>()

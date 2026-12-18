@@ -20,6 +20,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { normalizeModelName, resolveModelIcon } from './modelIcon'
+import { ensureProviderIcons } from '@/theme/components/icons/providerIconsLazy'
+
+ensureProviderIcons()
 
 const props = withDefaults(defineProps<{
   model: string

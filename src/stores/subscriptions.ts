@@ -5,7 +5,6 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import subscriptionsAPI from '@/api/subscriptions'
 import type { UserSubscription } from '@/types'
 
 // Cache TTL: 60 seconds
@@ -54,8 +53,9 @@ export const useSubscriptionStore = defineStore('subscriptions', () => {
 
     const currentGeneration = ++requestGeneration
 
-    // Start new request
+    // Start new request（API 模块与 axios 运行时按需加载）
     loading.value = true
+    const { default: subscriptionsAPI } = await import('@/api/subscriptions')
     const requestPromise = subscriptionsAPI
       .getActiveSubscriptions()
       .then((data) => {

@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useAnnouncementStore } from '@/stores/announcements'
-import { usageAPI, type UserDashboardStats as UserStatsType } from '@/api/usage'
-import type { UsageLog } from '@/types'
+import type { UserDashboardStats as UserStatsType } from '@/api/usage'
+import type { UsageLog, UsageStatsResponse, PaginatedResponse } from '@/types'
+import { lazyApi } from '@/theme/utils/lazyApi'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+const usageAPI = lazyApi<typeof import('@/api/usage')['usageAPI']>(() => import('@/api/usage').then((mod) => mod.usageAPI))
 import { useUserCoreCopy } from '@/composables/copy/userCore'
 import { isChannelMonitorRouteEnabled } from '@/utils/featureFlags'
 import { parseContactInfo } from '@/theme/utils/contactChannels'
@@ -14,13 +24,16 @@ import ContactChannels from '@/theme/components/common/ContactChannels.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import UserDashboardStats from '@/theme/components/user/dashboard/UserDashboardStats.vue'
-import UserDashboardCharts from '@/theme/components/user/dashboard/UserDashboardCharts.vue'
+// 图表运行时（ECharts）与公告详情（marked + DOMPurify）都按需加载，不进首屏关键路径。
+const UserDashboardCharts = defineAsyncComponent(() => import('@/theme/components/user/dashboard/UserDashboardCharts.vue'))
 import UserDashboardQuickActions from '@/theme/components/user/dashboard/UserDashboardQuickActions.vue'
-import UserDashboardRecentUsage from '@/theme/components/user/dashboard/UserDashboardRecentUsage.vue'
-import UserDashboardServiceStatus from '@/theme/components/user/dashboard/UserDashboardServiceStatus.vue'
+import ConsoleTourQuickEntry from '@/theme/onboarding/ConsoleTourQuickEntry.vue'
+// 首屏下方区块：首帧之后、接近视口才按需加载组件与接口。
+const UserDashboardRecentUsage = defineAsyncComponent(() => import('@/theme/components/user/dashboard/UserDashboardRecentUsage.vue'))
+const UserDashboardServiceStatus = defineAsyncComponent(() => import('@/theme/components/user/dashboard/UserDashboardServiceStatus.vue'))
 import { getDashboardDateRange, useDashboardCharts } from '@/theme/components/user/dashboard/useDashboardCharts'
-import AnnouncementDetailDialog from '@/theme/components/user/common/AnnouncementDetailDialog.vue'
-import { announcementPlainText } from '@/theme/utils/announcementMarkdown'
+const AnnouncementDetailDialog = defineAsyncComponent(() => import('@/theme/components/user/common/AnnouncementDetailDialog.vue'))
+import { announcementPlainText } from '@/theme/utils/announcementText'
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
@@ -33,6 +46,40 @@ const hasContactChannels = computed(
 )
 
 const announcementOpen = shallowRef(false)
+const announcementDetailMounted = shallowRef(false)
+function openAnnouncement(): void {
+  announcementDetailMounted.value = true
+  announcementOpen.value = true
+}
+// 图表区进入视口附近后再挂载，首屏不为 ECharts 运行时买单。
+const chartsAnchor = shallowRef<HTMLElement | null>(null)
+const chartsMounted = shallowRef(false)
+let chartsObserver: IntersectionObserver | null = null
+function mountCharts(): void {
+  if (chartsMounted.value) return
+  chartsMounted.value = true
+  chartsObserver?.disconnect()
+  chartsObserver = null
+  // 图表数据也延后到首屏绘制后再取，避免图表 API 进入 FCP 关键路径。
+  void afterFirstPaint(250).then(() => loadCharts())
+}
+const bottomAnchor = ref<HTMLElement | null>(null)
+const bottomMounted = ref(false)
+let bottomObserver: IntersectionObserver | null = null
+function armBottomMount() {
+  const el = bottomAnchor.value
+  if (!el || typeof IntersectionObserver === 'undefined') {
+    bottomMounted.value = true
+    return
+  }
+  bottomObserver = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return
+    bottomMounted.value = true
+    bottomObserver?.disconnect()
+    bottomObserver = null
+  }, { rootMargin: '80px 0px' })
+  bottomObserver.observe(el)
+}
 const latestAnnouncement = computed(() => announcementStore.announcements[0] ?? null)
 const announcementText = computed(() => announcementPlainText(latestAnnouncement.value?.content))
 
@@ -99,10 +146,16 @@ const { range, granularity, trend, models, loading: loadingCharts, failed: chart
  * 日期范围接口 /usage/stats 会按请求里的 timezone 统计，因此这里用本地今天再取一次并覆盖 today_*；
  * 取不到时退回后端原值，保证页面照常可用。
  */
+let initialTodayStatsPending = true
+
 async function withLocalTodayStats(base: UserStatsType): Promise<UserStatsType> {
   try {
     const { start_date, end_date } = getDashboardDateRange('today')
-    const today = await usageAPI.getStatsByDateRange(start_date, end_date)
+    const path = `/usage/stats?start_date=${start_date}&end_date=${end_date}`
+    const request = initialTodayStatsPending
+      ? (initialTodayStatsPending = false, prefetchedOr<UsageStatsResponse>(path, () => usageAPI.getStatsByDateRange(start_date, end_date)))
+      : null
+    const today = await (request ?? usageAPI.getStatsByDateRange(start_date, end_date))
     if (!today || typeof today.total_requests !== 'number') return base
     return {
       ...base,
@@ -120,30 +173,38 @@ async function withLocalTodayStats(base: UserStatsType): Promise<UserStatsType> 
   }
 }
 
+let initialDashboardStatsPending = true
+
 async function loadStats() {
   loadingStats.value = true
   try {
-    await authStore.refreshUser()
-    const base = await usageAPI.getDashboardStats()
+    const request = initialDashboardStatsPending
+      ? (initialDashboardStatsPending = false, prefetchedOr<UserStatsType>('/usage/dashboard/stats', () => usageAPI.getDashboardStats()))
+      : null
+    const base = await (request ?? usageAPI.getDashboardStats())
     stats.value = await withLocalTodayStats(base)
   } catch {
     // 缺少统计数据时由概览位置展示重试入口。
   } finally {
     loadingStats.value = false
   }
+  // 余额等用户信息延后刷新，避免 auth API 进入首屏关键路径。
+  window.setTimeout(() => { void authStore.refreshUser().catch(() => {}) }, 700)
 }
+
+let initialRecentPending = true
 
 async function loadRecent() {
   loadingUsage.value = true
   usageFailed.value = false
   try {
-    const res = await usageAPI.query({
-      ...getDashboardDateRange('last7Days'),
-      page: 1,
-      page_size: 4,
-      sort_by: 'created_at',
-      sort_order: 'desc',
-    })
+    const range7 = getDashboardDateRange('last7Days')
+    const path = `/usage?start_date=${range7.start_date}&end_date=${range7.end_date}&page=1&page_size=4&sort_by=created_at&sort_order=desc`
+    const params = { ...range7, page: 1, page_size: 4, sort_by: 'created_at', sort_order: 'desc' as const }
+    const request = initialRecentPending
+      ? (initialRecentPending = false, prefetchedOr<PaginatedResponse<UsageLog>>(path, () => usageAPI.query(params)))
+      : null
+    const res = await (request ?? usageAPI.query(params))
     recentUsage.value = res.items ?? []
   } catch {
     usageFailed.value = true
@@ -156,6 +217,18 @@ onMounted(() => {
   void loadStats()
   void loadRecent()
   void announcementStore.fetchAnnouncements()
+  // 图表动态 import 也放到首帧之后，避免进入 FCP 关键路径。
+  void afterFirstPaint(0).then(() => {
+    if (chartsAnchor.value && typeof IntersectionObserver !== 'undefined') {
+      chartsObserver = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) mountCharts()
+      })
+      chartsObserver.observe(chartsAnchor.value)
+    } else {
+      mountCharts()
+    }
+  })
+  void afterFirstPaint(0).then(armBottomMount)
   // 字体加载完成后宽度会变，补一次测量避免漏判溢出。
   if (typeof document !== 'undefined' && document.fonts) {
     document.fonts.ready.then(() => measureNoticeText()).catch(() => {})
@@ -165,6 +238,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   noticeObserver?.disconnect()
   noticeObserver = null
+  chartsObserver?.disconnect()
+  chartsObserver = null
+  bottomObserver?.disconnect()
+  bottomObserver = null
 })
 </script>
 
@@ -178,7 +255,7 @@ onBeforeUnmount(() => {
             class="st-card dash__notice"
             :disabled="!latestAnnouncement"
             :aria-haspopup="latestAnnouncement ? 'dialog' : undefined"
-            @click="announcementOpen = true"
+            @click="openAnnouncement()"
           >
             <span class="dash__notice-tag">
               <Icon name="bell" size="sm" aria-hidden="true" />
@@ -201,7 +278,9 @@ onBeforeUnmount(() => {
           </button>
           <ContactChannels v-if="hasContactChannels" />
         </div>
-        <AnnouncementDetailDialog :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
+        <AnnouncementDetailDialog v-if="announcementDetailMounted" :show="announcementOpen" :item="latestAnnouncement" @close="announcementOpen = false" />
+
+        <ConsoleTourQuickEntry class="dash__guide-mobile" />
 
         <div class="dash__overview">
           <article v-if="showStatsSkeleton" class="st-card st-card--pad dash__loading st-skeleton-delay" aria-busy="true" :aria-label="t('common.loading')">
@@ -219,19 +298,24 @@ onBeforeUnmount(() => {
           <UserDashboardQuickActions />
         </div>
 
-        <UserDashboardCharts
-          v-model:range="range"
-          v-model:granularity="granularity"
-          :loading="loadingCharts"
-          :failed="chartsFailed"
-          :trend="trend"
-          :models="models"
-          @refresh="loadCharts"
-        />
+        <div ref="chartsAnchor" class="dash__charts-anchor" :class="{ 'dash__charts-anchor--pending': !chartsMounted }">
+          <UserDashboardCharts
+            v-if="chartsMounted"
+            v-model:range="range"
+            v-model:granularity="granularity"
+            :loading="loadingCharts"
+            :failed="chartsFailed"
+            :trend="trend"
+            :models="models"
+            @refresh="loadCharts"
+          />
+        </div>
 
-        <div class="dash__bottom" :class="{ 'dash__bottom--with-status': monitorEnabled }">
-          <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
-          <UserDashboardServiceStatus v-if="monitorEnabled" />
+        <div ref="bottomAnchor" class="dash__bottom" :class="{ 'dash__bottom--with-status': monitorEnabled }">
+          <template v-if="bottomMounted">
+            <UserDashboardRecentUsage :data="recentUsage" :loading="loadingUsage" :failed="usageFailed" @retry="loadRecent" />
+            <UserDashboardServiceStatus v-if="monitorEnabled" />
+          </template>
         </div>
       </div>
     </section>
@@ -248,10 +332,16 @@ onBeforeUnmount(() => {
 }
 .dash__inner { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; container-type: inline-size; }
 .dash__overview, .dash__bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* 桌面端图表区先占住最终高度，懒挂载图表时不会把下方「最近调用 / 服务状态」顶下去。 */
+@media (min-width: 1024px) {
+  .dash__charts-anchor { min-height: 280px; }
+}
+/* 首帧还没有图表时先占住高度：既避免下方区块跳进视口，也让下方懒加载区块保持在视口之外。 */
+.dash__charts-anchor--pending { min-height: 300px; }
 .dash__bottom { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 .dash__bottom > :deep(.st-card) { height: 100%; }
 .dash__notice-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.dash__overview :deep(.st-card),
+.dash__overview :deep(.st-card:not(.tour-entry)),
 .dash__bottom :deep(.st-card) { padding: 14px 16px; }
 .dash__notice {
   display: grid;
@@ -319,6 +409,7 @@ onBeforeUnmount(() => {
 @container (min-width: 860px) {
   .dash__overview { grid-template-columns: minmax(0, 2.25fr) minmax(245px, 1fr); }
   .dash__loading { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash__guide-mobile { display: none; }
 }
 @container (min-width: 680px) {
   .dash__notice-row--with-group { grid-template-columns: minmax(0, 1fr) auto; }

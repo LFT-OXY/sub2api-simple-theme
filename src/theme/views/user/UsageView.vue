@@ -47,59 +47,80 @@
       <div class="st-shell">
         <div class="charts">
           <div class="charts__trend">
-            <article class="st-card st-card--pad chart chart--trend">
-                          <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading || !chartRevealed.trend" />
-                        </article>
+            <article :ref="(el) => setChartCard('trend', el)" class="st-card st-card--pad chart chart--trend">
+              <div v-if="!chartRevealed.trend" class="chart-pending" aria-hidden="true">
+                <span class="st-skeleton chart-pending__title"></span>
+                <span class="st-skeleton chart-pending__body"></span>
+              </div>
+              <TokenUsageTrendLite v-else-if="useLiteTrendChart" :trend-data="trendData" :loading="chartsLoading" />
+              <TokenUsageTrend v-else :trend-data="trendData" :loading="chartsLoading" />
+            </article>
 
-            <article class="st-card st-card--pad chart chart--distribution">
-                          <ModelDistributionChart
-                            v-model:metric="modelDistributionMetric"
-                            :model-stats="requestedModelStats"
-                            :visible-rows="distributionVisibleRows"
-                            show-series-markers
-                            :loading="modelStatsLoading || !chartRevealed.model"
-                            :show-source-toggle="false"
-                            :show-metric-toggle="true"
-                            :enable-breakdown="false"
-                            :show-account-cost="false"
-                            :start-date="startDate"
-                            :end-date="endDate"
-                          />
-                        </article>
+            <article :ref="(el) => setChartCard('model', el)" class="st-card st-card--pad chart chart--distribution">
+              <div v-if="!chartRevealed.model" class="chart-pending" aria-hidden="true">
+                <span class="st-skeleton chart-pending__title"></span>
+                <span class="st-skeleton chart-pending__body"></span>
+              </div>
+              <ModelDistributionChart
+                v-else
+                v-model:metric="modelDistributionMetric"
+                :model-stats="requestedModelStats"
+                :visible-rows="distributionVisibleRows"
+                show-series-markers
+                :loading="modelStatsLoading"
+                :show-source-toggle="false"
+                :show-metric-toggle="true"
+                :enable-breakdown="false"
+                :show-account-cost="false"
+                :start-date="startDate"
+                :end-date="endDate"
+              />
+            </article>
           </div>
 
-          <div ref="distributionRowEl" class="charts__distribution">
-            <article class="st-card st-card--pad chart chart--endpoint">
-                          <EndpointDistributionChart
-                            v-model:metric="endpointDistributionMetric"
-                            :endpoint-stats="inboundEndpointStats"
-                            :loading="endpointStatsLoading || !chartRevealed.endpoint"
-                            :visible-rows="distributionVisibleRows"
-                            :show-metric-toggle="true"
-                          />
-                        </article>
+          <div class="charts__distribution">
+            <article :ref="(el) => setChartCard('endpoint', el)" class="st-card st-card--pad chart chart--endpoint">
+              <div v-if="!chartRevealed.endpoint" class="chart-pending" aria-hidden="true">
+                <span class="st-skeleton chart-pending__title"></span>
+                <span class="st-skeleton chart-pending__body"></span>
+              </div>
+              <EndpointDistributionChart
+                v-else
+                v-model:metric="endpointDistributionMetric"
+                :endpoint-stats="inboundEndpointStats"
+                :loading="endpointStatsLoading"
+                :visible-rows="distributionVisibleRows"
+                :show-metric-toggle="true"
+              />
+            </article>
 
-            <article class="st-card st-card--pad chart chart--distribution">
-                          <GroupDistributionChart
-                            v-model:metric="groupDistributionMetric"
-                            :group-stats="groupStats"
-                            :visible-rows="distributionVisibleRows"
-                            :loading="chartsLoading || !chartRevealed.group"
-                            :show-metric-toggle="true"
-                            :enable-breakdown="false"
-                            :show-account-cost="false"
-                            :start-date="startDate"
-                            :end-date="endDate"
-                          />
-                        </article>
+            <article :ref="(el) => setChartCard('group', el)" class="st-card st-card--pad chart chart--distribution">
+              <div v-if="!chartRevealed.group" class="chart-pending" aria-hidden="true">
+                <span class="st-skeleton chart-pending__title"></span>
+                <span class="st-skeleton chart-pending__body"></span>
+              </div>
+              <GroupDistributionChart
+                v-else
+                v-model:metric="groupDistributionMetric"
+                :group-stats="groupStats"
+                :visible-rows="distributionVisibleRows"
+                :loading="chartsLoading"
+                :show-metric-toggle="true"
+                :enable-breakdown="false"
+                :show-account-cost="false"
+                :start-date="startDate"
+                :end-date="endDate"
+              />
+            </article>
           </div>
         </div>
       </div>
     </section>
 
     <!-- 明细 -->
-    <section class="st-section--tight logs-sec" :aria-label="c('usage.logs.title')">
+    <section ref="logsSectionEl" class="st-section--tight logs-sec" :aria-label="c('usage.logs.title')">
       <div class="st-shell">
+        <template v-if="logsVisible">
         <header v-if="errorViewEnabled" class="logs__head">
           <SegmentedControl :model-value="activeTab"
             :options="[{ value: 'usage', label: t('usage.tabs.usage') }, { value: 'errors', label: t('usage.tabs.errors') }]"
@@ -174,15 +195,17 @@
               {{ t('common.reset') }}
             </button>
             <div class="st-colset">
-              <PopoverRoot v-model:open="showColumnDropdown">
-                <PopoverTrigger as-child>
-                  <button type="button" data-testid="usage-column-settings" class="st-btn st-btn--quiet st-btn--sm">
-                    <Icon name="grid" size="sm" />
-                    {{ c('usage.logs.colSettings') }}
-                  </button>
-                </PopoverTrigger>
-                <PopoverPortal>
-                  <PopoverContent class="st-colset__menu" align="end" :side-offset="6" :collision-padding="12">
+              <button
+                type="button"
+                data-testid="usage-column-settings"
+                class="st-btn st-btn--quiet st-btn--sm"
+                :aria-expanded="showColumnDropdown"
+                @click="showColumnDropdown = !showColumnDropdown"
+              >
+                <Icon name="grid" size="sm" />
+                {{ c('usage.logs.colSettings') }}
+              </button>
+              <div v-if="showColumnDropdown" class="st-colset__menu st-colset__menu--custom">
                     <div class="st-colset__head">
                       <p class="st-colset__title">{{ c('usage.logs.colSettings') }} · {{ currentVisibleColumnsCount }}/{{ currentAllColumnsCount }}</p>
                       <button
@@ -208,9 +231,7 @@
                         <Icon v-if="isCurrentColumnVisible(col.key)" name="check" size="sm" class="st-accent" />
                       </button>
                     </div>
-                  </PopoverContent>
-                </PopoverPortal>
-              </PopoverRoot>
+              </div>
             </div>
             <button
               v-if="activeTab === 'usage'"
@@ -340,6 +361,10 @@
           @update:pageSize="onErrorPageSize"
           @ipGeoBatchFailed="handleIpGeoBatchFailed"
         />
+        </template>
+        <div v-else class="st-card st-card--pad" aria-hidden="true">
+          <div class="st-skeleton logs-placeholder"></div>
+        </div>
       </div>
     </section>
   </UserShell>
@@ -347,28 +372,50 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
+const TokenUsageTrendLite = defineAsyncComponent(() => import('@/theme/components/charts/TokenUsageTrendLite.vue'))
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
-import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
+function lazyApi<T extends object>(loader: () => Promise<T>): T {
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      return (...args: unknown[]) => loader().then((api) => {
+        const fn = (api as Record<string | symbol, unknown>)[prop]
+        if (typeof fn !== 'function') throw new TypeError('API method missing: ' + String(prop))
+        return fn.apply(api, args)
+      })
+    },
+  })
+}
+const keysAPI = lazyApi<typeof import('@/api/keys')['keysAPI']>(() => import('@/api/keys').then((mod) => mod.keysAPI))
+const usageAPI = lazyApi<typeof import('@/api/usage')['usageAPI']>(() => import('@/api/usage').then((mod) => mod.usageAPI))
+const userGroupsAPI = lazyApi<typeof import('@/api/groups')['userGroupsAPI']>(() => import('@/api/groups').then((mod) => mod.userGroupsAPI))
+
+const logsSectionEl = ref<HTMLElement | null>(null)
+const logsVisible = ref(false)
+let logsObserver: IntersectionObserver | null = null
+let logsDataRequested = false
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
-import Pagination from '@/theme/components/common/Pagination.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
-import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
+import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
+import type { SelectOption } from '@/theme/components/common/Select.vue'
+// 明细区组件只在滚动到附近时挂载，异步后首屏不会下载它们与 reka-ui 下拉组件。
+const Pagination = defineAsyncComponent(() => import('@/theme/components/common/Pagination.vue'))
+const Select = defineAsyncComponent(() => import('@/theme/components/common/Select.vue'))
 import UserDateRangePicker from '@/theme/components/user/usage/UserDateRangePicker.vue'
 import { clampUsageDateRange, getUsagePresetDates, isUsagePresetAvailable, type UsageDatePreset, type UsageDateRange } from '@/theme/components/user/usage/usageDateRange'
-import ModelDistributionChart from '@/theme/components/charts/ModelDistributionChart.vue'
-import GroupDistributionChart from '@/theme/components/charts/GroupDistributionChart.vue'
-import EndpointDistributionChart from '@/theme/components/charts/EndpointDistributionChart.vue'
-import TokenUsageTrend from '@/theme/components/charts/TokenUsageTrend.vue'
+// 图表运行时（ECharts 约 182 kB gzip）只在图表真正放行时按需下载，不进首屏关键路径。
+const ModelDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/ModelDistributionChart.vue'))
+const GroupDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/GroupDistributionChart.vue'))
+const EndpointDistributionChart = defineAsyncComponent(() => import('@/theme/components/charts/EndpointDistributionChart.vue'))
+const TokenUsageTrend = defineAsyncComponent(() => import('@/theme/components/charts/TokenUsageTrend.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
-import UserErrorRequestsTable from '@/theme/components/user/UserErrorRequestsTable.vue'
-import UsageLogsTable from '@/theme/components/user/usage/UsageLogsTable.vue'
+const UserErrorRequestsTable = defineAsyncComponent(() => import('@/theme/components/user/UserErrorRequestsTable.vue'))
+const UsageLogsTable = defineAsyncComponent(() => import('@/theme/components/user/usage/UsageLogsTable.vue'))
 import { getUserTablePageSize, USER_TABLE_DEFAULT_PAGE_SIZE } from '@/theme/utils/tablePageSize'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 import { formatReasoningEffort } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode as resolveDisplayBillingMode } from '@/utils/billingMode'
 import { resolveUsageRequestType, requestTypeToLegacyStream } from '@/utils/usageRequestType'
@@ -529,18 +576,38 @@ const exporting = ref(false)
  * 切换窗口的 CPU，快速连点时尤其明显（第二次点击的胶囊动画会被这些任务推迟）。
  * 实测首屏那一段从 286ms（阻塞 235ms、强制布局 172ms）降到 150ms（阻塞 99ms、强制布局 26ms）。
  */
+// 移动端首屏趋势图用轻量 SVG 渲染，避免为一张图下载并执行 100+ kB 的 ECharts 运行时。
+const useLiteTrendChart =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(max-width: 767px)').matches
+    : false
+
 type ChartKey = 'trend' | 'endpoint' | 'model' | 'group'
-const ABOVE_FOLD_CHARTS: readonly ChartKey[] = ['trend', 'endpoint']
-const BELOW_FOLD_CHARTS: readonly ChartKey[] = ['model', 'group']
+const CHART_KEYS: readonly ChartKey[] = ['trend', 'model', 'endpoint', 'group']
 const chartRevealed = ref({ trend: false, endpoint: false, model: false, group: false })
-const distributionRowEl = ref<HTMLElement | null>(null)
+const chartEls = new Map<ChartKey, HTMLElement>()
 /** 待执行的放行帧与让路计时器；reset 与卸载时一起取消 */
 const chartRevealFrames = new Set<number>()
 const chartRevealTimers = new Set<number>()
 /** 用户刚动过手时让路到这个时刻（performance.now 口径） */
 let revealPausedUntil = 0
 const REVEAL_PAUSE_MS = 400
-let distributionObserver: IntersectionObserver | null = null
+let chartObserver: IntersectionObserver | null = null
+
+/** 每张图表卡单独观察：只放行真正进入视口的卡，避免为视口外图表下载并初始化 ECharts。 */
+function setChartCard(key: ChartKey, el: unknown) {
+  const componentEl = el && typeof el === 'object' && '$el' in el ? (el as { $el?: unknown }).$el : null
+  const node = el instanceof HTMLElement ? el : componentEl instanceof HTMLElement ? componentEl : null
+  if (!node) {
+    chartEls.delete(key)
+    return
+  }
+  chartEls.set(key, node)
+  if (chartObserver) {
+    chartObserver.observe(node)
+    if (chartRevealed.value[key]) chartObserver.unobserve(node)
+  }
+}
 
 const errorRows = ref<UserErrorRequest[]>([])
 const errorLoading = ref(false)
@@ -866,8 +933,8 @@ function resetChartReveal(): void {
   chartRevealFrames.clear()
   chartRevealTimers.forEach((timer) => window.clearTimeout(timer))
   chartRevealTimers.clear()
-  distributionObserver?.disconnect()
-  distributionObserver = null
+  chartObserver?.disconnect()
+  chartObserver = null
   chartRevealed.value = { trend: false, endpoint: false, model: false, group: false }
 }
 
@@ -913,27 +980,50 @@ function revealChartsByFrame(keys: readonly ChartKey[]): void {
  * 没有 IntersectionObserver 时退回「全部按帧放行」，不会把图表留在骨架上。
  */
 function startChartReveal(): void {
-  revealChartsByFrame(ABOVE_FOLD_CHARTS)
-  const row = distributionRowEl.value
-  if (!row || typeof IntersectionObserver === 'undefined') {
-    revealChartsByFrame(BELOW_FOLD_CHARTS)
+  if (typeof IntersectionObserver === 'undefined' || chartEls.size === 0) {
+    revealChartsByFrame(CHART_KEYS)
     return
   }
-  distributionObserver = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return
-    distributionObserver?.disconnect()
-    distributionObserver = null
-    revealChartsByFrame(BELOW_FOLD_CHARTS)
-  }, { rootMargin: '240px' })
-  distributionObserver.observe(row)
+  chartObserver?.disconnect()
+  chartObserver = new IntersectionObserver((entries) => {
+    const visible: ChartKey[] = []
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const key = (entry.target as HTMLElement).dataset.chartKey as ChartKey | undefined
+      if (key && !chartRevealed.value[key]) visible.push(key)
+      chartObserver?.unobserve(entry.target)
+    }
+    for (const key of visible) {
+      if (chartRevealed.value[key]) continue
+      chartRevealed.value[key] = true
+    }
+  }, { threshold: 0.15 })
+  for (const key of CHART_KEYS) {
+    if (chartRevealed.value[key]) continue
+    const el = chartEls.get(key)
+    if (el) {
+      el.dataset.chartKey = key
+      chartObserver.observe(el)
+    }
+  }
+  chartRevealFrames.forEach((handle) => cancelAnimationFrame(handle))
+  chartRevealFrames.clear()
+}
+
+const ensureLogsData = () => {
+  if (logsDataRequested) return
+  logsDataRequested = true
+  void loadFilterOptions()
+  if (activeTab.value === 'errors') void loadErrors()
+  else void loadLogs()
 }
 
 const refreshData = () => {
   resetChartReveal()
-  void loadLogs()
+  // 明细区在首屏下方：挂载后先只画统计与图表，滚到附近（或真正可见）再拉日志与筛选选项。
+  if (logsVisible.value) ensureLogsData()
   // 图表数据到齐后再逐帧放行；各 loader 自己吞掉错误，allSettled 保证不会卡在骨架
   const chartLoads = [loadStats(), loadModelStats(), loadChartData()]
-  if (activeTab.value === 'errors') void loadErrors()
   void Promise.allSettled(chartLoads).then(startChartReveal)
 }
 
@@ -1106,8 +1196,8 @@ const exportToCSV = async () => {
 const ALWAYS_VISIBLE = ['created_at']
 /* 端点和 User-Agent 默认收起，用户可在「显示字段」中开启。 */
 const DEFAULT_HIDDEN_COLUMNS = ['user_agent', 'endpoint']
-/* key 带版本号：默认值调整后老用户的本地缓存不该继续生效 */
-const HIDDEN_COLUMNS_KEY = ['user', 'usage', 'hidden', 'columns', 'v4'].join('-')
+/* 用户端列设置独立存储，与管理端分开 */
+const HIDDEN_COLUMNS_KEY = STORAGE_KEYS.usageHiddenColumns
 
 /* 费用列固定在表格最右侧（横向滚动时始终可见），因此不参与「显示字段」开关。 */
 const PINNED_COLUMNS = ['cost']
@@ -1155,7 +1245,7 @@ const loadSavedColumns = () => {
 // 错误请求 tab 独立列设置(机制同用量列设置,存储互不影响)
 const ERR_ALWAYS_VISIBLE = ['status', 'created_at']
 const ERR_DEFAULT_HIDDEN_COLUMNS = ['endpoint', 'user_agent']
-const ERR_HIDDEN_COLUMNS_KEY = 'user-usage-error-hidden-columns-v2-test'
+const ERR_HIDDEN_COLUMNS_KEY = STORAGE_KEYS.usageErrorHiddenColumns
 
 // key 须与 UserErrorRequestsTable 的 allColumns 一致
 const errAllColumns = computed<Column[]>(() => [
@@ -1235,6 +1325,11 @@ const resetCurrentColumns = () => {
 }
 
 const showColumnDropdown = ref(false)
+function onColumnDropdownOutside(event: MouseEvent): void {
+  if (!showColumnDropdown.value) return
+  const target = event.target as HTMLElement | null
+  if (target && !target.closest('.st-colset')) showColumnDropdown.value = false
+}
 
 // 分布表格最多显示 3 行，更多数据在表格内容区里滚动
 const distributionVisibleRows = 3
@@ -1351,6 +1446,7 @@ onMounted(() => {
   // 图表放行要让开用户的点击/键盘：见 scheduleRevealFrame
   window.addEventListener('pointerdown', noteUserInteraction, { capture: true, passive: true })
   window.addEventListener('keydown', noteUserInteraction, { capture: true })
+  window.addEventListener('click', onColumnDropdownOutside)
   /**
    * 先让外壳和各区块自己的骨架画出去，再去取数。
    *
@@ -1363,14 +1459,29 @@ onMounted(() => {
   firstPaintFrame = requestAnimationFrame(() => {
     firstPaintTimer = setTimeout(() => {
       firstPaintTimer = undefined
-      void loadFilterOptions()
       refreshData()
     }, 0)
   })
+  if (typeof IntersectionObserver !== 'undefined' && logsSectionEl.value) {
+    logsObserver = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      logsVisible.value = true
+      logsObserver?.disconnect()
+      logsObserver = null
+      ensureLogsData()
+    }, { rootMargin: '240px 0px', threshold: 0.01 })
+    logsObserver.observe(logsSectionEl.value)
+  } else {
+    logsVisible.value = true
+    ensureLogsData()
+  }
 })
 
 
 onUnmounted(() => {
+  window.removeEventListener('click', onColumnDropdownOutside)
+  logsObserver?.disconnect()
+  logsObserver = null
   // 被推迟的取数要一起取消：否则切走之后它还会发一轮请求、改一轮状态，
   // 正好压在下一次切换的过渡上，看起来就是「没有过渡、硬切」。
   cancelAnimationFrame(firstPaintFrame)
@@ -1396,6 +1507,7 @@ onUnmounted(() => {
 .usage-charts { padding-block: 0; }
 .usage-charts > .st-shell { container: usage-charts / inline-size; }
 .logs-sec { padding-top: var(--st-console-gap, 16px); display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.logs-placeholder { height: 520px; border-radius: 16px; }
 .logs-sec > .st-shell { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .usage__wrap { display: flex; flex-direction: column; gap: var(--st-console-gap, 16px); flex: 1 1 auto; min-height: 0; }
 /* 日期预设、区间与粒度共用一条工具栏。 */
@@ -1532,7 +1644,46 @@ onUnmounted(() => {
 .charts__distribution { align-items: stretch; }
 /* 趋势行：两张卡片等高；趋势卡不设固定高度，两列时由右边的分布卡决定行高 */
 .charts__trend { align-items: stretch; }
-.chart { min-width: 0; padding: clamp(12px, 1.2vw, 16px); }
+.chart { min-width: 0; min-height: var(--chart-min-h, 0px); padding: clamp(12px, 1.2vw, 16px); }
+/* 未进入视口的图表卡：先用同尺寸骨架占位，避免提前下载 ECharts 运行时。 */
+.chart-pending { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.chart-pending__title { width: min(40%, 160px); height: 16px; border-radius: 6px; }
+.chart-pending__body { width: 100%; height: 176px; border-radius: 12px; }
+/* 图表卡最小高度：按容器宽度分档锁死，让骨架态与真实图表的卡片高度始终一致，
+   避免图表揭示时下方所有内容一起跳动。
+   分档取各宽度下真实图表内容驱动的最大高度并留 1~2px 余量：
+   - 单列窄卡：分布图单列堆叠（趋势 300 / 模型·端点 401 / 分组 362）；
+   - 单列宽卡：分布图并排（均 ≤262）；
+   - 两列窄卡（容器 680–973）：分布图仍堆叠（≤390；≤720 视口表格切换为移动布局时 ≤401）；
+   - 两列宽卡（容器 ≥974）：分布图并排，并固定环图直径，统一 241。 */
+.charts__trend .chart--trend { --chart-min-h: 302px; }
+.charts__trend .chart--distribution { --chart-min-h: 404px; }
+.charts__distribution .chart--endpoint { --chart-min-h: 404px; }
+.charts__distribution .chart--distribution { --chart-min-h: 363px; }
+@container usage-charts (min-width: 477px) and (max-width: 679px) {
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 264px; }
+}
+@container usage-charts (min-width: 680px) and (max-width: 690px) {
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 403px; }
+}
+@container usage-charts (min-width: 691px) and (max-width: 973px) {
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 392px; }
+}
+@container usage-charts (min-width: 974px) {
+  .chart :deep(.distribution-layout) { --distribution-ring: 164px; }
+  .charts__trend .chart--trend,
+  .charts__trend .chart--distribution,
+  .charts__distribution .chart--endpoint,
+  .charts__distribution .chart--distribution { --chart-min-h: 241px; }
+}
 .chart :deep(.chart-box) { gap: 8px; }
 /* 单列（窄屏）时趋势图定高 236px，四张卡各按内容高 */
 .chart--trend :deep(:is(.chart-line, .chart-skeleton, .chart-empty)) { height: 236px; min-height: 0; }
@@ -1581,6 +1732,7 @@ onUnmounted(() => {
 
 .logs__head { margin-bottom: 12px; }
 .st-colset { position: relative; }
+.st-colset__menu--custom { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; }
 /* 浮层根节点 Teleport 到 body，结构样式需要全局选择器；Reka 负责视口避让 */
 /* 根节点不滚动，只有内容区滚动，滚动条留在内容区内 */
 :global(.st-colset__menu) {
@@ -1661,7 +1813,6 @@ onUnmounted(() => {
 .error-state .st-btn { margin-top: 4px; }
 
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding-block: clamp(40px, 6vw, 72px); }
-.empty__mark { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 4px; border-radius: 50%; border: 1px solid var(--st-brand-line); background: var(--st-brand-soft); color: var(--st-brand-text); }
 .empty .st-body { max-width: 42ch; }
 .empty .st-btn { margin-top: 8px; }
 

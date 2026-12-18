@@ -30,7 +30,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Provider } from '@/api/admin/channelMonitor'
-import { getProviderIcon, needsLightIconInDark } from './providerIcons'
+import { ensureProviderIcons, getProviderIcon, needsLightIconInDark } from './providerIconsLazy'
 
 const props = withDefaults(defineProps<{
   provider: Provider | string
@@ -42,6 +42,7 @@ const props = withDefaults(defineProps<{
   brand: false,
 })
 
+ensureProviderIcons()
 const iconInfo = computed(() => getProviderIcon(props.provider))
 
 const brandColor = computed(() => (props.brand ? iconInfo.value?.color : undefined))

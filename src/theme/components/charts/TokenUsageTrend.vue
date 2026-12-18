@@ -46,6 +46,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeUpdating } from '@/utils/theme-transition'
 import { CHART_AUTORESIZE } from '@/theme/utils/chartAutoresize'
+import { chartAnimationEnabled } from '@/theme/utils/chartAnimation'
 import { use as useECharts } from 'echarts/core'
 import { sideTooltipPosition } from './positionTooltip'
 import { SERIES_COLORS } from './seriesColors'
@@ -185,7 +186,7 @@ const lineOption = computed(() => {
   const grid = chartColors.value.grid
   const hitColor = chartColors.value.cacheHitRate
   return {
-    animation: !themeUpdating.value,
+    animation: !themeUpdating.value && chartAnimationEnabled,
     grid: { left: 4, right: 8, top: 8, bottom: 2, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
     tooltip: {
       trigger: 'axis',
@@ -271,7 +272,7 @@ const lineOption = computed(() => {
       // 入场：等其它图的初始化任务跑完再开始画线。
       // 折线图先出现（~180ms）就开画，而后面三张分布图要到 ~440ms / ~510ms 才初始化
       // （各是一次 60~100ms 的任务）—— 两次都压在 1s 的绘制动画上，观感就是「画到一半卡一下」。
-      .map((item) => ({ ...item.series, animationDelay: TREND_ENTRANCE_DELAY })),
+      .map((item) => ({ ...item.series, animationDelay: chartAnimationEnabled ? TREND_ENTRANCE_DELAY : 0 })),
   }
 })
 function formatTokens(value: number): string {
@@ -295,11 +296,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading ?? false))
 .chart-box__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .chart-box__title { margin: 0; font-family: var(--st-font-display); font-size: 0.95rem; font-weight: 600; letter-spacing: -0.02em; color: var(--st-ink); }
 .chart-box__title--mb { margin-bottom: 2px; }
-.chart-toggle { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--st-line); background: var(--st-bg-soft); }
-.chart-tab { height: 26px; padding-inline: 10px; border: 0; border-radius: 999px; background: transparent; font-family: inherit; font-size: 0.75rem; color: var(--st-ink-2); cursor: pointer; transition: background-color var(--st-t) var(--st-ease), color var(--st-t) var(--st-ease); }
-.chart-tab:hover { color: var(--st-ink); }
-.chart-tab--active { background: var(--st-bg); color: var(--st-ink); box-shadow: var(--st-shadow-1); }
-.chart-tab--idle { color: var(--st-ink-2); }
 .chart-body { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
 .chart-doughnut { width: 100%; max-width: 190px; height: 190px; flex-shrink: 0; }
 .chart-tablewrap { width: 100%; min-width: 0; max-height: 220px; overflow: auto; flex: 1; }
@@ -334,7 +330,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading ?? false))
   .chart-doughnut { width: 190px; }
 }
 @media (max-width: 520px) {
-  .chart-tab { height: 24px; padding-inline: 8px; font-size: 0.7rem; }
   .chart-table { font-size: 0.7rem; }
 }
 @media (max-width: 720px) {
@@ -345,7 +340,6 @@ const { showSkeleton } = useSkeleton(computed(() => props.loading ?? false))
   .chart-table td:first-child { grid-column: 1 / -1; margin-bottom: 2px; font-weight: 600; color: var(--st-ink); }
   .chart-table td::before { content: attr(data-label); margin-right: 4px; font-size: 0.75rem; color: var(--st-ink-3); }
   .chart-table td:first-child::before { content: none; }
-  .chart-tab { height: 44px; }
 }
 .chart-skeleton { display: flex; flex-direction: column; gap: 10px; justify-content: center; min-height: 190px; padding: 8px 0; }
 .chart-skeleton__row { display: block; height: 14px; border-radius: 999px; }

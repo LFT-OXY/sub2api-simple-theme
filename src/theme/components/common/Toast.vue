@@ -101,9 +101,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
-import Icon from '@/theme/components/icons/Icon.vue'
+// 没有提示时不下载图标表（约 22 kB），避免进首屏入口。
+const Icon = defineAsyncComponent(() => import('@/theme/components/icons/Icon.vue'))
 import { useAppStore } from '@/stores/app'
 import type { Toast } from '@/types'
 
@@ -253,7 +254,7 @@ const removeToast = (id: string) => {
 }
 
 .st-toast-pill-enter-active { transition: opacity 180ms ease-out, transform 180ms ease-out; }
-.st-toast-pill-enter-from { opacity: 0; transform: translateY(8px); }
+.st-toast-pill-enter-from { opacity: 1; transform: translateY(8px); }
 .st-toast-pill-leave-active { transition: opacity 140ms ease-in, transform 140ms ease-in; }
 .st-toast-pill-leave-to { opacity: 0; transform: translateY(6px); }
 

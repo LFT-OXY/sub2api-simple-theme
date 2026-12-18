@@ -59,7 +59,7 @@ export function claimAuthEntry(cur: 'login' | 'register'): 'none' | 'left' | 'ri
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { readIndicatorBox, useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
 import { useAuthCopy } from '@/composables/copy/auth'
@@ -203,13 +203,6 @@ onMounted(() => {
   .auth__body-in--from-right { animation: none; }
   .auth__tabs-glider.is-moving { transition: none; }
 }
-/* 登录/注册切换直接显示，不做上移动画 */
-.auth__card :deep(.st-reveal) {
-  animation: none !important;
-  opacity: 1;
-  transform: none;
-}
-
 .auth__tabs {
   position: relative;
   display: grid;

@@ -4,10 +4,10 @@
       <div class="st-shell ku__wrap">
         <div class="ku-hero" :class="{ 'ku-hero--results': showResults }">
           <header class="ku-head">
-            <h1 class="st-display-2 st-reveal" style="--i: 1">{{ t('keyUsage.title') }}</h1>
+            <h1 class="st-display-2">{{ t('keyUsage.title') }}</h1>
           </header>
 
-          <div class="st-card st-card--pad st-card--halo ku-query st-reveal" style="--i: 2">
+          <div class="st-card st-card--pad st-card--halo ku-query">
             <form class="flex flex-col gap-2.5" @submit.prevent="queryKey">
               <div class="relative flex items-center min-w-0">
                 <span class="ku-field__icon"><Icon name="lock" size="md" /></span>
@@ -75,7 +75,7 @@
           </div>
 
           <template v-else-if="resultData">
-            <header class="ku-results__head st-reveal">
+            <header class="ku-results__head">
               <div>
                 <p class="st-eyebrow">{{ c('keyUsage.resultTitle') }}</p>
                 <h2 class="st-display-3">{{ statusInfo?.label || t('keyUsage.walletBalance') }}</h2>
@@ -91,8 +91,7 @@
               <article
                 v-for="(ring, i) in ringItems"
                 :key="i"
-                class="st-card st-card--pad st-card--lift st-reveal flex flex-col gap-2.5 min-w-0"
-                :style="{ '--i': i + 1 }"
+                class="st-card st-card--pad st-card--lift flex flex-col gap-2.5 min-w-0"
               >
                 <header class="flex items-center justify-between gap-2.5">
                   <h2 class="st-eyebrow">{{ ring.title }}</h2>
@@ -152,7 +151,7 @@
               <button type="button" class="st-btn st-btn--primary st-btn--sm" @click="queryKey">{{ c('keyUsage.retry') }}</button>
             </div>
 
-            <section v-if="detailRows.length > 0" class="st-card ku-card st-reveal">
+            <section v-if="detailRows.length > 0" class="st-card ku-card">
               <header class="ku-card__head">
                 <h2 class="st-display-4">{{ t('keyUsage.detailInfo') }}</h2>
               </header>
@@ -164,7 +163,7 @@
               </div>
             </section>
 
-            <section v-if="usageStatCells.length > 0" class="st-card ku-card st-reveal">
+            <section v-if="usageStatCells.length > 0" class="st-card ku-card">
               <header class="ku-card__head">
                 <h2 class="st-display-4">{{ t('keyUsage.tokenStats') }}</h2>
               </header>
@@ -176,7 +175,7 @@
               </div>
             </section>
 
-            <section v-if="showDailyUsage" class="st-card ku-card st-reveal">
+            <section v-if="showDailyUsage" class="st-card ku-card">
               <header class="ku-card__head flex flex-wrap items-center justify-between gap-2.5">
                 <h2 class="st-display-4">{{ t('keyUsage.dailyDetail') }}</h2>
                 <SegmentedControl :model-value="dailyUsageDays" :options="dailyUsageOptions"
@@ -205,7 +204,7 @@
               <p v-else class="ku-empty-line">{{ t('keyUsage.noDailyUsage') }}</p>
             </section>
 
-            <section v-if="modelStats.length > 0" class="st-card ku-card st-reveal">
+            <section v-if="modelStats.length > 0" class="st-card ku-card">
               <header class="ku-card__head">
                 <h2 class="st-display-4">{{ t('keyUsage.modelStats') }}</h2>
               </header>
@@ -238,11 +237,11 @@ import { useSkeleton } from '@/composables/useSkeleton'
 import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import Icon from '@/theme/components/icons/Icon.vue'
 import UserShell from '@/theme/components/shell/UserShell.vue'
-import { buildGatewayUrl } from '@/api/client'
+import { buildGatewayUrl } from '@/api/url'
 import { useBillingCopy } from '@/composables/copy/billing'
 import { formatRemainingTime } from '@/theme/utils/relativeTime'
 import { formatDateLocalInput } from '@/utils/format'

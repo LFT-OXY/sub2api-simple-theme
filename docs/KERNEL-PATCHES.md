@@ -21,6 +21,9 @@
 | `i18n/locales/en/index.ts` | `admin` 改为引入 `admin/base` 子集 | 同上 |
 | `i18n/locales/zh/admin/index.ts` | 合并 `base` 子集，保持命名空间完整 | 懒加载全量后仍覆盖首屏那部分 |
 | `i18n/locales/en/admin/index.ts` | 合并 `base` 子集，保持命名空间完整 | 同上 |
+| `i18n/locales/en/admin/audit.ts` | 移除未被源码引用的文案 key | 精简语言包 |
+| `i18n/locales/en/admin/ops.ts` | 移除未被源码引用的文案 key | 精简语言包 |
+| `i18n/locales/zh/admin/audit.ts` | 移除未被源码引用的文案 key | 精简语言包 |
 | `i18n/locales/en/admin/accounts.ts` | `admin.accounts.cacheTTLOverride.hint` 术语统一为 cache write | 缓存 Token 文案统一为 Cache Write |
 | `i18n/locales/en/admin/channels.ts` | 渠道定价短标签统一为 Cache Write / Cache Read | 移除 Cache W / Cache R 等同一概念的不同写法 |
 | `i18n/locales/en/admin/overview.ts` | Claude Max 模拟说明中的 `1h cache creation` 改为 `1h cache write` | 缓存 Token 文案统一为 Cache Write |
@@ -44,9 +47,13 @@
 | `i18n/locales/zh/dashboard.ts` | 同步密钥、兑换、订阅、活动、快捷导入等用户端 key；缓存 Token 与命中率统一为「缓存写入 / 缓存命中率」；价格、推理强度、首 Token 与计费模式术语统一为「基准价 / 当前价 / 官方参考价 / 推理强度 / 首 Token / 按次 / 按图片」；模型广场分组高峰提示精简 | 与英文 key 对应；同一概念使用同一表述 |
 | `i18n/locales/zh/landing.ts` | 同步 `keyUsage.errors`；keyUsage 缓存文案统一为「缓存写入」；Token 单位统一为「Token」、计费类型统一为「计费类型」 | 与英文 key 对应；同一概念使用同一表述 |
 | `i18n/locales/zh/misc.ts` | 同步 `announcements.detail`；分组引导中的「原价计费」改为「基准价计费」 | 与英文 key 对应；价格术语统一 |
+| `stores/adminCompliance.ts` | `adminComplianceAPI` 改为在 `fetch()` / `accept()` 内动态 import | 合规 API 不进入首屏入口 |
 | `stores/adminSettings.ts` | `adminAPI` 改为在 `fetch()` 内动态 import | 整棵管理端 API 不再进入首屏入口 |
-| `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()` | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知 |
-| `stores/announcements.ts` | 移除弹窗队列，只取最新一条未读公告 | 避免旧公告重复弹出 |
+| `stores/auth.ts` | 认证 / Passkey API 改为按需动态 import；启动时的用户信息刷新推迟到首屏绘制后的空闲时间 | 登录与刷新逻辑不进入首屏关键路径 |
+| `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()`；`fetchPublicSettings()` 复用 `index.html` 提前发起的公开配置预取，失败回退接口 | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知；公开配置与入口并行加载，缩短首屏等待 |
+| `stores/payment.ts` | `paymentAPI` 改为动态 import + Proxy 代理按需加载方法 | 支付 API 不进入首屏入口 |
+| `stores/subscriptions.ts` | `subscriptionsAPI` 改为在 `fetchActiveSubscriptions()` 内动态 import | 订阅 API 不进入首屏入口 |
+| `stores/announcements.ts` | 移除弹窗队列，只取最新一条未读公告；`fetchAnnouncements()` 复用 `index.html` 提前发起的公告预取，失败回退接口 | 避免旧公告重复弹出；登录态首屏公告提前加载，避免数据型 LCP 等待 |
 | `types/index.ts` | `PublicSettings` 增加 `purchase_subscription_enabled` | 控制购买订阅入口；字段由后端提供，需求登记见 `docs/UI-REQUESTS.md` |
 | `utils/format.ts` | `formatCurrency` 使用 `narrowSymbol` | 中文环境统一显示 `$` |
 | `utils/keyGroupProviders.ts` | 增加 `groupMatchesKeyProvider`，`composite` 匹配所有厂商 | 创建密钥时可选混合平台分组 |
@@ -58,12 +65,13 @@
 
 以下文件上游没有，不计入补丁：
 
-- `composables/copy/{auth,billing,misc,userCore}.ts`
+- `composables/copy/{auth,billing,misc,miscAction,miscAffiliate,miscChannels,miscGuide,miscLegal,miscNotFound,miscPlaza,miscShared,miscStatus,simpleHome,simpleHomeHero,userCore,consoleTour}.ts`
 - `i18n/locales/{zh,en}/admin/base.ts`（用户端引用的管理端文案子集）
-- `i18n/localeKey.ts`（语言偏好存储键，i18n 与构建期预载脚本共用）
-- `composables/{useBoundaryFloating,useNavLinks,useSimpleCopy,useTabBarNav,useUserShell}.ts`
-- `constants/onboardingSteps.ts`、`i18n/syncDocumentTitle.ts`
-- `utils/{agentImport,attribution,attribution.generated,theme-transition}.ts`
+- `i18n/locales/{zh,en}/core.ts`、`i18n/locales/{zh,en}/packs/*.ts`、`i18n/locales/{zh,en}/parts/**/*.ts`（按路由预载拆分语言包）
+- `i18n/{localeKey,routePacks,syncDocumentTitle,vueI18nShim}.ts`（语言偏好键、路由语言包映射、标题同步、轻量 i18n 兼容层）
+- `composables/{tourSandboxBridge,useBoundaryFloating,useNavLinks,useSimpleCopy,useSkeleton,useTabBarNav,useUserShell}.ts`
+- `constants/onboardingSteps.ts`
+- `utils/{agentImport,apiPrefetch,authHelpers,setupStatus,theme-transition,attribution,attribution.generated,wechatOAuth}.ts`
 
 ## 校验
 

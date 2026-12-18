@@ -1,5 +1,6 @@
 <template>
   <!-- 用户端公告弹窗：reka Dialog 负责焦点陷阱 / Esc / 遮罩点击；外观仍是 ann-modal* -->
+  <ConfigProvider :scroll-body="false">
   <DialogRoot :open="userOpen" @update:open="onOpenChange">
     <DialogPortal>
       <DialogOverlay as-child>
@@ -59,6 +60,7 @@
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
+  </ConfigProvider>
 
   <!-- 管理端：保持原始结构与配色（管理端界面冻结） -->
   <Teleport to="body">
@@ -155,7 +157,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { DialogContent, DialogOverlay, DialogPortal, DialogRoot } from 'reka-ui'
+import { ConfigProvider, DialogContent, DialogOverlay, DialogPortal, DialogRoot } from 'reka-ui'
 import { renderAnnouncementHtml } from '@/theme/utils/announcementMarkdown'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeWithDateTime } from '@/utils/format'

@@ -1,8 +1,7 @@
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
-    title: '渠道监控',
-    updating: '正在更新数据',
+        updating: '正在更新数据',
     updatedTo: '更新于 {time}',
     partialCoverage: '部分历史覆盖',
     bootstrap: {
@@ -15,9 +14,7 @@ export default {
     timeRange: '时间范围',
     wheelZoomModifier: 'Alt + 滚轮缩放',
     clearFilters: '重置',
-    refreshingFilters: '筛选条件已变化，正在刷新矩阵、趋势和明细…',
-    switchingData: '正在切换筛选数据…',
-    summaryAria: '筛选范围整体汇总',
+            summaryAria: '筛选范围整体汇总',
     loadFailed: '渠道监控加载失败',
     detailLoadFailed: '渠道监控明细加载失败',
     otherModels: '其他模型',
@@ -38,23 +35,19 @@ export default {
     tabs: { aria: '明细维度', models: '模型', errors: '错误原因', users: '用户排行' },
     metrics: {
       rpm: 'RPM',
-      tpm: 'TPM',
-      tps: '每秒 Token',
+            tps: '每秒 Token',
       rpmDetail: '每分钟请求数',
-      tpmDetail: '每分钟 Token 数',
-      tpsDetail: '由 TPM ÷ 60 换算',
+            tpsDetail: '由 TPM ÷ 60 换算',
       errorRate: '错误率',
       ttft: '首 Token',
       ttftP50: '首 Token P50',
-      durationP50: '请求时长 P50',
-      cacheRate: '缓存命中率',
+            cacheRate: '缓存命中率',
       cacheDetail: '缓存读取占比',
       successRate: '成功率',
       successRateValue: '成功率 {value}',
       errorRateValue: '错误率 {value}',
       rpmValue: 'RPM {value}',
-      tpmValue: 'TPM {value}',
-      tpsValue: '每秒 Token {value}',
+            tpsValue: '每秒 Token {value}',
       ttftValue: '首 Token {value}',
       durationValue: '请求时长 {value}',
       cacheRateValue: '缓存命中率 {value}',
@@ -68,7 +61,7 @@ export default {
     chart: {
       title: '可用性趋势', description: '平滑趋势：错误率 · 首 Token P50 · 缓存命中率', emptyTitle: '当前筛选窗口没有趋势数据', errorLegend: '错误率（左轴 %）', cacheLegend: '缓存命中率（左轴 %）', ttftLegend: '首 Token P50（右轴）', errorDataset: '错误率趋势 %', cacheDataset: '缓存命中率趋势 %', ttftDataset: '首 Token 趋势 P50 (ms)', percentAxis: '比率 %', resetZoom: '重置缩放'
     },
-    errorDetail: { http: 'HTTP {code}', upstream: '上游 {code}', noMessage: '无错误消息', empty: '仅展示分类占比（样本消息仅管理员可见）' },
+    errorDetail: { empty: '仅展示分类占比（样本消息仅管理员可见）' },
     errorCategories: {
       content_policy: '内容策略', authentication: '认证失败', context_limit: '上下文超限', invalid_request: '请求格式', model_unsupported: '模型不支持', group_access: '分组权限', quota_or_balance: '额度或余额', account_pool_unavailable: '账号池不可用', rate_or_capacity: '限流或容量', timeout: '超时', transport_or_stream: '传输或流', upstream_forbidden: '上游拒绝', not_found: '资源不存在', client_cancelled: '客户端取消', upstream_5xx: '上游 5xx', internal: '内部错误', other: '其他'
     },

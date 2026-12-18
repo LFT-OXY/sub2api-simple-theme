@@ -82,7 +82,7 @@ dev server **不做类型检查**：原先由 `vite-plugin-checker` 在启动时
 | `bun scripts/dev/assert-layout.ts` | 布局断言（溢出、列数、尺寸、可见性），输出一行 JSON |
 | `bun scripts/dev/verify.ts` | 多路由多断点巡检，报告溢出与 console 错误 |
 | `bun scripts/dev/visual-diff.ts` | 视觉基线比对，只报告变化的页面组合 |
-| `bun scripts/dev/shot.ts` | 无头浏览器截图，支持 `--clip` 与 `--max-width` |
+| `bun scripts/dev/shot.ts` | 无头浏览器截图，支持 `--clip`、`--max-width`、`--locale`、`--dpr` 与 `--full-page` |
 | `bun scripts/dev/montage.ts` | 多张截图拼成网格图 |
 | `bun run a11y` | 可访问性扫描 |
 | `bun run size:report` | 构建产物体积报告 |
@@ -178,6 +178,8 @@ src/
 | 改接口调用 | **不改** `src/api/**`，改用 store 或登记 [UI-REQUESTS.md](./UI-REQUESTS.md) |
 
 用量明细、API 密钥和我的订单在没有用户端分页偏好时默认每页 10 条。用户端分页组件把手动选择保存到独立的浏览器偏好，不读取或覆盖管理端使用的通用分页记录。
+
+用户端 Simple Theme 自有本地存储键统一使用 `simple-theme-<字段名>` 前缀，集中定义在 `src/theme/utils/storageKeys.ts`，不要新增 `st-console-` 等历史前缀；后端契约键（`auth_token`、`auth_user` 等）、共享键（`theme`、语言偏好）和管理端键不在此列。引导状态按浏览器维度记录，不按用户 ID 分桶。
 
 ---
 

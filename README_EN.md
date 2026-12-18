@@ -42,22 +42,41 @@ Tech stack: Vue 3 + TypeScript + Vite 7 + Pinia + Tailwind CSS + Reka UI + Bun 1
 ## Screenshots
 
 Follows the system theme by default (light when the system is light); you can also toggle light / dark in the top bar.
+Screenshots are localized: this English README uses the English UI, and the [Chinese README](README.md) uses the Chinese UI.
 
-| Desktop · light (default) | Desktop · dark |
-| --- | --- |
-| ![Home · light](docs/screenshots/home-light.png) | ![Home · dark](docs/screenshots/home-dark.png) |
+### Desktop
 
-| Mobile · light | Mobile · dark |
+| Home · light (default) | Home · dark |
 | --- | --- |
-| ![Home · mobile light](docs/screenshots/home-mobile-light.png) | ![Home · mobile dark](docs/screenshots/home-mobile-dark.png) |
+| ![Home · light](docs/screenshots/en/desktop/home-light.png) | ![Home · dark](docs/screenshots/en/desktop/home-dark.png) |
 
 | Dashboard | API keys |
 | --- | --- |
-| ![Dashboard](docs/screenshots/dashboard.png) | ![API keys](docs/screenshots/keys.png) |
+| ![Dashboard](docs/screenshots/en/desktop/dashboard.png) | ![API keys](docs/screenshots/en/desktop/keys.png) |
 
-| Usage records | Login |
+| Usage records | Model plaza |
 | --- | --- |
-| ![Usage records](docs/screenshots/usage.png) | ![Login](docs/screenshots/login.png) |
+| ![Usage records](docs/screenshots/en/desktop/usage.png) | ![Model plaza](docs/screenshots/en/desktop/model-plaza.png) |
+
+| Available channels | Login |
+| --- | --- |
+| ![Available channels](docs/screenshots/en/desktop/channels.png) | ![Login](docs/screenshots/en/desktop/login.png) |
+
+### Mobile
+
+> Mobile is shown separately from desktop: captured at a 390×844 viewport (2x), covering the home page, main console pages and sign-in.
+
+| Home · light | Home · dark |
+| --- | --- |
+| ![Home · mobile light](docs/screenshots/en/mobile/home-light.png) | ![Home · mobile dark](docs/screenshots/en/mobile/home-dark.png) |
+
+| Dashboard | API keys | Usage records |
+| --- | --- | --- |
+| ![Dashboard · mobile](docs/screenshots/en/mobile/dashboard.png) | ![API keys · mobile](docs/screenshots/en/mobile/keys.png) | ![Usage records · mobile](docs/screenshots/en/mobile/usage.png) |
+
+| Model plaza | Available channels | Login |
+| --- | --- | --- |
+| ![Model plaza · mobile](docs/screenshots/en/mobile/model-plaza.png) | ![Available channels · mobile](docs/screenshots/en/mobile/channels.png) | ![Login · mobile](docs/screenshots/en/mobile/login.png) |
 
 > Contact details, domains, keys and accounts in the screenshots are all fictitious.
 

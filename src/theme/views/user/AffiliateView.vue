@@ -270,18 +270,43 @@
   </UserShell>
 </template>
 
+<script lang="ts">
+import type { UserAffiliateDetail } from '@/types'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+
+type UserApi = typeof import('@/api/user')['default']
+let userApiPromise: Promise<UserApi> | null = null
+function loadUserAPI(): Promise<UserApi> {
+  if (!userApiPromise) userApiPromise = import('@/api/user').then((mod) => mod.default)
+  return userApiPromise
+}
+function fetchAffiliateDetail(): Promise<UserAffiliateDetail> {
+  return loadUserAPI().then((api) => api.getAffiliateDetail())
+}
+
+// 路由 chunk 加载即发起/复用首屏数据请求（优先复用 HTML 阶段的预取），挂载后的首次加载直接复用该 Promise。
+let initialDetailRequest: Promise<UserAffiliateDetail> | null =
+  prefetchedOr<UserAffiliateDetail>('/user/aff', fetchAffiliateDetail) ?? fetchAffiliateDetail()
+initialDetailRequest.catch(() => {})
+function takeInitialDetailRequest(): Promise<UserAffiliateDetail> {
+  const request = initialDetailRequest
+    ?? prefetchedOr<UserAffiliateDetail>('/user/aff', fetchAffiliateDetail)
+    ?? fetchAffiliateDetail()
+  initialDetailRequest = null
+  return request
+}
+</script>
+
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
-import userAPI from '@/api/user'
-import type { UserAffiliateDetail } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscAffiliate'
 import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -340,7 +365,10 @@ async function loadAffiliateDetail(silent = false): Promise<void> {
   }
   errorMessage.value = ''
   try {
-    detail.value = await userAPI.getAffiliateDetail()
+    const request = silent
+      ? loadUserAPI().then((api) => api.getAffiliateDetail())
+      : takeInitialDetailRequest()
+    detail.value = await request
   } catch (error) {
     const message = extractApiErrorMessage(error, t('affiliate.loadFailed'))
     errorMessage.value = message
@@ -368,7 +396,8 @@ async function transferQuota(): Promise<void> {
   if (!detail.value || detail.value.aff_quota <= 0 || transferring.value) return
   transferring.value = true
   try {
-    const resp = await userAPI.transferAffiliateQuota()
+    const api = await loadUserAPI()
+    const resp = await api.transferAffiliateQuota()
     appStore.showSuccess(t('affiliate.transfer.success', { amount: formatCurrency(resp.transferred_quota) }))
     await Promise.all([
       loadAffiliateDetail(true),
@@ -392,9 +421,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .aff { padding-top: clamp(8px, 1vw, 12px); }
-.aff__hero { max-width: 58ch; margin-bottom: clamp(24px, 3.4vw, 40px); }
-.aff__title { margin-top: 14px; }
-.aff__lede { margin-top: 14px; }
 .aff .st-card { box-shadow: var(--st-shadow-2); }
 .aff .st-pill { font-size: 0.75rem; }
 .aff .st-btn { min-height: 44px; }
@@ -416,7 +442,6 @@ onBeforeUnmount(() => {
 }
 .aff__value--accent { color: var(--st-brand-text); }
 .aff__hint { font-size: 0.76rem; line-height: 1.6; color: var(--st-ink-3); }
-.aff__hint--quiet { color: var(--st-ink-3); }
 .aff__hint--warn { color: var(--st-warn); }
 
 .aff__transfer {
@@ -526,7 +551,6 @@ onBeforeUnmount(() => {
   border-radius: var(--st-r-md);
 }
 .aff__empty-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--st-line); color: var(--st-ink-3); }
-.aff__empty-btn { min-height: 44px; min-width: 180px; margin-top: 4px; }
 
 /* ---- 状态 ---- */
 .aff__state {
@@ -591,7 +615,6 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .aff__transfer { flex-direction: column; align-items: stretch; }
   .aff__transfer .st-btn { width: 100%; }
-  .aff__empty-btn { width: 100%; }
 
   /* 窄屏：复制按钮换到下一行，避免和长链接互相挤压 */
   .aff__valuebox { flex-wrap: wrap; }

@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
-import {
-  list as listChannelMonitorViews,
-  type UserMonitorView,
-} from '@/api/channelMonitor'
+import type { UserMonitorView } from '@/api/channelMonitor'
+import { takeInitialChannelMonitors } from '@/theme/utils/prefetchChannelMonitors'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import ChannelStatusListView from '@/theme/components/user/ChannelStatusListView.vue'
-import MonitorDetailDialog from '@/theme/components/user/MonitorDetailDialog.vue'
+// 详情弹窗只在点击列表项后出现，异步加载避免进入首屏 chunk。
+const MonitorDetailDialog = defineAsyncComponent(() => import('@/theme/components/user/MonitorDetailDialog.vue'))
 import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL } from '@/constants/channelMonitor'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscStatus'
 
 const { t, locale } = useI18n()
 const { c } = useMiscCopy()
@@ -25,9 +24,11 @@ const loading = ref(false)
 const updatedAt = shallowRef('')
 const loadError = ref(false)
 const showDetail = ref(false)
+const detailDialogMounted = ref(false)
 const detailTarget = ref<UserMonitorView | null>(null)
 
 let abortController: AbortController | null = null
+let useInitialMonitors = true
 
 const autoRefresh = useAutoRefresh({
   storageKey: 'channel-status-auto-refresh',
@@ -76,7 +77,9 @@ async function reload(silent = false) {
   abortController = ctrl
   if (!silent) loading.value = true
   try {
-    const res = await listChannelMonitorViews({ signal: ctrl.signal })
+    const res = useInitialMonitors
+      ? await (useInitialMonitors = false, takeInitialChannelMonitors())
+      : await import('@/api/channelMonitor').then((mod) => mod.list({ signal: ctrl.signal }))
     if (ctrl.signal.aborted || abortController !== ctrl) return
     items.value = res.items || []
     updatedAt.value = new Date().toISOString()
@@ -107,6 +110,7 @@ function toggleAutoRefresh() {
 function openDetail(row: UserMonitorView) {
   // 立即打开弹窗并进入加载态，避免等待详情接口时点击无反馈。
   detailTarget.value = row
+  detailDialogMounted.value = true
   showDetail.value = true
 }
 
@@ -242,6 +246,7 @@ onBeforeUnmount(() => {
     </section>
 
     <MonitorDetailDialog
+      v-if="detailDialogMounted"
       :show="showDetail"
       :monitor-id="detailTarget?.id ?? null"
       :title="detailTitle"

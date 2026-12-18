@@ -5,7 +5,8 @@
  *
  * 用法:
  *   bun scripts/dev/shot.ts --url http://localhost:3000/home --out .tmp-shots/home.png
- *     [--width 1440] [--height 900] [--wait 1200] [--theme dark|light] [--token <jwt>] [--user <json>]
+ *     [--width 1440] [--height 900] [--wait 1200] [--theme dark|light] [--locale zh|en]
+ *     [--dpr 1] [--full-page] [--token <jwt>] [--user <json>]
  *
  * 实现要点:
  *   - 用 msedge.exe --headless=new 起一个独立临时 profile，CDP over WebSocket（全局 WebSocket）驱动；
@@ -23,6 +24,7 @@ import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { LOCALE_STORAGE_KEY } from '../../src/i18n/localeKey'
 
 const EDGE_PATH = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 
@@ -30,6 +32,7 @@ const LS_TOKEN = 'auth_token'
 const LS_USER = 'auth_user'
 const LS_TOKEN_EXPIRES_AT = 'token_expires_at'
 const LS_THEME = 'theme'
+const LS_LOCALE = LOCALE_STORAGE_KEY
 const TOKEN_LIFETIME_MS = 400 * 24 * 60 * 60 * 1000
 const STUB_USER = { id: 0, username: 'dev-screenshot', email: 'dev@example.invalid', role: 'user' }
 
@@ -49,6 +52,9 @@ const USAGE = [
   '  --height <px>          视口高，默认 900',
   '  --wait <ms>            页面 load 之后再等多久，默认 1200',
   '  --theme dark|light     写入 localStorage.theme（src/main.ts 的键名）',
+  '  --locale zh|en         写入语言偏好（src/i18n/localeKey.ts 的键名）',
+  '  --dpr <number>         设备像素比，默认 1（移动端常用 2，输出 2x 图）',
+  '  --full-page            截取整页（先滚动触发懒显/入场动画，再按页面高度截图）',
   '  --token <jwt>          写入 localStorage.auth_token（同时写入远期 token_expires_at）',
   '  --user <json|@file>    写入 localStorage.auth_user（用户对象 JSON；auth.ts 需要它才恢复登录态）',
   '',
@@ -69,6 +75,9 @@ interface Options {
   height: number
   wait: number
   theme: 'dark' | 'light' | null
+  locale: 'zh' | 'en' | null
+  dpr: number
+  fullPage: boolean
   token: string | null
   user: Record<string, unknown> | null
   /** 只截这块区域（CSS 像素），用来裁掉无关内容、减少图片体积 */
@@ -86,6 +95,9 @@ interface RawOptions {
   height: number | string
   wait: number | string
   theme: string | null
+  locale: string | null
+  dpr: string | null
+  'full-page': string | null
   token: string | null
   user: string | Record<string, unknown> | null
   clip: string | null
@@ -98,6 +110,7 @@ interface InjectOptions {
   token: string | null
   userJson: string | null
   theme: string | null
+  locale: string | null
 }
 
 /** 回读 localStorage 的结果 */
@@ -105,6 +118,7 @@ interface ReadBack {
   token: string | null
   user: string | null
   theme: string | null
+  locale: string | null
   expiresAt: string | null
 }
 
@@ -170,6 +184,9 @@ interface ShotSummary {
   width: number
   height: number
   theme: string | null
+  locale: string | null
+  dpr: number
+  fullPage: boolean
   tokenInjected: boolean
   userInjected: boolean
   storage: ReadBack | null
@@ -194,6 +211,9 @@ function parseArgs(argv: string[]): RawOptions {
     height: DEFAULTS.height,
     wait: DEFAULTS.wait,
     theme: null,
+    locale: null,
+    dpr: null,
+    'full-page': null,
     token: null,
     user: null,
     clip: null,
@@ -201,12 +221,16 @@ function parseArgs(argv: string[]): RawOptions {
     help: false
   }
 
-  const known = ['url', 'out', 'width', 'height', 'wait', 'theme', 'token', 'user', 'clip', 'max-width']
+  const known = ['url', 'out', 'width', 'height', 'wait', 'theme', 'locale', 'dpr', 'full-page', 'token', 'user', 'clip', 'max-width']
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') {
       opts.help = true
+      continue
+    }
+    if (arg === '--full-page') {
+      opts['full-page'] = 'true'
       continue
     }
     if (!arg.startsWith('--')) fail('无法识别的参数: ' + arg)
@@ -250,6 +274,9 @@ function normalizeArgs(raw: RawOptions): Options {
     height: toPositiveInt(raw.height, '--height'),
     wait: toPositiveInt(raw.wait, '--wait', true),
     theme: null,
+    locale: null,
+    dpr: 1,
+    fullPage: raw['full-page'] === 'true',
     token: raw.token,
     user: null,
     clip: null,
@@ -266,6 +293,19 @@ function normalizeArgs(raw: RawOptions): Options {
     if (raw.theme !== 'dark' && raw.theme !== 'light') fail('--theme 只能是 dark 或 light')
     opts.theme = raw.theme
   }
+
+  if (raw.locale !== null) {
+    if (raw.locale !== 'zh' && raw.locale !== 'en') fail('--locale 只能是 zh 或 en')
+    opts.locale = raw.locale
+  }
+
+  if (raw.dpr !== null) {
+    const dpr = Number(raw.dpr)
+    if (!Number.isFinite(dpr) || dpr <= 0 || dpr > 3) fail('--dpr 需要 0 到 3 之间的数字，收到: ' + raw.dpr)
+    opts.dpr = dpr
+  }
+
+  if (opts.fullPage && raw.clip !== null) fail('--clip 与 --full-page 不能同时使用')
 
   if (raw.clip !== null) {
     const parts = raw.clip.split(',').map((v) => Number(v.trim()))
@@ -603,7 +643,8 @@ async function settlePage(session: CdpSession): Promise<void> {
 async function captureScreenshot(
   session: CdpSession,
   timeoutMs: number,
-  clip: { x: number; y: number; width: number; height: number } | null = null
+  clip: { x: number; y: number; width: number; height: number } | null = null,
+  captureBeyondViewport = false
 ): Promise<string> {
   let lastError: Error | null = null
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -611,7 +652,7 @@ async function captureScreenshot(
       const shot = await session.send(
         'Page.captureScreenshot',
         clip
-          ? { format: 'png', fromSurface: true, captureBeyondViewport: false, clip: { ...clip, scale: 1 } }
+          ? { format: 'png', fromSurface: true, captureBeyondViewport, clip: { ...clip, scale: 1 } }
           : { format: 'png', fromSurface: true, captureBeyondViewport: false },
         timeoutMs
       )
@@ -646,6 +687,10 @@ function buildInjectExpression(options: InjectOptions): string | null {
     statements.push('localStorage.setItem(' + JSON.stringify(LS_THEME) + ', ' + JSON.stringify(options.theme) + ')')
   }
 
+  if (options.locale) {
+    statements.push('localStorage.setItem(' + JSON.stringify(LS_LOCALE) + ', ' + JSON.stringify(options.locale) + ')')
+  }
+
   if (statements.length === 0) return null
   return '(function () { ' + statements.join('; ') + '; return true })()'
 }
@@ -656,6 +701,7 @@ function buildReadBackExpression(): string {
     'token: localStorage.getItem(' + JSON.stringify(LS_TOKEN) + '), ' +
     'user: localStorage.getItem(' + JSON.stringify(LS_USER) + '), ' +
     'theme: localStorage.getItem(' + JSON.stringify(LS_THEME) + '), ' +
+    'locale: localStorage.getItem(' + JSON.stringify(LS_LOCALE) + '), ' +
     'expiresAt: localStorage.getItem(' + JSON.stringify(LS_TOKEN_EXPIRES_AT) + ')' +
     ' } })()'
   )
@@ -749,13 +795,19 @@ async function main(): Promise<number> {
         width: opts.width,
         height: opts.height,
         // --max-width：保持 CSS 布局不变，只降低栅格密度，输出图等比变小
-        deviceScaleFactor: opts.maxWidth && opts.maxWidth < opts.width ? opts.maxWidth / opts.width : 1,
+        deviceScaleFactor:
+          opts.maxWidth && opts.maxWidth < opts.width * opts.dpr ? opts.maxWidth / opts.width : opts.dpr,
         mobile: false
       },
       10000
     )
 
-    const injectExpression = buildInjectExpression({ token: opts.token, userJson: userJson, theme: opts.theme })
+    const injectExpression = buildInjectExpression({
+      token: opts.token,
+      userJson: userJson,
+      theme: opts.theme,
+      locale: opts.locale
+    })
     if (injectExpression) {
       await navigate(session, origin + '/', 30000)
       await evaluate(session, injectExpression, 10000)
@@ -765,6 +817,9 @@ async function main(): Promise<number> {
       }
       if (opts.theme && storage && storage.theme !== opts.theme) {
         fail('localStorage.theme 写入校验失败，实际值: ' + String(storage.theme))
+      }
+      if (opts.locale && storage && storage.locale !== opts.locale) {
+        fail('localStorage.locale 写入校验失败，实际值: ' + String(storage.locale))
       }
     }
 
@@ -778,7 +833,26 @@ async function main(): Promise<number> {
       '(function () { var d = document.documentElement; return { innerWidth: window.innerWidth, innerHeight: window.innerHeight, clientWidth: d.clientWidth, scrollWidth: d.scrollWidth, scrollHeight: d.scrollHeight, devicePixelRatio: window.devicePixelRatio, readyState: document.readyState } })()',
       10000
     )) as Layout
-    const data = await captureScreenshot(session, 60000, opts.clip)
+    let shotClip = opts.clip
+    if (opts.fullPage) {
+      // 先分段滚到底再回到顶部，触发基于 IntersectionObserver 的入场/懒显内容。
+      try {
+        await evaluate(
+          session,
+          '(async function () { var h = document.documentElement.scrollHeight; var step = Math.max(200, Math.floor(window.innerHeight * 0.8)); for (var y = 0; y <= h; y += step) { window.scrollTo(0, y); await new Promise(function (r) { setTimeout(r, 80) }); var next = document.documentElement.scrollHeight; if (next > h) h = next; } window.scrollTo(0, 0); await new Promise(function (r) { setTimeout(r, 200) }); return true })()',
+          20000
+        )
+      } catch {
+        /* 滚动失败仍按当前高度截图 */
+      }
+      layout = (await evaluate(
+        session,
+        '(function () { var d = document.documentElement; return { innerWidth: window.innerWidth, innerHeight: window.innerHeight, clientWidth: d.clientWidth, scrollWidth: d.scrollWidth, scrollHeight: d.scrollHeight, devicePixelRatio: window.devicePixelRatio, readyState: document.readyState } })()',
+        10000
+      )) as Layout
+      shotClip = { x: 0, y: 0, width: opts.width, height: Math.max(opts.height, Math.ceil(layout ? layout.scrollHeight : opts.height)) }
+    }
+    const data = await captureScreenshot(session, 60000, shotClip, opts.fullPage)
     const buffer = Buffer.from(data, 'base64')
     if (buffer.length < 100) fail('截图内容异常，字节数: ' + buffer.length)
     fs.mkdirSync(path.dirname(outPath), { recursive: true })
@@ -813,6 +887,9 @@ async function main(): Promise<number> {
     width: opts.width,
     height: opts.height,
     theme: opts.theme,
+    locale: opts.locale,
+    dpr: opts.dpr,
+    fullPage: opts.fullPage,
     tokenInjected: Boolean(opts.token),
     userInjected: Boolean(userJson),
     storage: storage,

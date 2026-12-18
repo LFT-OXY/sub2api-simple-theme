@@ -1,107 +1,171 @@
 <template>
-  <div class="relative flex flex-none items-center">
-    <PopoverRoot :open="open" @update:open="onOpenChange">
-      <PopoverTrigger as-child>
-        <button
-          ref="triggerRef"
-          type="button"
-          class="ann__btn"
-          :class="{ 'ann__btn--active': open }"
-          :aria-label="t('announcements.title')"
-          aria-haspopup="dialog"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M18 8a6 6 0 10-12 0c0 6-2 7-2 7h16s-2-1-2-7" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M10.3 20a2 2 0 003.4 0" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span v-if="unreadCount > 0" class="ann__badge">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
+  <div ref="rootRef" class="relative flex flex-none items-center" @click.stop>
+    <button
+      ref="triggerRef"
+      type="button"
+      class="ann__btn"
+      :class="{ 'ann__btn--active': open }"
+      :aria-label="t('announcements.title')"
+      aria-haspopup="dialog"
+      :aria-expanded="open"
+      @click="toggleOpen"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M18 8a6 6 0 10-12 0c0 6-2 7-2 7h16s-2-1-2-7" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M10.3 20a2 2 0 003.4 0" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span v-if="unreadCount > 0" class="ann__badge">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
+    </button>
+
+    <div
+      v-if="open"
+      ref="panelRef"
+      class="ann__card"
+      role="dialog"
+      tabindex="-1"
+      :aria-label="t('announcements.title')"
+      :style="panelStyle"
+      @keydown="onPanelKeydown"
+    >
+      <header class="ann__head">
+        <span class="ann__title">{{ t('announcements.title') }}</span>
+        <span v-if="unreadCount > 0" class="ann__unread">{{ t('announcements.newCount', { count: unreadCount }, unreadCount) }}</span>
+        <button v-if="unreadCount > 0" type="button" class="ann__markall" :disabled="loading" @click="markAll">
+          {{ t('announcements.markAllRead') }}
         </button>
-      </PopoverTrigger>
+      </header>
 
-      <PopoverPortal>
-        <PopoverContent :reference="anchor" align="end" :side-offset="10" :collision-padding="8"
-          class="ann__card" :aria-label="t('announcements.title')" @close-auto-focus="onCloseAutoFocus">
-          <header class="ann__head">
-            <span class="ann__title">{{ t('announcements.title') }}</span>
-            <span v-if="unreadCount > 0" class="ann__unread">{{ t('announcements.newCount', { count: unreadCount }, unreadCount) }}</span>
-            <button v-if="unreadCount > 0" type="button" class="ann__markall" :disabled="loading" @click="markAll">
-              {{ t('announcements.markAllRead') }}
-            </button>
-          </header>
+      <div v-if="loading && announcements.length === 0" class="ann__state">{{ t('common.loading') }}</div>
 
-          <div v-if="loading && announcements.length === 0" class="ann__state">{{ t('common.loading') }}</div>
+      <div v-else-if="announcements.length === 0" class="ann__state">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <path d="M4 6h16M4 12h10M4 18h7" stroke-linecap="round" />
+        </svg>
+        <span>{{ t('announcements.empty') }}</span>
+      </div>
 
-          <div v-else-if="announcements.length === 0" class="ann__state">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-              <path d="M4 6h16M4 12h10M4 18h7" stroke-linecap="round" />
-            </svg>
-            <span>{{ t('announcements.empty') }}</span>
-          </div>
-
-          <ul v-else class="ann__list">
-            <li v-for="item in announcements" :key="item.id">
-              <button type="button" class="ann__item" @click="openDetail(item)">
-                <span class="flex items-center gap-2 min-w-0">
-                  <span class="ann__dot" :class="{ 'ann__dot--on': !item.read_at }" aria-hidden="true"></span>
-                  <span class="ann__item-title">{{ item.title }}</span>
-                  <span class="ann__item-date st-num">{{ formatDate(item.created_at) }}</span>
-                </span>
-                <span class="ann__item-body">{{ excerpt(item.content) }}</span>
-              </button>
-            </li>
-          </ul>
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+      <ul v-else class="ann__list">
+        <li v-for="item in announcements" :key="item.id">
+          <button type="button" class="ann__item" @click="openDetail(item)">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="ann__dot" :class="{ 'ann__dot--on': !item.read_at }" aria-hidden="true"></span>
+              <span class="ann__item-title">{{ item.title }}</span>
+              <span class="ann__item-date st-num">{{ formatDate(item.created_at) }}</span>
+            </span>
+            <span class="ann__item-body">{{ excerpt(item.content) }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <!-- 详情：点条目后开弹窗，正文长文在这里读 -->
-    <AnnouncementDetailDialog :show="detailOpen" :item="detailItem" @close="closeDetail" />
+    <AnnouncementDetailDialog v-if="detailMounted" :show="detailOpen" :item="detailItem" @close="closeDetail" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAnnouncementStore } from '@/stores/announcements'
-import AnnouncementDetailDialog from '@/theme/components/user/common/AnnouncementDetailDialog.vue'
-import { announcementPlainText } from '@/theme/utils/announcementMarkdown'
+import { announcementPlainText } from '@/theme/utils/announcementText'
 import type { UserAnnouncement } from '@/types'
+
+// 详情弹窗才需要 marked + DOMPurify，首次点开公告再下载。
+const AnnouncementDetailDialog = defineAsyncComponent(
+  () => import('@/theme/components/user/common/AnnouncementDetailDialog.vue'),
+)
 
 const { t } = useI18n()
 const store = useAnnouncementStore()
 
+const rootRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
-const compact = useMediaQuery('(max-width: 640px)')
-const anchor = computed(() => {
-  const trigger = triggerRef.value
-  if (!compact.value || !trigger) return trigger ?? undefined
-  return trigger.closest<HTMLElement>('.cc__top-content, .nv__in') ?? trigger
-})
+const panelRef = ref<HTMLElement | null>(null)
 const open = ref(false)
 const detailOpen = ref(false)
+const detailMounted = ref(false)
 const detailItem = ref<UserAnnouncement | null>(null)
+const panelStyle = ref<Record<string, string>>({})
 
 const announcements = computed<UserAnnouncement[]>(() => store.announcements)
 const unreadCount = computed<number>(() => store.unreadCount)
 const loading = computed<boolean>(() => store.loading)
 
-function onOpenChange(value: boolean) {
-  open.value = value
-  if (value) void store.fetchAnnouncements()
+function updatePosition() {
+  const trigger = triggerRef.value
+  if (!trigger) return
+  const rect = trigger.getBoundingClientRect()
+  const compact = window.matchMedia('(max-width: 640px)').matches
+  let right = window.innerWidth - rect.right
+  if (compact) {
+    const container = trigger.closest<HTMLElement>('.cc__top-content, .nv__in')
+    const containerRect = container?.getBoundingClientRect()
+    if (containerRect) right = window.innerWidth - containerRect.right
+  }
+  const top = Math.round(rect.bottom + 10)
+  const available = Math.max(160, window.innerHeight - top - 16)
+  const maxHeight = compact
+    ? Math.min(560, Math.round(window.innerHeight * 0.72), available)
+    : Math.min(440, Math.round(window.innerHeight * 0.56), available)
+  panelStyle.value = {
+    position: 'fixed',
+    top: top + 'px',
+    right: Math.max(0, Math.round(right)) + 'px',
+    left: 'auto',
+    zIndex: '90',
+    maxHeight: maxHeight + 'px',
+  }
 }
 
-function onCloseAutoFocus(event: Event) {
-  if (detailOpen.value) event.preventDefault()
+function toggleOpen() {
+  if (open.value) {
+    close()
+    return
+  }
+  // 先按触发按钮当前位置算好固定定位，再挂载面板；面板默认也是 position: fixed，
+  // 不会在插入瞬间参与顶栏 flex 布局而把按钮挤走，导致测到错误的坐标。
+  updatePosition()
+  open.value = true
+  void store.fetchAnnouncements()
+  void nextTick(() => {
+    updatePosition()
+    panelRef.value?.focus({ preventScroll: true })
+  })
 }
 
 function close() {
   open.value = false
 }
 
+function onPanelKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    close()
+    triggerRef.value?.focus({ preventScroll: true })
+  }
+}
+
+function onDocumentClick(event: MouseEvent) {
+  if (!open.value) return
+  const target = event.target as Node | null
+  if (target && rootRef.value?.contains(target)) return
+  close()
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && open.value) {
+    close()
+    triggerRef.value?.focus({ preventScroll: true })
+  }
+}
+
+function onViewportChange() {
+  if (open.value) updatePosition()
+}
+
 /** 点条目：开弹窗看全文，并顺手标记已读 */
 function openDetail(item: UserAnnouncement) {
+  detailMounted.value = true
   detailItem.value = item
   detailOpen.value = true
   close()
@@ -120,7 +184,18 @@ async function markAll() {
   }
 }
 
-onMounted(() => { void store.fetchAnnouncements() })
+onMounted(() => {
+  void store.fetchAnnouncements()
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+  window.addEventListener('resize', onViewportChange)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
+  window.removeEventListener('resize', onViewportChange)
+})
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return ''
@@ -136,7 +211,6 @@ function excerpt(content: string): string {
 </script>
 
 <style scoped>
-
 .ann__btn {
   position: relative;
   display: grid; place-items: center;
@@ -156,15 +230,16 @@ function excerpt(content: string): string {
   font-size: 0.58rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 
-:global(.ann__card) {
+.ann__card {
+  position: fixed;
   z-index: 90;
   outline: none;
   width: min(420px, calc(100vw - 32px));
-  max-height: min(560px, 72dvh, var(--reka-popover-content-available-height, 100dvh));
   display: flex; flex-direction: column;
   border: 1px solid var(--st-line); border-radius: 16px;
   background: var(--st-bg); box-shadow: var(--st-shadow-3);
   overflow: hidden;
+  animation: ann-enter 160ms var(--st-ease) both;
 }
 .ann__head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--st-line); }
 .ann__title { font-size: 0.92rem; font-weight: 600; color: var(--st-ink); }
@@ -199,10 +274,8 @@ function excerpt(content: string): string {
 .ann__item-body { display: block; padding-inline-start: 14px; font-size: 0.78rem; line-height: 1.5; color: var(--st-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (min-width: 1024px) {
-  :global(.ann__card) {
+  .ann__card {
     width: min(560px, calc(100vw - 32px));
-    /* 让列表在短窗口下给正文留出空间，同时服从浮层的定位边界。 */
-    max-height: min(440px, 56dvh, var(--reka-popover-content-available-height, 100dvh));
   }
   .ann__item-body {
     display: -webkit-box;
@@ -215,9 +288,6 @@ function excerpt(content: string): string {
   }
 }
 
-:global(.ann__card[data-state="open"]) { animation: ann-enter 160ms var(--st-ease) both; }
-:global(.ann__card[data-state="closed"]) { animation: ann-leave 100ms ease both; }
 @keyframes ann-enter { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes ann-leave { from { opacity: 1; } to { opacity: 0; transform: translateY(-4px) scale(0.99); } }
-@media (prefers-reduced-motion: reduce) { :global(.ann__card[data-state]) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ann__card { animation: none; } }
 </style>

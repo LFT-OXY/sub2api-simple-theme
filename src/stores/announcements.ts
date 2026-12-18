@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { announcementsAPI } from '@/api'
 import type { UserAnnouncement } from '@/types'
+
+type AnnouncementsApiModule = typeof import('@/api/announcements')
+let announcementsApiPromise: Promise<AnnouncementsApiModule> | null = null
+function loadAnnouncementsAPI(): Promise<AnnouncementsApiModule> {
+  if (!announcementsApiPromise) announcementsApiPromise = import('@/api/announcements')
+  return announcementsApiPromise
+}
 
 const THROTTLE_MS = 20 * 60 * 1000 // 20 minutes
 
@@ -35,7 +41,15 @@ export const useAnnouncementStore = defineStore('announcements', () => {
 
     try {
       loading.value = true
-      const all = await announcementsAPI.list(false)
+      // 复用 index.html 在解析阶段发起的预取；失败或无预取时回退到正常请求。
+      const prefetched = (window as unknown as {
+        __API_PREFETCH__?: Record<string, Promise<UserAnnouncement[] | null> | undefined>
+      }).__API_PREFETCH__?.['/announcements']
+      let all = prefetched ? await prefetched : null
+      if (!all) {
+        const { default: announcementsAPI } = await loadAnnouncementsAPI()
+        all = await announcementsAPI.list(false)
+      }
       if (generation !== fetchGeneration) return
       announcements.value = all.slice(0, 20)
       enqueueNewPopups()
@@ -84,6 +98,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
 
   async function markAsRead(id: number) {
     try {
+      const { default: announcementsAPI } = await loadAnnouncementsAPI()
       await announcementsAPI.markRead(id)
       const ann = announcements.value.find((a) => a.id === id)
       if (ann) {
@@ -102,6 +117,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
 
     try {
       loading.value = true
+      const { default: announcementsAPI } = await loadAnnouncementsAPI()
       const results = await Promise.allSettled(unread.map(async (a) => {
         await announcementsAPI.markRead(a.id)
         a.read_at = new Date().toISOString()

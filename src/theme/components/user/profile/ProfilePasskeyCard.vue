@@ -128,7 +128,20 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { passkeyAPI, type PasskeyCredentialSummary } from '@/api'
+import type { PasskeyCredentialSummary } from '@/api/passkey'
+import { lazyApi } from '@/theme/utils/lazyApi'
+import { prefetchedPending } from '@/utils/apiPrefetch'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+
+const passkeyAPI = lazyApi<typeof import('@/api/passkey')['passkeyAPI']>(() => import('@/api/passkey').then((mod) => mod.passkeyAPI))
+const initialCredentialsPromise = prefetchedPending<PasskeyCredentialSummary[]>('/user/passkeys')
+let initialCredentialsPending = initialCredentialsPromise != null
 import { Icon } from '@/theme/components/icons'
 import { useAppStore } from '@/stores/app'
 
@@ -136,7 +149,8 @@ const props = defineProps<{ enabled: boolean }>()
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const supported = passkeyAPI.isSupported()
+// 与 api/passkey 的 isSupported 等价，这里本地判断避免静态引入 API 模块。
+const supported = typeof window !== 'undefined' && Boolean(window.PublicKeyCredential && navigator.credentials)
 const loading = ref(false)
 const busy = ref(false)
 const showAddForm = ref(false)
@@ -161,7 +175,19 @@ async function loadCredentials(): Promise<void> {
   }
   loading.value = true
   try {
-    credentials.value = await passkeyAPI.list()
+    let result: PasskeyCredentialSummary[] | null = null
+    let usedPrefetch = false
+    if (initialCredentialsPending && initialCredentialsPromise) {
+      initialCredentialsPending = false
+      usedPrefetch = true
+      const prefetched = await initialCredentialsPromise
+      if (Array.isArray(prefetched)) result = prefetched
+    }
+    if (!result) {
+      if (usedPrefetch) await afterFirstPaint()
+      result = await passkeyAPI.list()
+    }
+    credentials.value = result
   } catch (error) {
     // 字符串错误码在 reason 字段（code 是数字状态码）；
     // 设置变更竞态下后端仍可能返回 PASSKEY_DISABLED，静默处理

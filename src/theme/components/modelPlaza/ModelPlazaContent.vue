@@ -3,9 +3,9 @@
     <!-- 页头（独立形态） -->
     <header v-if="!embedded" class="plaza__hero">
       <div class="plaza__intro">
-        <h1 class="st-display-2 plaza__title st-reveal" style="--i: 1">{{ $t('modelPlaza.title') }}</h1>
+        <h1 class="st-display-2 plaza__title">{{ $t('modelPlaza.title') }}</h1>
         <!-- 控制台里已有导航，整块 CTA 都不显示 -->
-        <div v-if="!consoleShellActive" class="plaza__cta st-reveal" style="--i: 3">
+        <div v-if="!consoleShellActive" class="plaza__cta">
           <RouterLink v-if="isAuthenticated" :to="backTarget" class="st-btn st-btn--primary st-btn--lg">
             {{ c('plaza.backDashboard') }}
           </RouterLink>
@@ -17,12 +17,12 @@
             {{ c('plaza.login') }}
           </RouterLink>
         </div>
-        <p v-if="!isAuthenticated" class="plaza__anon st-reveal" style="--i: 4">
+        <p v-if="!isAuthenticated" class="plaza__anon">
           {{ c('plaza.anonymousHint') }}
         </p>
       </div>
 
-      <dl v-if="response" class="plaza__stats st-reveal" style="--i: 2">
+      <dl v-if="response" class="plaza__stats">
         <div class="plaza__stat st-stat">
           <dt class="st-stat__label">{{ c('plaza.statGroups') }}</dt>
           <dd class="st-stat__value st-num">{{ response.groups?.length ?? 0 }}</dd>
@@ -89,13 +89,15 @@
       />
 
       <div v-if="filteredGroups.length > 0" class="plaza__shelves">
-        <PlazaGroupSection
-          v-for="(g, idx) in filteredGroups"
-          :key="g.id"
-          :group="g"
-          :index="idx"
-          :style="{ '--i': Math.min(idx + 1, 6) }"
-        />
+        <template v-if="shelvesReady">
+          <PlazaGroupSection
+            v-for="(g, idx) in filteredGroups"
+            :key="g.id"
+            :group="g"
+            :index="idx"
+            :table-component="pricingTable"
+          />
+        </template>
       </div>
 
       <div v-else class="plaza__state st-card st-card--pad">
@@ -116,14 +118,13 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, inject, ref, watch } from 'vue'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { computed, inject, onBeforeUnmount, ref, shallowRef, watch, type Component } from 'vue'
+import { looksLikeMarkdown, renderPlainMarkdown, renderRichMarkdown } from '@/theme/utils/lazyMarkdown'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
 import { useAuthStore } from '@/stores/auth'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 
 const props = defineProps<{
   response: ModelPlazaResponse | null
@@ -150,11 +151,18 @@ const modelTotal = computed(() =>
   (props.response?.groups ?? []).reduce((sum, g) => sum + (g.models?.length ?? 0), 0)
 )
 
-const descriptionHtml = computed(() => {
-  const md = props.response?.description?.trim()
-  if (!md) return ''
-  return DOMPurify.sanitize(marked.parse(md) as string)
-})
+const descriptionHtml = ref('')
+let descriptionToken = 0
+watch(() => props.response?.description, (value) => {
+  const md = (value ?? '').trim()
+  const token = ++descriptionToken
+  if (!md) { descriptionHtml.value = ''; return }
+  descriptionHtml.value = renderPlainMarkdown(md, false)
+  if (!looksLikeMarkdown(md)) return
+  void renderRichMarkdown(md, false).then((html) => {
+    if (token === descriptionToken) descriptionHtml.value = html
+  }).catch(() => {})
+}, { immediate: true })
 
 /** 生效倍率 = 用户专属倍率 ?? 分组默认倍率。 */
 function effectiveRate(g: ModelPlazaGroup): number {
@@ -223,6 +231,52 @@ function resetFilters() {
   searchQuery.value = ''
 }
 const { showSkeleton } = useSkeleton(computed(() => props.loading))
+
+// 首屏只渲染页头/说明/筛选；价目分组在首帧绘制之后一次性挂载（没有逐个插入造成的布局偏移），
+// 同时价目表代码与渲染任务都不进入 FCP 关键路径。
+// 价目表模块预加载完成后再挂载分组：同一帧就渲染出完整高度，避免异步组件补渲染把下方分组顶走。
+const shelvesReady = ref(false)
+const pricingTable = shallowRef<Component | null>(null)
+let revealRaf = 0
+let revealTimer: number | undefined
+let revealStopped = false
+let revealScheduled = false
+
+function scheduleReveal(): void {
+  if (revealStopped || revealScheduled || shelvesReady.value) return
+  if (filteredGroups.value.length === 0) return
+  revealScheduled = true
+  revealRaf = window.requestAnimationFrame(() => {
+    void import('./PlazaModelPricingTable.vue').then((mod) => {
+      if (revealStopped) return
+      pricingTable.value = mod.default
+      revealTimer = window.setTimeout(() => {
+        if (revealStopped) return
+        shelvesReady.value = true
+      }, 120)
+    }).catch(() => {
+      if (revealStopped) return
+      revealTimer = window.setTimeout(() => {
+        if (revealStopped) return
+        shelvesReady.value = true
+      }, 120)
+    })
+  })
+}
+
+watch(
+  () => filteredGroups.value.length,
+  (len) => {
+    if (len > 0) scheduleReveal()
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  revealStopped = true
+  cancelAnimationFrame(revealRaf)
+  if (revealTimer !== undefined) window.clearTimeout(revealTimer)
+})
 </script>
 
 <style scoped>

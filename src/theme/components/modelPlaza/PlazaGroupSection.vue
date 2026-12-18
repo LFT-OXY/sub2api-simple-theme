@@ -1,5 +1,5 @@
 <template>
-  <section class="shelf st-reveal">
+  <section class="shelf">
     <header class="shelf__head">
       <span v-if="index != null" class="shelf__idx st-num" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
 
@@ -44,8 +44,10 @@
     </header>
 
     <div class="shelf__body">
-      <PlazaModelPricingTable
+      <component
+        :is="tableComponent"
         v-if="group.models.length > 0"
+        :key="`table:${group.id}`"
         :models="group.models"
         :platform="group.platform"
         :rate-multiplier="group.rate_multiplier"
@@ -63,22 +65,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/theme/components/icons/Icon.vue'
 import GroupBadge from '@/theme/components/common/GroupBadge.vue'
-import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
 import { BILLING_MODE_TOKEN } from '@/constants/channel'
 import type { GroupPlatform, SubscriptionType } from '@/types'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useAppStore } from '@/stores/app'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscPlaza'
 
 const props = defineProps<{
   group: ModelPlazaGroup
   /** 第几个分组（0 基），用于「01 / 02」编辑感编号。 */
   index?: number
+  /** 预加载完成的价目表组件：与分组同一帧渲染，避免异步组件补渲染造成布局偏移。 */
+  tableComponent: Component | null
 }>()
 
 const { t } = useI18n()

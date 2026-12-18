@@ -460,7 +460,7 @@ import SegmentedControl from '@/theme/components/common/SegmentedControl.vue'
 import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscStatus'
 import { useRoute, useRouter } from 'vue-router'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
@@ -1107,9 +1107,6 @@ const { showSkeleton } = useSkeleton(computed(() => loading.value && !snapshot.v
 .health-warning  { background: var(--st-warn); }
 .health-critical { background: var(--st-danger); }
 .health-unknown  { background: var(--st-ink-3); }
-.matrix-select {
-  min-width: 10rem;
-}
 details > summary::-webkit-details-marker {
   display: none;
 }

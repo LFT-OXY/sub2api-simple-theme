@@ -4,7 +4,7 @@
       <div class="st-shell redeem__wrap">
         <!-- 左栏：主操作 + 兑换记录 -->
         <div class="redeem__main">
-          <div class="st-card st-card--halo redeem__card st-reveal" style="--i: 2">
+          <div class="st-card st-card--halo redeem__card">
             <div class="redeem__summary">
               <div class="flex flex-col gap-0.5 min-w-0">
                 <span class="st-stat__label">{{ t('redeem.currentBalance') }}</span>
@@ -81,7 +81,7 @@
 
           </div>
 
-          <section class="st-reveal flex flex-col gap-3 min-w-0" style="--i: 4">
+          <section class="flex flex-col gap-3 min-w-0">
             <div class="hist__head">
               <div class="hist__title-btn">
                 <span class="hist__title-wrap">
@@ -150,7 +150,7 @@
           </section>
         </div>
 
-        <aside class="redeem__side st-reveal" style="--i: 3">
+        <aside class="redeem__side">
           <div class="st-card st-card--pad redeem__notes">
             <p class="redeem__notes-title">{{ t('redeem.aboutCodes') }}</p>
             <ul class="redeem__notes-list">
@@ -175,7 +175,26 @@ import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useSubscriptionStore } from '@/stores/subscriptions'
-import { redeemAPI, type RedeemHistoryItem } from '@/api'
+import type { RedeemHistoryItem } from '@/api/redeem'
+import type { PaginatedResponse } from '@/types'
+import { prefetchedOr } from '@/utils/apiPrefetch'
+
+type RedeemApi = typeof import('@/api/redeem')['redeemAPI']
+let redeemApiPromise: Promise<RedeemApi> | null = null
+function loadRedeemAPI(): Promise<RedeemApi> {
+  if (!redeemApiPromise) redeemApiPromise = import('@/api/redeem').then((mod) => mod.redeemAPI)
+  return redeemApiPromise
+}
+const redeemAPI = new Proxy({} as RedeemApi, {
+  get(_target, prop) {
+    return (...args: unknown[]) => loadRedeemAPI().then((api) => {
+      const fn = (api as unknown as Record<string | symbol, unknown>)[prop]
+      if (typeof fn !== 'function') throw new TypeError('redeemAPI method missing: ' + String(prop))
+      return fn.apply(api, args)
+    })
+  },
+})
+let initialHistoryPending = true
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { useBillingCopy } from '@/composables/copy/billing'
 import Icon from '@/theme/components/icons/Icon.vue'
@@ -321,7 +340,16 @@ const fetchHistory = async (page = 1) => {
   loadingHistory.value = true
   historyError.value = false
   try {
-    const result = await redeemAPI.getHistory(page, pageSize)
+    let result: PaginatedResponse<RedeemHistoryItem>
+    if (initialHistoryPending && page === 1 && pageSize === 20) {
+      initialHistoryPending = false
+      result = await (prefetchedOr<PaginatedResponse<RedeemHistoryItem>>(
+        '/redeem/history?page=1&page_size=20',
+        () => redeemAPI.getHistory(page, pageSize),
+      ) ?? redeemAPI.getHistory(page, pageSize))
+    } else {
+      result = await redeemAPI.getHistory(page, pageSize)
+    }
     if (request !== historyRequest) return
     history.value = result.items
     historyTotal.value = result.total
@@ -514,12 +542,6 @@ onMounted(() => {
 .hist__error span { flex: 1; min-width: 180px; color: var(--st-ink-2); }
 
 .hist__sk { height: 52px; border-radius: var(--st-r-md); }
-.hist__empty {
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 28px 20px; text-align: center;
-  border: 1px dashed var(--st-line-2); border-radius: var(--st-r-lg);
-  color: var(--st-ink-3);
-}
 
 /* 真正的卡片列表：行间留白 + 圆角 + 描边 */
 

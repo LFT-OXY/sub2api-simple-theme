@@ -64,7 +64,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="allEndpoints.length > 0" class="flex flex-col gap-2 min-w-0 max-w-full" data-testid="endpoint-popover">
+  <div v-if="allEndpoints.length > 0" class="flex flex-col gap-2 min-w-0 max-w-full" data-testid="endpoint-popover" data-tour="keys-endpoint">
     <div v-for="(item, index) in allEndpoints" :key="index" class="keys-ep__chip">
       <div class="flex items-center gap-2 min-w-0 max-w-full">
         <span class="keys-ep__name">{{ item.name }}</span>

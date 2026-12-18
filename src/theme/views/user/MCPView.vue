@@ -41,17 +41,6 @@
                 </button>
               </div>
 
-              <!-- 未开启 / 取不到：先讲人话，再放技术原文 -->
-              <div v-if="connectionError" class="mcp__notice" role="alert">
-                <div class="mcp__notice-main">
-                  <span class="mcp__notice-title">{{ configIssueTitle }}</span>
-                  <p class="mcp__notice-body">{{ configIssueBody }}</p>
-                </div>
-                <p class="mcp__notice-raw">{{ connectionError }}</p>
-                <button data-testid="retry-connection" class="st-btn st-btn--quiet st-btn--sm mcp__notice-btn" type="button" :disabled="connectionLoading" @click="loadConnection">
-                  {{ t('common.refresh') }}
-                </button>
-              </div>
             </div>
 
             <ol class="mcp__steps">
@@ -79,14 +68,14 @@
                 <h2 id="mcp-grants-title" class="st-display-3">{{ t('mcp.grantsTitle') }}</h2>
                 <p class="st-body">{{ t('mcp.grantsDescription') }}</p>
               </div>
-              <button data-testid="refresh-grants" type="button" class="st-btn st-btn--quiet st-btn--sm" :disabled="loading || revoking" @click="loadGrants">
+              <button data-testid="refresh-grants" type="button" class="st-btn st-btn--quiet st-btn--sm" :disabled="loading || revoking" @click="loadGrants()">
                 {{ t('common.refresh') }}
               </button>
             </div>
 
             <div v-if="loadError" class="mcp__grant-error">
               <span role="alert" class="mcp__error-text">{{ loadError }}</span>
-              <button data-testid="retry-grants" type="button" class="st-btn st-btn--quiet st-btn--sm" :disabled="loading" @click="loadGrants">
+              <button data-testid="retry-grants" type="button" class="st-btn st-btn--quiet st-btn--sm" :disabled="loading" @click="loadGrants()">
                 {{ t('common.refresh') }}
               </button>
             </div>
@@ -149,6 +138,18 @@
             </ul>
           </section>
         </div>
+
+        <!-- 未开启 / 取不到：放在网格下方，异步返回时只向下增加页面内容，不推动视口内已渲染卡片。 -->
+        <div v-if="connectionError" class="mcp__notice mcp__notice--page" role="alert">
+          <div class="mcp__notice-main">
+            <span class="mcp__notice-title">{{ configIssueTitle }}</span>
+            <p class="mcp__notice-body">{{ configIssueBody }}</p>
+          </div>
+          <p class="mcp__notice-raw">{{ connectionError }}</p>
+          <button data-testid="retry-connection" class="st-btn st-btn--quiet st-btn--sm mcp__notice-btn" type="button" :disabled="connectionLoading" @click="loadConnection()">
+            {{ t('common.refresh') }}
+          </button>
+        </div>
       </div>
     </section>
 
@@ -171,7 +172,29 @@
 import { useSkeleton } from '@/composables/useSkeleton'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { mcpAPI, type MCPGrant } from '@/api/mcp'
+import type { MCPGrant } from '@/api/mcp'
+import { prefetchedPending } from '@/utils/apiPrefetch'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+
+type McpApi = typeof import('@/api/mcp')['mcpAPI']
+let mcpApiPromise: Promise<McpApi> | null = null
+function loadMcpAPI(): Promise<McpApi> {
+  if (!mcpApiPromise) mcpApiPromise = import('@/api/mcp').then((mod) => mod.mcpAPI)
+  return mcpApiPromise
+}
+const fetchConfig = () => loadMcpAPI().then((api) => api.getConnectionConfig())
+const fetchGrants = () => loadMcpAPI().then((api) => api.listGrants())
+// 首屏主数据复用 HTML 阶段的预取；预取失败时等首帧绘制后再走正常接口，避免 API 模块进入 FCP 关键路径。
+const initialConfigPromise = prefetchedPending<{ resource: string }>('/user/mcp/config')
+const initialGrantsPromise = prefetchedPending<MCPGrant[]>('/user/mcp/grants')
+let initialConfigPending = initialConfigPromise != null
+let initialGrantsPending = initialGrantsPromise != null
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
 import EmptyState from '@/theme/components/common/EmptyState.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
@@ -224,13 +247,24 @@ function errorMessage(error: unknown, fallback: string): string {
   return typeof message === 'string' && message ? message : fallback
 }
 
-async function loadConnection(): Promise<void> {
+async function loadConnection(fromInitial = false): Promise<void> {
   if (connectionLoading.value) return
   connectionLoading.value = true
   connectionError.value = ''
   endpoint.value = ''
   try {
-    const result = await mcpAPI.getConnectionConfig()
+    let result: { resource: string } | null = null
+    let usedPrefetch = false
+    if (fromInitial && initialConfigPending && initialConfigPromise) {
+      initialConfigPending = false
+      usedPrefetch = true
+      const prefetched = await initialConfigPromise
+      if (prefetched && typeof prefetched.resource === 'string') result = prefetched
+    }
+    if (!result) {
+      if (usedPrefetch) await afterFirstPaint()
+      result = await fetchConfig()
+    }
     if (!unmounted) endpoint.value = result.resource
   } catch (error) {
     if (!unmounted) connectionError.value = errorMessage(error, t('mcp.connectionLoadFailed'))
@@ -252,12 +286,23 @@ function grantStatus(grant: MCPGrant): string {
 /** 只在「还没有旧数据」时铺骨架：刷新时沿用旧列表原地更新，不闪骨架。 */
 const { showSkeleton } = useSkeleton(computed(() => loading.value && grants.value.length === 0))
 
-async function loadGrants(): Promise<void> {
+async function loadGrants(fromInitial = false): Promise<void> {
   if (loading.value || revoking.value) return
   loading.value = true
   loadError.value = ''
   try {
-    const result = await mcpAPI.listGrants()
+    let result: MCPGrant[] | null = null
+    let usedPrefetch = false
+    if (fromInitial && initialGrantsPending && initialGrantsPromise) {
+      initialGrantsPending = false
+      usedPrefetch = true
+      const prefetched = await initialGrantsPromise
+      if (Array.isArray(prefetched)) result = prefetched
+    }
+    if (!result) {
+      if (usedPrefetch) await afterFirstPaint()
+      result = await fetchGrants()
+    }
     if (!unmounted) grants.value = result
   } catch (error) {
     if (!unmounted) loadError.value = errorMessage(error, t('mcp.loadFailed'))
@@ -278,7 +323,8 @@ async function revokeGrant(): Promise<void> {
   revokeError.value = ''
   const id = revokeTarget.value.id
   try {
-    await mcpAPI.revokeGrant(id)
+    const api = await loadMcpAPI()
+    await api.revokeGrant(id)
     if (unmounted) return
     grants.value = grants.value.map(grant => grant.id === id ? { ...grant, revoked_at: new Date().toISOString() } : grant)
     revokeTarget.value = null
@@ -291,8 +337,8 @@ async function revokeGrant(): Promise<void> {
 }
 
 onMounted(() => {
-  void loadConnection()
-  void loadGrants()
+  void loadConnection(true)
+  void loadGrants(true)
 })
 onBeforeUnmount(() => { unmounted = true })
 </script>
@@ -344,6 +390,9 @@ onBeforeUnmount(() => { unmounted = true })
 }
 
 /* ---- 未开启 / 取不到：人话在前，技术原文退到最后 ---- */
+.mcp__notice--page {
+  margin-top: var(--st-console-gap, 16px);
+}
 .mcp__notice {
   display: flex;
   flex-direction: column;
@@ -408,31 +457,6 @@ onBeforeUnmount(() => { unmounted = true })
   background: var(--st-danger-soft);
   color: var(--st-danger);
 }
-
-.mcp__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: 1;
-  padding: clamp(28px, 4vw, 40px) 16px;
-  text-align: center;
-  border: 1px dashed var(--st-line-2);
-  border-radius: var(--st-r-md);
-}
-.mcp__empty-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid var(--st-line);
-  background: var(--st-bg-soft);
-  color: var(--st-ink-3);
-}
-.mcp__empty-title { margin: 2px 0 0; font-size: 0.88rem; line-height: 1.65; color: var(--st-ink-2); max-width: 38ch; }
-.mcp__empty-hint { font-size: 0.78rem; line-height: 1.65; color: var(--st-ink-3); max-width: 40ch; }
 
 
 .mcp__row {

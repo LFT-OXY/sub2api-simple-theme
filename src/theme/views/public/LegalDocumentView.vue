@@ -42,7 +42,7 @@
 
         <!-- 正文 -->
         <article v-else class="doc__layout">
-          <aside v-if="tocItems.length > 1" class="doc__toc st-reveal">
+          <aside v-if="tocItems.length > 1" class="doc__toc">
             <p class="doc__toc-label">{{ c('legal.toc') }}</p>
             <nav class="doc__toc-nav">
               <a
@@ -55,7 +55,7 @@
             </nav>
           </aside>
 
-          <div class="doc__main st-reveal" style="--i: 1">
+          <div class="doc__main">
             <header class="doc__head">
               <p class="st-eyebrow">{{ documentTypeLabel }}</p>
               <h1 class="st-display-2 doc__title">{{ currentDocument.title }}</h1>
@@ -89,7 +89,7 @@ import { useI18n } from 'vue-i18n'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import { getLocale } from '@/i18n'
 import { useAppStore } from '@/stores/app'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscLegal'
 import type { LoginAgreementDocument } from '@/types'
 import zhAdminCompliance from '../../../../docs/legal/admin-compliance.zh.md?raw'
 import enAdminCompliance from '../../../../docs/legal/admin-compliance.en.md?raw'
@@ -274,7 +274,10 @@ onBeforeUnmount(() => observer?.disconnect())
 .doc__body :deep(a) { color: var(--st-brand-text); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .doc__body :deep(ul),
 .doc__body :deep(ol) { margin: 0 0 1.1em; padding-left: 1.4em; }
+.doc__body :deep(ul) { list-style: disc; }
+.doc__body :deep(ol) { list-style: decimal; }
 .doc__body :deep(li) { margin-bottom: 0.4em; }
+.doc__body :deep(li::marker) { color: var(--st-ink-3); }
 .doc__body :deep(strong) { color: var(--st-ink); font-weight: 600; }
 .doc__body :deep(blockquote) {
   margin: 1.4em 0;
@@ -307,16 +310,6 @@ onBeforeUnmount(() => observer?.disconnect())
 .doc__body :deep(hr) { margin: 2.2em 0; border: 0; height: 1px; background: var(--st-line); }
 
 .doc__foot { margin-top: clamp(32px, 5vw, 56px); padding-top: 20px; border-top: 1px solid var(--st-line); }
-
-.doc__empty {
-  margin-top: 28px;
-  padding: 28px 20px;
-  text-align: center;
-  font-size: 0.9rem;
-  color: var(--st-ink-faint);
-  border: 1px dashed var(--st-line-strong);
-  border-radius: var(--st-radius-md);
-}
 
 .doc__loading { display: flex; flex-direction: column; gap: 14px; max-width: 70ch; }
 .doc__sk-title { height: 40px; width: 60%; }

@@ -356,20 +356,22 @@
       </Transition>
     </Teleport>
 
-    <JobDetailDialog :vm="detailDialogVm" />
+    <JobDetailDialog v-if="detailDialogMounted" :vm="detailDialogVm" />
 
     <ImagePreviewDialog
+      v-if="imagePreviewMounted"
       :show="!!previewImageItem"
       :title="previewImageItem?.custom_id || ''"
       :url="previewImageUrl"
       @close="closeImagePreview"
     />
 
-    <CreateJobDialog :vm="createDialogVm" />
+    <CreateJobDialog v-if="createDialogMounted" :vm="createDialogVm" />
 
     <GuideDialog
+      v-if="guideDialogMounted"
       :show="showGuideModal"
-      :instruction="agentInstruction"
+      :endpoint-base="endpointBase"
       @close="showGuideModal = false"
       @copy="copyInstruction"
     />
@@ -377,41 +379,72 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UserShell from '@/theme/components/shell/UserShell.vue'
-import GuideDialog from './batchImage/GuideDialog.vue'
-import CreateJobDialog from './batchImage/CreateJobDialog.vue'
-import JobDetailDialog from './batchImage/JobDetailDialog.vue'
-import ImagePreviewDialog from './batchImage/ImagePreviewDialog.vue'
+// 几个弹窗都只在用户点击后才出现，异步加载且首次打开前不挂载，避免把它们打进首屏 chunk。
+const GuideDialog = defineAsyncComponent(() => import('./batchImage/GuideDialog.vue'))
+const CreateJobDialog = defineAsyncComponent(() => import('./batchImage/CreateJobDialog.vue'))
+const JobDetailDialog = defineAsyncComponent(() => import('./batchImage/JobDetailDialog.vue'))
+const ImagePreviewDialog = defineAsyncComponent(() => import('./batchImage/ImagePreviewDialog.vue'))
 import TablePage from '@/theme/components/user/common/TablePage.vue'
 import DataTable from '@/theme/components/common/DataTable.vue'
 import Select, { type SelectOption } from '@/theme/components/common/Select.vue'
 import SearchInput from '@/theme/components/common/SearchInput.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
-import { cleanupPreviewCache, createThumbnailBlob, getCachedPreviewBlob, previewCacheKey, previewCacheSupported, putCachedPreviewBlob } from '@/theme/utils/batchImagePreviewCache'
+// 缩略图缓存在 IndexedDB 里，只有打开详情/预览时才用得到：动态加载，不占首屏 chunk。
+type BatchPreviewCache = typeof import('@/theme/utils/batchImagePreviewCache')
+let batchPreviewCachePromise: Promise<BatchPreviewCache> | null = null
+function loadBatchPreviewCache(): Promise<BatchPreviewCache> {
+  if (!batchPreviewCachePromise) batchPreviewCachePromise = import('@/theme/utils/batchImagePreviewCache')
+  return batchPreviewCachePromise
+}
+function previewCacheKey(batchId: string, customID: string, imageIndex = 0): string {
+  return [batchId, customID, imageIndex].map(part => encodeURIComponent(String(part))).join(':')
+}
+function previewCacheSupported(): boolean {
+  return typeof window !== 'undefined' && 'indexedDB' in window
+}
 import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize, setPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useAppStore } from '@/stores/app'
-import { keysAPI } from '@/api'
-import {
-  cancelBatchImageJob,
-  deleteBatchImageJobRecord,
-  downloadBatchImageZip,
-  getBatchImageItemContent,
-  getBatchImageJob,
-  listBatchImageJobs,
-  listBatchImageItems,
-  listBatchImageModels,
-  saveBlob,
-  submitBatchImageJob,
-  type BatchImageItem,
-  type BatchImageJob,
-  type BatchImageJobsListOptions,
-  type BatchImageReferenceImage,
-  type BatchImageStatus,
-  type BatchImageSubmitItem,
+import { takeInitialBatchKeys } from '@/theme/utils/prefetchBatchImage'
+import type {
+  BatchImageItem,
+  BatchImageJob,
+  BatchImageJobsListOptions,
+  BatchImageReferenceImage,
+  BatchImageStatus,
+  BatchImageSubmitItem,
 } from '@/api/batchImage'
+import { lazyApi } from '@/theme/utils/lazyApi'
+// 本模块私有的首帧后延迟实现（内联避免共享 afterPaint 小块在首屏多占一条连接）。
+function afterFirstPaint(delay = 250): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => { window.setTimeout(resolve, delay) })
+  })
+}
+
+type BatchImageApi = typeof import('@/api/batchImage')
+let batchImageApiPromise: Promise<BatchImageApi> | null = null
+function loadBatchImageAPI(): Promise<BatchImageApi> {
+  // 首屏先渲染密钥与表单，接口模块（连带 axios）等首帧绘制后再加载，避免进入 FCP 关键路径。
+  if (!batchImageApiPromise) batchImageApiPromise = afterFirstPaint(250).then(() => import('@/api/batchImage'))
+  return batchImageApiPromise
+}
+const batchImageApi = lazyApi<BatchImageApi>(loadBatchImageAPI)
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
 import type { ApiKey } from '@/types'
 import type { Column } from '@/theme/components/common/types'
 
@@ -522,6 +555,10 @@ const loadingItems = ref(false)
 const loadingModels = ref(false)
 const showCreateModal = ref(false)
 const showGuideModal = ref(false)
+const detailDialogMounted = ref(false)
+const createDialogMounted = ref(false)
+const guideDialogMounted = ref(false)
+const imagePreviewMounted = ref(false)
 const currentJob = ref<BatchImageJob | null>(null)
 const selectedBatchId = ref('')
 const selectedBatchApiKeyId = ref(0)
@@ -538,6 +575,10 @@ const itemPreviewUrls = reactive<Record<string, string>>({})
 const previewLoadingIds = ref(new Set<string>())
 const previewErrorIds = ref(new Set<string>())
 const previewImageItem = ref<BatchImageItem | null>(null)
+watch(() => !!currentJob.value, (open) => { if (open) detailDialogMounted.value = true }, { immediate: true })
+watch(showCreateModal, (open) => { if (open) createDialogMounted.value = true })
+watch(showGuideModal, (open) => { if (open) guideDialogMounted.value = true })
+watch(() => !!previewImageItem.value, (open) => { if (open) imagePreviewMounted.value = true }, { immediate: true })
 const availableBatchImageModels = ref<Array<{ value: string; label: string }>>([])
 const modelLoadError = ref('')
 const moreMenuOpen = ref(false)
@@ -735,76 +776,6 @@ function referenceImageLimitForModel(model: string) {
   return 0
 }
 
-const agentInstruction = computed(() => `---
-name: sub2api-batch-image
-description: 当用户希望用 Gemini/Vertex 批量生成图片、批量跑提示词、下载批量生图结果、重试失败图片时使用。
----
-
-你是 Codex 中的批量生图执行 Agent。用户不需要手动填写页面表单；你应从当前聊天、用户给的文件、目录或上下文中整理任务名称、prompt 列表和输出目录，只有缺少关键决策时才向用户提问。
-
-默认端点：
-${endpointBase.value}
-
-你需要自己完成：
-1. 从用户聊天或附件中提取 prompt。每条 prompt 保留完整文本，按顺序生成稳定 custom_id，例如 img_001、img_002。
-2. 从用户要求或上下文推断任务名称；没有明确名称时用当前时间生成任务名。
-3. 从用户要求或上下文推断输出目录；如果用户没有说保存到哪里，才询问用户。
-4. 提交前必须先计算 expected_output_count = 所有 item 的 output_count 之和。单个批量任务硬性最多 200 张输出图；超过 200 张必须拆成多组任务，不能提交一个超大任务，也不能把参考图附件上限当成生成张数上限。
-5. 如果用户提供参考图，把参考图按用途绑定到具体 item。参考图只是输入附件，不是输出图数量。模型单条限制必须按模型执行：Gemini 2.5 Flash Image 每条最多 3 张参考图；Gemini 3 Pro Image 每条最
-6. 参考图会按 output_count 重复消耗输入 Token；大量任务、重复复用同一张参考图或参考图总体积较大时，优先使用 gs:// file_uri 或拆分成多组任务。
-7. 选择 API Key 和模型：先获取当前可用的批量生图 Key/模型；如果用户指定模型且该 Key 支持，则使用用户指定模型；否则使用该 Key 可用模型中的默认/第一个。不要展示或询问内部 provider 名称。
-8. 调用批量生图 API 提交、轮询、下载，不要求用户去页面里手填。
-
-API 调用规范：
-- 模型：GET ${joinEndpointPath(endpointBase.value, '/v1/images/batches/models')}
-- 提交：POST ${joinEndpointPath(endpointBase.value, '/v1/images/batches')}
-- 查询：GET ${joinEndpointPath(endpointBase.value, '/v1/images/batches/{id}')}
-- 明细：GET ${joinEndpointPath(endpointBase.value, '/v1/images/batches/{id}/items')}
-- 下载：GET ${joinEndpointPath(endpointBase.value, '/v1/images/batches/{id}/download')}
-- 取消：POST ${joinEndpointPath(endpointBase.value, '/v1/images/batches/{id}/cancel')}
-
-提交请求体：
-{
-  "model": "<按所选 Key 可用模型填写>",
-  "task_name": "<从聊天推断；为空则用当前时间>",
-  "image_size": "1K",
-  "response_mime_type": "image/png",
-  "items": [
-    {
-      "custom_id": "img_001",
-      "prompt": "<第一条完整 prompt>",
-      "output_count": 1,
-      "reference_images": [
-        {
-          "id": "face",
-          "type": "subject",
-          "mime_type": "image/png",
-          "data": "<base64，不含 data:image/png;base64, 前缀>"
-        }
-      ]
-    }
-  ]
-}
-
-必须遵守：
-- 不要把 API Key 写入仓库、日志、提交记录或最终回复。
-- 不要把参考图 base64 写入最终回复、日志或公开文件。恢复记录中只保存参考图文件名、用途、数量和请求 JSON 文件路径；若请求 JSON 文件包含 base64，应保存在用户指定输出目录且不要提交到仓库。
-- output_count 表示同一 prompt 和参考图重复生成几张，默认 1，每条最多 4；这不是依赖 Gemini 单次请求返回多图，而是系统展开成多个真实任务项。提交前必须确认预计输出图总数不超过 200，超过就拆分成多组任务。绝不能因为参考图附件有更高的内部保护阈值，就提交会生成超过 200 张图的任务。
-- 当前对用户的批量生图计费仍按成功输出图片数量结算，不单独对参考图加价。可以向用户说明：参考图会产生少量上游输入 Token 和临时存储成本，且会随 output_count 重复计算；页面显示的冻结/结算金额按输出图片数量计算。
-- 提交成功后，必须立刻在输出目录写入本地恢复记录，例如 batch-image-resume.json。不要在恢复记录里保存 API Key。
-- 恢复记录至少包含：endpoint、task_name、batch_id、model、output_dir、request_file、submitted_at、last_status、status_url、items_url、download_url、prompt_count、expected_output_count，以及可用于失败重试的 custom_id 到 prompt 映射或请求 JSON 文件路径。
-- 每次查询状态后更新恢复记录，写入 last_checked_at、last_status、成功数、失败数、实际扣费和失败摘要。会话中断或暂停后，下次必须能凭该文件继续查询、下载或重试。
-- 不要高频轮询。首次查询等待约 20 到 30 秒；queued 状态每 60 到 120 秒查询一次；如果连续 3 次仍是 queued，就先停止主动查询，告诉用户任务仍在排队，并保留恢复记录，之后可继续其他任务或等待用户稍后让你恢复。
-- running 状态每约 60 秒查询一次，服务器压力大或大批量任务时可以更久；processing_results 等接近完成的状态可每 20 到 45 秒查询一次。
-- 任务完成后报告任务名、任务 id、成功数、失败数、实际扣费和保存路径。
-- 只下载成功图片。部分失败时，先展示失败 custom_id、错误码、错误来源和简要原因。
-- 重试只能重试失败项，不能重复提交已成功项。若历史任务没有保存失败项 prompt，必须告诉用户无法自动重试，并询问用户是否提供原 prompt。
-- 取消任务前必须提醒：已被系统索引为成功的图片仍会按成功项结算扣费，其余冻结金额会释放。
-- 图片预览按需加载；不要为了查看列表自动批量加载图片内容。`)
-
-function joinEndpointPath(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
-}
 
 function uniqueCustomID(raw: string, used: Set<string>, index: number): string {
   const base = raw.replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '') || `img_${String(index + 1).padStart(3, '0')}`
@@ -911,7 +882,7 @@ function readFileAsBase64(file: File): Promise<string> {
 async function loadApiKeys() {
   loadingKeys.value = true
   try {
-    const response = await keysAPI.list(1, 100, { status: 'active', sort_by: 'created_at', sort_order: 'desc' })
+    const response = await takeInitialBatchKeys()
     apiKeys.value = response.items || []
     if (!selectedApiKey.value && geminiApiKeys.value.length > 0) {
       form.apiKeyId = geminiApiKeys.value[0].id
@@ -940,7 +911,7 @@ async function loadAvailableModels() {
 
   loadingModels.value = true
   try {
-    const result = await listBatchImageModels(key.key)
+    const result = await batchImageApi.listBatchImageModels(key.key)
     if (requestID !== modelRequestSeq) return
     const seen = new Set<string>()
     availableBatchImageModels.value = (result.data || [])
@@ -1186,7 +1157,7 @@ async function loadBatchJobs() {
   try {
     const options = listOptions()
     const results = await Promise.all(keys.map(async (key) => {
-      const result = await listBatchImageJobs(key.key, options)
+      const result = await batchImageApi.listBatchImageJobs(key.key, options)
       return {
         hasMore: Boolean(result.has_more),
         rows: (result.data || []).map(job => toJobRow(job, key)),
@@ -1314,7 +1285,7 @@ async function submitJob() {
   if (!key) return
 	  submitting.value = true
 	  try {
-	    const job = await submitBatchImageJob(
+	    const job = await batchImageApi.submitBatchImageJob(
 	      key.key,
 	      {
 	        model: form.model,
@@ -1354,7 +1325,7 @@ async function refreshSelected() {
   if (!key) return
   refreshing.value = true
   try {
-    const job = await getBatchImageJob(key.key, batchId)
+    const job = await batchImageApi.getBatchImageJob(key.key, batchId)
     // 用户可能在请求返回前切到别的任务：迟到的结果不能覆盖当前详情。
     if (batchId !== currentDetailBatchId()) return
     currentJob.value = job
@@ -1466,7 +1437,7 @@ async function cancelSelected() {
   if (!window.confirm(batchImageText('cancelConfirm'))) return
   cancelling.value = true
   try {
-    const job = await cancelBatchImageJob(key.key, currentJob.value.id)
+    const job = await batchImageApi.cancelBatchImageJob(key.key, currentJob.value.id)
     currentJob.value = job
     upsertJob(job)
     appStore.showSuccess(batchImageText('cancelled'))
@@ -1503,7 +1474,7 @@ async function retryFailedJob(job: BatchImageJobRow | BatchImageJob) {
       appStore.showError(batchImageText('retryMissingPrompts'))
       return
     }
-    const retryJob = await submitBatchImageJob(
+    const retryJob = await batchImageApi.submitBatchImageJob(
       key.key,
       {
         model: job.model,
@@ -1538,7 +1509,7 @@ async function ensureItemsForRetry(apiKey: string, batchId: string) {
   if (selectedBatchId.value === batchId && items.value.length > 0) {
     return items.value
   }
-  const result = await listBatchImageItems(apiKey, batchId)
+  const result = await batchImageApi.listBatchImageItems(apiKey, batchId)
   return result.data || []
 }
 
@@ -1560,7 +1531,7 @@ async function downloadJob(job: (BatchImageJobRow | Pick<BatchImageJob, 'id'>)) 
   downloading.value = true
   downloadingBatchId.value = job.id
   try {
-    const blob = await downloadBatchImageZip(key.key, job.id)
+    const blob = await batchImageApi.downloadBatchImageZip(key.key, job.id)
     saveBlob(blob, `${job.id}.zip`)
     markJobDownloaded(job.id)
   } catch (error: any) {
@@ -1580,7 +1551,7 @@ async function downloadSelectedJobs() {
       if (!key) continue
       downloading.value = true
       downloadingBatchId.value = row.id
-      const blob = await downloadBatchImageZip(key.key, row.id)
+      const blob = await batchImageApi.downloadBatchImageZip(key.key, row.id)
       saveBlob(blob, `${row.id}.zip`)
       markJobDownloaded(row.id)
     }
@@ -1602,7 +1573,7 @@ async function deleteJob(job: BatchImageJobRow) {
   if (!window.confirm(batchImageText('deleteConfirm'))) return
   deletingBatchId.value = job.id
   try {
-    await deleteBatchImageJobRecord(key.key, job.id)
+    await batchImageApi.deleteBatchImageJobRecord(key.key, job.id)
     removeJobFromList(job.id)
     appStore.showSuccess(batchImageText('deleted'))
   } catch (error: any) {
@@ -1622,7 +1593,7 @@ async function deleteSelectedJobs() {
       const key = apiKeyForJob(row)
       if (!key) continue
       deletingBatchId.value = row.id
-      await deleteBatchImageJobRecord(key.key, row.id)
+      await batchImageApi.deleteBatchImageJobRecord(key.key, row.id)
       removeJobFromList(row.id)
     }
     appStore.showSuccess(batchImageText('deleted'))
@@ -1693,6 +1664,7 @@ function itemPreviewKey(item: Pick<BatchImageItem, 'batch_id' | 'custom_id'>) {
 async function hydrateCachedItemPreviews(detailItems: BatchImageDetailItem[]) {
   const previewableItems = detailItems.filter(item => canLoadItemPreview(item))
   if (!previewableItems.length || !previewCacheSupported()) return
+  const { getCachedPreviewBlob } = await loadBatchPreviewCache()
 
   await Promise.all(previewableItems.map(async (item) => {
     const batchId = item.batch_id || selectedBatchId.value || currentJob.value?.id || ''
@@ -1714,7 +1686,7 @@ async function loadItems() {
     clearItemPreviews()
     const jobs = detailJobsForBatch(batchId)
     const results = await Promise.all(jobs.map(async (job) => {
-      const result = await listBatchImageItems(key.key, job.id)
+      const result = await batchImageApi.listBatchImageItems(key.key, job.id)
       return (result.data || []).map(item => ({
         ...item,
         batch_id: job.id,
@@ -1758,6 +1730,7 @@ async function loadItemPreview(item: BatchImageItem) {
   const cacheKey = previewCacheKey(batchId, item.custom_id, 0)
   previewLoadingIds.value = new Set([...previewLoadingIds.value, previewKey])
   try {
+    const { getCachedPreviewBlob, createThumbnailBlob, putCachedPreviewBlob } = await loadBatchPreviewCache()
     previewErrorIds.value = new Set([...previewErrorIds.value].filter(id => id !== previewKey))
     if (itemPreviewUrls[previewKey]) {
       URL.revokeObjectURL(itemPreviewUrls[previewKey])
@@ -1768,7 +1741,7 @@ async function loadItemPreview(item: BatchImageItem) {
       itemPreviewUrls[previewKey] = URL.createObjectURL(cached)
       return
     }
-    const blob = await getBatchImageItemContent(key.key, batchId, item.custom_id, 0)
+    const blob = await batchImageApi.getBatchImageItemContent(key.key, batchId, item.custom_id, 0)
     const thumbnail = await createThumbnailBlob(blob).catch(() => blob)
     itemPreviewUrls[previewKey] = URL.createObjectURL(thumbnail)
     if (thumbnail !== blob || thumbnail.size <= 1024 * 1024) {
@@ -1815,8 +1788,8 @@ function clearItemPreviews() {
   previewImageItem.value = null
 }
 
-function copyInstruction() {
-  void copyToClipboard(agentInstruction.value, batchImageText('copiedInstruction'))
+function copyInstruction(text: string) {
+  void copyToClipboard(text, batchImageText('copiedInstruction'))
 }
 
 function statusLabel(jobOrStatus: BatchImageStatus | Pick<BatchImageJob, 'status' | 'success_count' | 'fail_count'>) {
@@ -2123,9 +2096,8 @@ function defaultTaskName(timestamp?: number) {
 onMounted(() => {
   void appStore.fetchPublicSettings()
   void refreshPage()
-  void cleanupPreviewCache()
   previewCacheCleanupTimer = setInterval(() => {
-    void cleanupPreviewCache()
+    void loadBatchPreviewCache().then(cache => cache.cleanupPreviewCache()).catch(() => {})
   }, 60 * 60 * 1000)
   document.addEventListener('click', closeMoreMenu)
   window.addEventListener('resize', closeMoreMenu)

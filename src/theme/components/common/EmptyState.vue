@@ -135,6 +135,9 @@ const emit = defineEmits<{ action: []; 'secondary-action': [] }>()
 .empty-state__spinner { flex: none; color: var(--st-brand-text); }
 
 /* 虚线卡片：密钥空态原来的外观，抽成变体后其它页也能用 */
+.empty-state--inline {
+  padding: 20px 8px;
+}
 .empty-state--dashed {
   gap: 12px;
   padding: clamp(32px, 6vw, 64px) 20px;
@@ -145,11 +148,6 @@ const emit = defineEmits<{ action: []; 'secondary-action': [] }>()
     color-mix(in srgb, var(--st-brand) 7%, transparent),
     transparent 72%
   );
-}
-
-/* 表格单元格、图表卡内部：更紧凑，尺寸降一档 */
-.empty-state--inline {
-  padding: 20px 8px;
 }
 .empty-state--inline .empty-state__mark {
   width: 56px;

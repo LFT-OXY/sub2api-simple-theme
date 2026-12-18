@@ -24,9 +24,9 @@
 import { computed } from 'vue'
 import { ATTRIBUTION } from '@/utils/attribution'
 import GitHubMark from '@/theme/components/auth/GitHubMark.vue'
-import { useSimpleCopy } from '@/composables/useSimpleCopy'
+import { useHomeCopy } from '@/composables/copy/simpleHome'
 
-const { c } = useSimpleCopy()
+const { c } = useHomeCopy()
 const repoUrl = ATTRIBUTION.repository
 /** owner/repo：去掉协议与域名，页脚只显示这一截 */
 const repoOwnerRepo = computed(() => ATTRIBUTION.repository.replace(/^https?:\/\/github\.com\//, ''))

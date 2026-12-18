@@ -3,10 +3,7 @@
  * ------------------------------------------------------------------
  * 后端公告正文按 Markdown 存储（链接、列表、代码块等）。
  * - renderAnnouncementHtml()：marked 解析 + DOMPurify 清洗，外链统一新窗口打开；
- * - announcementPlainText()：只需要纯文本的位置（铃铛列表摘要、仪表盘跑马灯）用这个。
- *
- * 项目里已经有 marked + dompurify（CustomPageView / 支付帮助文案在用），
- * 这里复用同一套依赖，不额外引入渲染组件库。
+ * - 纯文本摘要见 announcementText.ts（不依赖 marked / DOMPurify，供首屏轻量引用）。
  */
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -42,15 +39,4 @@ export function renderAnnouncementHtml(content: string | null | undefined): stri
   } catch {
     return ''
   }
-}
-
-export function announcementPlainText(content: string | null | undefined): string {
-  const html = renderAnnouncementHtml(content)
-  if (!html) return ''
-  if (typeof document === 'undefined') {
-    return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-  }
-  const el = document.createElement('div')
-  el.innerHTML = html
-  return (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 }

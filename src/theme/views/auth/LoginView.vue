@@ -2,7 +2,7 @@
   <AuthLayout compact>
     <div class="auth-form">
       <form class="auth-form__body" @submit.prevent="handleLogin">
-        <div class="auth-field st-reveal" style="--i: 1">
+        <div class="auth-field">
           <label for="email" class="st-label">{{ t('auth.emailLabel') }}</label>
           <input
             id="email"
@@ -18,7 +18,7 @@
           />
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 2">
+        <div class="auth-field">
           <div class="auth-field__row">
             <label for="password" class="st-label">{{ t('auth.passwordLabel') }}</label>
             <router-link
@@ -53,12 +53,12 @@
           </div>
         </div>
 
-        <label class="auth-remember st-reveal" style="--i: 3">
+        <label class="auth-remember">
           <input v-model="rememberAccount" type="checkbox" :disabled="authActionDisabled" />
           <span class="auth-remember__text">{{ c('auth.login.rememberAccount') }}</span>
         </label>
 
-        <div v-if="captchaEnabled" class="auth-captcha st-reveal" style="--i: 4">
+        <div v-if="captchaEnabled" class="auth-captcha">
           <TurnstileWidget
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
@@ -79,8 +79,7 @@
         <button
           type="submit"
           :disabled="authActionDisabled || (turnstileEnabled && !turnstileToken)"
-          class="st-btn st-btn--primary st-btn--lg auth-form__submit st-reveal"
-          style="--i: 5"
+          class="st-btn st-btn--primary st-btn--lg auth-form__submit"
         >
           <svg v-if="isLoading" class="auth-spinner" fill="none" viewBox="0 0 24 24" aria-hidden="true">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -109,7 +108,7 @@
         />
       </form>
 
-      <section v-if="showPasskeyLogin || showOAuthLogin" class="auth-alt st-reveal" style="--i: 6">
+      <section v-if="showPasskeyLogin || showOAuthLogin" class="auth-alt">
         <p class="st-rule-title auth-alt__rule">{{ c('auth.login.or') }}</p>
         <div class="auth-alt__list">
           <button
@@ -179,7 +178,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, reactive, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
@@ -188,32 +187,29 @@ import DingTalkOAuthSection from '@/theme/components/auth/DingTalkOAuthSection.v
 import OidcOAuthSection from '@/theme/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
 import EmailOAuthButtons from '@/theme/components/auth/EmailOAuthButtons.vue'
-import LoginAgreementPrompt from '@/theme/components/auth/LoginAgreementPrompt.vue'
-import TotpLoginModal from '@/theme/components/auth/TotpLoginModal.vue'
+// 协议弹窗依赖 reka Dialog，仅在开启协议功能时渲染/下载。
+const LoginAgreementPrompt = defineAsyncComponent(() => import('@/theme/components/auth/LoginAgreementPrompt.vue'))
+// 2FA 弹窗只在密码校验通过且开启二次验证时出现，按需加载。
+const TotpLoginModal = defineAsyncComponent(() => import('@/theme/components/auth/TotpLoginModal.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
-import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
-import { useAuthStore, useAppStore } from '@/stores'
-import {
-  buildOAuthLoginStartURL,
-  getPublicSettings,
-  isTotp2FARequired,
-  isWeChatWebOAuthEnabled,
-  startOAuthLogin,
-  type OAuthLoginStart
-} from '@/api/auth'
+const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { buildOAuthLoginStartURL, isTotp2FARequired } from '@/utils/authHelpers'
+import type { OAuthLoginStart } from '@/api/auth'
 import type {
   ActionCaptchaRequestProof,
-  LoginAgreementDocument,
   TotpLoginResponse
 } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { clearAllAffiliateReferralCodes } from '@/utils/oauthAffiliate'
 import { readDemoLoginCredentials } from '@/theme/utils/demoLogin'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
+import { useAuthPageSettings } from '@/theme/composables/useAuthPageSettings'
 
 const { t } = useI18n()
 const { c } = useAuthCopy()
-const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
 
 // ==================== Router & Stores ====================
 
@@ -229,61 +225,51 @@ const errorMessage = ref<string>('')
 const showPassword = ref<boolean>(false)
 const publicSettingsLoaded = ref<boolean>(false)
 
-// Public settings
-const registrationEnabled = ref<boolean>(false)
-const turnstileEnabled = ref<boolean>(false)
-const turnstileSiteKey = ref<string>('')
-const tencentCaptchaEnabled = ref<boolean>(false)
-const tencentCaptchaAppId = ref<string>('')
-const tencentCaptchaRegion = ref<string>('cn')
-const aliyunCaptchaEnabled = ref<boolean>(false)
-const aliyunCaptchaSceneId = ref<string>('')
-const aliyunCaptchaPrefix = ref<string>('')
-const aliyunCaptchaRegion = ref<string>('cn')
-const linuxdoOAuthEnabled = ref<boolean>(false)
-const dingtalkOAuthEnabled = ref<boolean>(false)
-const wechatOAuthEnabled = ref<boolean>(false)
-const backendModeEnabled = ref<boolean>(false)
-const oidcOAuthEnabled = ref<boolean>(false)
-const oidcOAuthProviderName = ref<string>('OIDC')
-const githubOAuthEnabled = ref<boolean>(false)
-const googleOAuthEnabled = ref<boolean>(false)
-const passwordResetEnabled = ref<boolean>(false)
-const passkeyEnabled = ref<boolean>(false)
-const loginAgreementEnabled = ref<boolean>(false)
-const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
-const loginAgreementUpdatedAt = ref<string>('')
-const loginAgreementRevision = ref<string>('')
-const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
-const agreementAccepted = ref<boolean>(false)
-const showAgreementModal = ref<boolean>(false)
+const {
+  registrationEnabled,
+  turnstileEnabled,
+  turnstileSiteKey,
+  tencentCaptchaEnabled,
+  tencentCaptchaAppId,
+  tencentCaptchaRegion,
+  aliyunCaptchaEnabled,
+  aliyunCaptchaSceneId,
+  aliyunCaptchaPrefix,
+  aliyunCaptchaRegion,
+  linuxdoOAuthEnabled,
+  dingtalkOAuthEnabled,
+  wechatOAuthEnabled,
+  backendModeEnabled,
+  oidcOAuthEnabled,
+  oidcOAuthProviderName,
+  githubOAuthEnabled,
+  googleOAuthEnabled,
+  passwordResetEnabled,
+  passkeyEnabled,
+  loginAgreementEnabled,
+  loginAgreementMode,
+  loginAgreementUpdatedAt,
+  loginAgreementDocuments,
+  agreementAccepted,
+  showAgreementModal,
+  actionCaptchaEnabled,
+  captchaEnabled,
+  applyPublicSettings,
+  applyLoginAgreementSettings,
+  acceptLoginAgreement,
+  rejectLoginAgreement
+} = useAuthPageSettings()
 
 // Turnstile
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 const turnstileToken = ref<string>('')
 const tencentCaptchaRandstr = ref<string>('')
-const aliyunCaptchaReady = computed(
-  () =>
-    aliyunCaptchaEnabled.value &&
-    Boolean(aliyunCaptchaSceneId.value) &&
-    Boolean(aliyunCaptchaPrefix.value)
-)
-// 动作触发式验证码（腾讯/阿里云）：提交、OAuth 启动、passkey 时弹窗验证
-const actionCaptchaEnabled = computed(
-  () =>
-    (tencentCaptchaEnabled.value && Boolean(tencentCaptchaAppId.value)) ||
-    aliyunCaptchaReady.value
-)
-const captchaEnabled = computed(
-  () =>
-    (turnstileEnabled.value && Boolean(turnstileSiteKey.value)) || actionCaptchaEnabled.value
-)
 
 // 2FA state
 const show2FAModal = ref<boolean>(false)
 const totpTempToken = ref<string>('')
 const totpUserEmailMasked = ref<string>('')
-const totpModalRef = ref<InstanceType<typeof TotpLoginModal> | null>(null)
+const totpModalRef = ref<{ setVerifying: (value: boolean) => void; setError: (message: string) => void } | null>(null)
 
 const formData = reactive({
   email: '',
@@ -291,7 +277,7 @@ const formData = reactive({
 })
 
 /** 记住账号：只存邮箱，绝不存密码；默认不勾选。 */
-const REMEMBER_EMAIL_KEY = 'st-login-remember-email'
+const REMEMBER_EMAIL_KEY = STORAGE_KEYS.loginRememberEmail
 const rememberAccount = ref(false)
 
 /**
@@ -394,28 +380,9 @@ onMounted(async () => {
   }
 
   try {
-    const settings = await getPublicSettings()
-    registrationEnabled.value = settings.registration_enabled === true
-    turnstileEnabled.value = settings.turnstile_enabled
-    turnstileSiteKey.value = settings.turnstile_site_key || ''
-    tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
-    tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''
-    tencentCaptchaRegion.value = settings.tencent_captcha_region || 'cn'
-    aliyunCaptchaEnabled.value = settings.aliyun_captcha_enabled === true
-    aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
-    aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
-    aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
-    linuxdoOAuthEnabled.value = settings.linuxdo_oauth_enabled
-    dingtalkOAuthEnabled.value = settings.dingtalk_oauth_enabled ?? false
-    wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)
-    backendModeEnabled.value = settings.backend_mode_enabled
-    oidcOAuthEnabled.value = settings.oidc_oauth_enabled
-    oidcOAuthProviderName.value = settings.oidc_oauth_provider_name || 'OIDC'
-    githubOAuthEnabled.value = settings.github_oauth_enabled
-    googleOAuthEnabled.value = settings.google_oauth_enabled
-    backendModeEnabled.value = settings.backend_mode_enabled
-    passwordResetEnabled.value = settings.password_reset_enabled
-    passkeyEnabled.value = settings.passkey_enabled === true
+    const settings = await appStore.fetchPublicSettings()
+    if (!settings) throw new Error('Failed to load public settings')
+    applyPublicSettings(settings)
     applyLoginAgreementSettings(settings)
   } catch (error) {
     console.error('Failed to load public settings:', error)
@@ -425,68 +392,6 @@ onMounted(async () => {
     publicSettingsLoaded.value = true
   }
 })
-
-// ==================== Login Agreement ====================
-
-function applyLoginAgreementSettings(settings: {
-  login_agreement_enabled?: boolean
-  login_agreement_mode?: string
-  login_agreement_updated_at?: string
-  login_agreement_revision?: string
-  login_agreement_documents?: LoginAgreementDocument[]
-}): void {
-  const documents = Array.isArray(settings.login_agreement_documents)
-    ? settings.login_agreement_documents.filter((doc) => doc.title?.trim())
-    : []
-  loginAgreementDocuments.value = documents
-  loginAgreementEnabled.value = settings.login_agreement_enabled === true && documents.length > 0
-  loginAgreementMode.value = settings.login_agreement_mode === 'checkbox' ? 'checkbox' : 'modal'
-  loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
-  loginAgreementRevision.value =
-    settings.login_agreement_revision ||
-    `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
-
-  agreementAccepted.value = !loginAgreementEnabled.value || hasAcceptedLoginAgreement(loginAgreementRevision.value)
-  showAgreementModal.value =
-    loginAgreementEnabled.value && !agreementAccepted.value && loginAgreementMode.value !== 'checkbox'
-}
-
-function hasAcceptedLoginAgreement(revision: string): boolean {
-  if (!revision) {
-    return false
-  }
-  try {
-    const raw = localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY)
-    if (!raw) {
-      return false
-    }
-    const parsed = JSON.parse(raw) as { revision?: string }
-    return parsed.revision === revision
-  } catch {
-    return false
-  }
-}
-
-function acceptLoginAgreement(): void {
-  if (loginAgreementRevision.value) {
-    localStorage.setItem(
-      LOGIN_AGREEMENT_STORAGE_KEY,
-      JSON.stringify({
-        revision: loginAgreementRevision.value,
-        accepted_at: new Date().toISOString()
-      })
-    )
-  }
-  agreementAccepted.value = true
-  showAgreementModal.value = false
-}
-
-function rejectLoginAgreement(): void {
-  localStorage.removeItem(LOGIN_AGREEMENT_STORAGE_KEY)
-  agreementAccepted.value = false
-  showAgreementModal.value = false
-  appStore.showWarning(t('legal.loginAgreementPrompt.loginRejectedWarning'))
-}
 
 // ==================== Turnstile Handlers ====================
 
@@ -689,6 +594,7 @@ async function handleOAuthStart(request: OAuthLoginStart): Promise<void> {
     const proof = await turnstileRef.value?.verifyAction()
     if (!proof) return
 
+    const { startOAuthLogin } = await import('@/api/auth')
     const result = await startOAuthLogin(
       request,
       tencentCaptchaEnabled.value
@@ -735,7 +641,7 @@ async function handle2FAVerify(code: string): Promise<void> {
     const redirectTo = (router.currentRoute.value.query.redirect as string) || '/dashboard'
     await router.push(redirectTo)
   } catch (error: unknown) {
-    const message = extractI18nErrorMessage(error, t, 'auth.errors', t('profile.totp.loginFailed'))
+    const message = extractI18nErrorMessage(error, t, 'auth.errors', t('auth.totpLoginFailed'))
 
     if (totpModalRef.value) {
       totpModalRef.value.setError(message)

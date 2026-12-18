@@ -137,8 +137,7 @@ export default {
     },
     guide: {
       title: 'Batch Image Generation Guide',
-      uiTitle: 'How to use this page',
-      step1: '1. Select a Gemini API key with batch image generation enabled. The model list shows the models available to that key’s group.',
+            step1: '1. Select a Gemini API key with batch image generation enabled. The model list shows the models available to that key’s group.',
       step2: '2. The task name can be left empty; the current time is used automatically on submit. Prompts are added to the list one by one, and each prompt can carry reference images and a repeat count.',
       step3: '3. After submitting, the job is queued first and the item list shows the submitted prompts. Image previews are not loaded by default; click the preview button on an item to load a single image.',
       step4: '4. Once completed you can download the ZIP. If some items failed, the More menu lets you retry only the failed items. Billing is still based on the number of successfully generated images; reference images are not billed separately.',

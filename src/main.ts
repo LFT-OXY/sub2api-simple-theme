@@ -5,19 +5,19 @@ import router from './router'
 import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
 import { updateFavicon } from '@/utils/branding'
-import { installAttribution } from '@/utils/attribution'
-import { isIOSDevice } from '@/utils/device'
 import { initializeTheme, syncStoredThemePreference } from '@/utils/theme-transition'
-import { installChartFeedbackSync } from '@/theme/composables/useChartFeedbackSync'
-import '@fontsource-variable/inter'
-import '@fontsource-variable/space-grotesk'
-import '@fontsource-variable/jetbrains-mono'
-import './style.css'
-import '@/theme/styles/simple-theme.css'
-import '@/theme/styles/simple-theme-compat.css'
-// 滚动条：用户端唯一实现见 theme/styles/scrollbar.css（check:scrollbars 守卫）
-import '@/theme/styles/scrollbar.css'
-import '@/theme/styles/user-dialog.css'
+import { isTourSandboxActive } from '@/theme/onboarding/guideState'
+import { installTourSandbox, registerTourSandboxLoader } from '@/composables/tourSandboxBridge'
+// 全站样式（Tailwind 基础/组件/工具类 + 主题样式）统一跟随 theme-ui-core 分片加载：
+// 每个主题页都会在挂载前同步加载它；管理端/安装向导由 style-admin.css 自带同一份基础样式。
+// 入口不再生成阻塞 <link rel=stylesheet>，首屏少一个渲染阻塞资源。
+
+function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  // iPadOS 13+ 桌面模式下 UA 伪装成 macOS，需要靠触控点数识别。
+  return /\b(iPhone|iPad|iPod)\b/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1)
+}
 
 function initIOSViewportZoomFix() {
   // iOS Safari 在输入框字号小于 16px 时聚焦会自动放大页面，且失焦后不会恢复。
@@ -50,8 +50,19 @@ async function bootstrap() {
   // 上面已经和语言包并行下载，这里只等它落地。
   await demoReady
 
-  // 隐形版权信息：window 只读归属对象 + 控制台启动 banner（源码仓库 / 许可证 / 上游署名）
-  installAttribution()
+  // 新手引导沙箱：运行时按需加载，为真实页面提供隔离的假数据；不进入引导不下载该 chunk。
+  registerTourSandboxLoader(() => import('@/upstream-ext/demo/tourSandbox'))
+  // 刷新恢复：上次会话正处于引导沙箱时，在首屏请求前重新安装，随后由引导宿主原地恢复。
+  if (isTourSandboxActive()) {
+    await installTourSandbox()
+  }
+
+  // 桌面端口径：首帧前加载品牌字体；移动端不加载网页字体（避免换字体回流 + 省流量）。
+  // 字体模块只包含桌面端需要的数据，动态加载后直接进独立小块，不进入口包。
+  if (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches) {
+    const { loadWebFontsNow } = await import('@/theme/fonts')
+    await loadWebFontsNow()
+  }
 
   // Apply theme class globally before app mount to keep all routes consistent.
   initializeTheme()
@@ -69,6 +80,9 @@ async function bootstrap() {
   // This must happen after pinia is installed but before router and i18n
   const appStore = useAppStore()
   appStore.initFromInjectedConfig()
+  // 公开配置与语言包 / 路由 chunk 并行拉取；挂载前就绪，品牌、注册开关等不再等
+  // 首个接口串行返回，也不会在挂载后重复发请求。
+  const publicSettingsReady = appStore.fetchPublicSettings()
 
   // 注入了公开配置就立刻用真实站点名写标题；没注入则保留 index.html 里的中性标题，
   // 等运行时拉取成功后再由 App.vue 的 watcher 接上（避免先闪一个兜底品牌名）
@@ -86,10 +100,23 @@ async function bootstrap() {
   app.use(i18n)
 
   // 等待路由器完成初始导航后再挂载，避免竞态条件导致的空白渲染
-  await Promise.all([localeReady, router.isReady()])
+  await Promise.all([localeReady, router.isReady(), publicSettingsReady])
   app.mount('#app')
 
-  installChartFeedbackSync()
+  // 首屏后任务：版权归属 banner、图表反馈同步、邻接路由空闲预载与桌面端字体补载
+  // 都延后到绘制完成后按需加载，不占入口包与首屏关键路径。
+  window.requestAnimationFrame(() => window.setTimeout(() => {
+    void import('@/utils/attribution').then(({ installAttribution }) => installAttribution()).catch(() => {})
+    if (window.matchMedia?.('(min-width: 768px)').matches) {
+      void import('@/theme/fonts').then(({ scheduleWebFonts }) => scheduleWebFonts()).catch(() => {})
+    }
+    void import('@/theme/composables/useChartFeedbackSync').then(({ installChartFeedbackSync }) => installChartFeedbackSync())
+    void import('@/composables/useRoutePrefetch').then(({ useRoutePrefetch }) => {
+      const routePrefetch = useRoutePrefetch(router)
+      router.afterEach((to) => routePrefetch.triggerPrefetch(to))
+      routePrefetch.triggerPrefetch(router.currentRoute.value)
+    }).catch(() => {})
+  }, 250))
 }
 
 /** 启动失败时的最小兜底页：避免 #app 空白导致白屏且用户拿不到任何信息。 */

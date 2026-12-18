@@ -36,7 +36,7 @@ bun scripts/check-deps.ts --markdown   # 打印本文件的表格部分，用于
 
 ## 依赖总表
 
-依赖质量检查：共 47 个（运行时 28 / 开发 19）
+依赖质量检查：共 46 个（运行时 27 / 开发 19）
 
 | 依赖 | 版本 | 类型 | 使用层 | 使用示例 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -45,7 +45,6 @@ bun scripts/check-deps.ts --markdown   # 打印本文件的表格部分，用于
 | `@fontsource-variable/inter` | ^5.3.0 | 运行时 | 内核 | `src/main.ts` | 1 处引用 |
 | `@fontsource-variable/jetbrains-mono` | ^5.3.0 | 运行时 | 内核 | `src/main.ts` | 1 处引用 |
 | `@fontsource-variable/space-grotesk` | ^5.3.0 | 运行时 | 内核 | `src/main.ts` | 1 处引用 |
-| `@heroicons/vue` | ^2.2.0 | 运行时 | 主题 | `src/theme/components/icons/Icon.vue` | 1 处引用 |
 | `@internationalized/date` | 3.12.4 | 运行时 | 主题 | `src/theme/components/user/usage/UserDateRangePicker.vue` | 1 处引用 |
 | `@intlify/message-compiler` | 11.4.24 | 开发 | — | — | vue-i18n 的编译期配套，版本必须与 vue-i18n 对齐 |
 | `@stripe/stripe-js` | ^9.0.1 | 运行时 | 上游 + 主题 | `src/upstream/components/payment/StripePaymentInline.vue`<br>`src/upstream-ext/payment/StripePaymentView.vue`<br>`src/upstream-ext/payment/StripePopupView.vue` | 5 处引用 |

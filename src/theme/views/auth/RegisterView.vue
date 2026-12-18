@@ -30,7 +30,7 @@
       </div>
 
       <form v-else class="auth-form__body" @submit.prevent="handleRegister">
-        <div class="auth-field st-reveal" style="--i: 1">
+        <div class="auth-field">
           <label for="email" class="st-label">{{ t('auth.emailLabel') }}</label>
           <input
             id="email"
@@ -46,7 +46,7 @@
           />
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 2">
+        <div class="auth-field">
           <label for="password" class="st-label">{{ t('auth.passwordLabel') }}</label>
           <div class="auth-field__control">
             <input
@@ -73,7 +73,7 @@
           <p class="auth-field__hint">{{ t('auth.passwordHint') }}</p>
         </div>
 
-        <div class="auth-field st-reveal" style="--i: 3">
+        <div class="auth-field">
           <label for="confirmPassword" class="st-label">{{ t('auth.confirmPassword') }}</label>
           <div class="auth-field__control">
             <input
@@ -99,7 +99,7 @@
           </div>
         </div>
 
-        <div v-if="invitationCodeEnabled" class="auth-field st-reveal" style="--i: 4">
+        <div v-if="invitationCodeEnabled" class="auth-field">
           <label for="invitation_code" class="st-label">{{ t('auth.invitationCodeLabel') }}</label>
           <div class="auth-field__control">
             <input
@@ -140,7 +140,7 @@
           </transition>
         </div>
 
-        <div v-else-if="affiliateEnabled" class="auth-field st-reveal" style="--i: 4" data-testid="affiliate-invitation-field">
+        <div v-else-if="affiliateEnabled" class="auth-field" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="st-label">
             {{ t('auth.invitationCodeLabel') }}
             <span class="auth-field__opt">({{ t('common.optional') }})</span>
@@ -155,7 +155,7 @@
           />
         </div>
 
-        <div v-if="promoCodeEnabled" class="auth-field st-reveal" style="--i: 5">
+        <div v-if="promoCodeEnabled" class="auth-field">
           <label for="promo_code" class="st-label">
             {{ t('auth.promoCodeLabel') }}
             <span class="auth-field__opt">({{ t('common.optional') }})</span>
@@ -199,7 +199,7 @@
           </transition>
         </div>
 
-        <div v-if="captchaEnabled" class="auth-captcha st-reveal" style="--i: 6" data-testid="registration-turnstile">
+        <div v-if="captchaEnabled" class="auth-captcha" data-testid="registration-turnstile">
           <TurnstileWidget
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
@@ -305,29 +305,25 @@
 
 <script setup lang="ts">
 import { useSkeleton } from '@/composables/useSkeleton'
-import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/theme/components/shell/AuthLayout.vue'
 import RegistrationClosedArt from '@/theme/components/auth/RegistrationClosedArt.vue'
 import { useAuthCopy } from '@/composables/copy/auth'
+import { useAuthPageSettings } from '@/theme/composables/useAuthPageSettings'
 import LinuxDoOAuthSection from '@/theme/components/auth/LinuxDoOAuthSection.vue'
 import OidcOAuthSection from '@/theme/components/auth/OidcOAuthSection.vue'
 import WechatOAuthSection from '@/theme/components/auth/WechatOAuthSection.vue'
 import EmailOAuthButtons from '@/theme/components/auth/EmailOAuthButtons.vue'
-import LoginAgreementPrompt from '@/theme/components/auth/LoginAgreementPrompt.vue'
+// 协议弹窗依赖 reka Dialog，仅在开启协议功能时渲染/下载。
+const LoginAgreementPrompt = defineAsyncComponent(() => import('@/theme/components/auth/LoginAgreementPrompt.vue'))
 import Icon from '@/theme/components/icons/Icon.vue'
-import TurnstileWidget from '@/theme/components/CaptchaChallenge.vue'
-import { useAuthStore, useAppStore } from '@/stores'
-import {
-  buildOAuthLoginStartURL,
-  getPublicSettings,
-  isWeChatWebOAuthEnabled,
-  startOAuthLogin,
-  type OAuthLoginStart,
-  validatePromoCode,
-  validateInvitationCode
-} from '@/api/auth'
+const TurnstileWidget = defineAsyncComponent(() => import('@/theme/components/CaptchaChallenge.vue'))
+import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { buildOAuthLoginStartURL } from '@/utils/authHelpers'
+import type { OAuthLoginStart } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
 import {
@@ -340,11 +336,9 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
-import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
 const { c } = useAuthCopy()
-const LOGIN_AGREEMENT_STORAGE_KEY = 'sub2api_login_agreement_consent'
 
 // ==================== Router & Stores ====================
 
@@ -362,68 +356,51 @@ const showPassword = ref<boolean>(false)
 const showConfirmPassword = ref<boolean>(false)
 const confirmPassword = ref('')
 
-// Public settings
+const {
+  registrationEnabled,
+  emailVerifyEnabled,
+  promoCodeEnabled,
+  invitationCodeEnabled,
+  affiliateEnabled,
+  turnstileEnabled,
+  turnstileSiteKey,
+  tencentCaptchaEnabled,
+  tencentCaptchaAppId,
+  tencentCaptchaRegion,
+  aliyunCaptchaEnabled,
+  aliyunCaptchaSceneId,
+  aliyunCaptchaPrefix,
+  aliyunCaptchaRegion,
+  siteName,
+  linuxdoOAuthEnabled,
+  wechatOAuthEnabled,
+  oidcOAuthEnabled,
+  oidcOAuthProviderName,
+  githubOAuthEnabled,
+  googleOAuthEnabled,
+  registrationEmailSuffixWhitelist,
+  emailDomainQuotaEnabled,
+  loginAgreementEnabled,
+  loginAgreementMode,
+  loginAgreementUpdatedAt,
+  loginAgreementDocuments,
+  agreementAccepted,
+  showAgreementModal,
+  actionCaptchaEnabled,
+  captchaEnabled,
+  applyPublicSettings,
+  applyLoginAgreementSettings,
+  acceptLoginAgreement,
+  rejectLoginAgreement
+} = useAuthPageSettings('legal.loginAgreementPrompt.registerRejectedWarning')
 // 首屏直接用注入的公开配置，避免「先显示表单、再跳成已关闭」的闪动
-const registrationEnabled = ref<boolean>(
-  appStore.cachedPublicSettings?.registration_enabled ?? true
-)
-const emailVerifyEnabled = ref<boolean>(false)
-// Public settings are injected into the app store before Vue mounts. Use that
-// value for the first render so a disabled promo-code field never flashes
-// while the async settings request is still in flight. If injection is
-// unavailable, fail closed until the request explicitly enables the field.
-const promoCodeEnabled = ref<boolean>(
-  appStore.cachedPublicSettings?.promo_code_enabled === true
-)
-const invitationCodeEnabled = ref<boolean>(false)
-const affiliateEnabled = ref<boolean>(false)
-const turnstileEnabled = ref<boolean>(false)
-const turnstileSiteKey = ref<string>('')
-const tencentCaptchaEnabled = ref<boolean>(false)
-const tencentCaptchaAppId = ref<string>('')
-const tencentCaptchaRegion = ref<string>('cn')
-const aliyunCaptchaEnabled = ref<boolean>(false)
-const aliyunCaptchaSceneId = ref<string>('')
-const aliyunCaptchaPrefix = ref<string>('')
-const aliyunCaptchaRegion = ref<string>('cn')
-const siteName = ref<string>('')
-const linuxdoOAuthEnabled = ref<boolean>(false)
-const wechatOAuthEnabled = ref<boolean>(false)
-const oidcOAuthEnabled = ref<boolean>(false)
-const oidcOAuthProviderName = ref<string>('OIDC')
-const githubOAuthEnabled = ref<boolean>(false)
-const googleOAuthEnabled = ref<boolean>(false)
-const registrationEmailSuffixWhitelist = ref<string[]>([])
-// 域名限量注册开关：开启时非白名单域名可注册 1 个账户（由后端判定），前端不做白名单预检。
-const emailDomainQuotaEnabled = ref<boolean>(false)
-const loginAgreementEnabled = ref<boolean>(false)
-const loginAgreementMode = ref<'modal' | 'checkbox' | string>('modal')
-const loginAgreementUpdatedAt = ref<string>('')
-const loginAgreementRevision = ref<string>('')
-const loginAgreementDocuments = ref<LoginAgreementDocument[]>([])
-const agreementAccepted = ref<boolean>(false)
-const showAgreementModal = ref<boolean>(false)
+registrationEnabled.value = appStore.cachedPublicSettings?.registration_enabled ?? true
+promoCodeEnabled.value = appStore.cachedPublicSettings?.promo_code_enabled === true
 
 // Turnstile
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null)
 const turnstileToken = ref<string>('')
 const tencentCaptchaRandstr = ref<string>('')
-const aliyunCaptchaReady = computed(
-  () =>
-    aliyunCaptchaEnabled.value &&
-    Boolean(aliyunCaptchaSceneId.value) &&
-    Boolean(aliyunCaptchaPrefix.value)
-)
-// 动作触发式验证码（腾讯/阿里云）：提交、OAuth 启动时弹窗验证
-const actionCaptchaEnabled = computed(
-  () =>
-    (tencentCaptchaEnabled.value && Boolean(tencentCaptchaAppId.value)) ||
-    aliyunCaptchaReady.value
-)
-const captchaEnabled = computed(
-  () =>
-    (turnstileEnabled.value && Boolean(turnstileSiteKey.value)) || actionCaptchaEnabled.value
-)
 
 // Promo code validation
 const promoValidating = ref<boolean>(false)
@@ -516,32 +493,9 @@ onMounted(async () => {
   syncAffiliateReferralCode()
 
   try {
-    const settings = await getPublicSettings()
-    registrationEnabled.value = settings.registration_enabled
-    emailVerifyEnabled.value = settings.email_verify_enabled
-    promoCodeEnabled.value = settings.promo_code_enabled
-    invitationCodeEnabled.value = settings.invitation_code_enabled
-    affiliateEnabled.value = settings.affiliate_enabled
-    turnstileEnabled.value = settings.turnstile_enabled
-    turnstileSiteKey.value = settings.turnstile_site_key || ''
-    tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
-    tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''
-    tencentCaptchaRegion.value = settings.tencent_captcha_region || 'cn'
-    aliyunCaptchaEnabled.value = settings.aliyun_captcha_enabled === true
-    aliyunCaptchaSceneId.value = settings.aliyun_captcha_scene_id || ''
-    aliyunCaptchaPrefix.value = settings.aliyun_captcha_prefix || ''
-    aliyunCaptchaRegion.value = settings.aliyun_captcha_region || 'cn'
-    siteName.value = settings.site_name || ''
-    linuxdoOAuthEnabled.value = settings.linuxdo_oauth_enabled
-    wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)
-    oidcOAuthEnabled.value = settings.oidc_oauth_enabled
-    oidcOAuthProviderName.value = settings.oidc_oauth_provider_name || 'OIDC'
-    githubOAuthEnabled.value = settings.github_oauth_enabled
-    googleOAuthEnabled.value = settings.google_oauth_enabled
-    registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(
-      settings.registration_email_suffix_whitelist || []
-    )
-    emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
+    const settings = await appStore.fetchPublicSettings()
+    if (!settings) throw new Error('Failed to load public settings')
+    applyPublicSettings(settings)
     applyLoginAgreementSettings(settings)
 
     // Read promo code from URL parameter only if promo code is enabled
@@ -579,68 +533,6 @@ onUnmounted(() => {
   }
 })
 
-// ==================== Login Agreement ====================
-
-function applyLoginAgreementSettings(settings: {
-  login_agreement_enabled?: boolean
-  login_agreement_mode?: string
-  login_agreement_updated_at?: string
-  login_agreement_revision?: string
-  login_agreement_documents?: LoginAgreementDocument[]
-}): void {
-  const documents = Array.isArray(settings.login_agreement_documents)
-    ? settings.login_agreement_documents.filter((doc) => doc.title?.trim())
-    : []
-  loginAgreementDocuments.value = documents
-  loginAgreementEnabled.value = settings.login_agreement_enabled === true && documents.length > 0
-  loginAgreementMode.value = settings.login_agreement_mode === 'checkbox' ? 'checkbox' : 'modal'
-  loginAgreementUpdatedAt.value = settings.login_agreement_updated_at || ''
-  loginAgreementRevision.value =
-    settings.login_agreement_revision ||
-    `${loginAgreementUpdatedAt.value}:${documents.map((doc) => `${doc.id}:${doc.title}`).join('|')}`
-
-  agreementAccepted.value = !loginAgreementEnabled.value || hasAcceptedLoginAgreement(loginAgreementRevision.value)
-  showAgreementModal.value =
-    loginAgreementEnabled.value && !agreementAccepted.value && loginAgreementMode.value !== 'checkbox'
-}
-
-function hasAcceptedLoginAgreement(revision: string): boolean {
-  if (!revision) {
-    return false
-  }
-  try {
-    const raw = localStorage.getItem(LOGIN_AGREEMENT_STORAGE_KEY)
-    if (!raw) {
-      return false
-    }
-    const parsed = JSON.parse(raw) as { revision?: string }
-    return parsed.revision === revision
-  } catch {
-    return false
-  }
-}
-
-function acceptLoginAgreement(): void {
-  if (loginAgreementRevision.value) {
-    localStorage.setItem(
-      LOGIN_AGREEMENT_STORAGE_KEY,
-      JSON.stringify({
-        revision: loginAgreementRevision.value,
-        accepted_at: new Date().toISOString()
-      })
-    )
-  }
-  agreementAccepted.value = true
-  showAgreementModal.value = false
-}
-
-function rejectLoginAgreement(): void {
-  localStorage.removeItem(LOGIN_AGREEMENT_STORAGE_KEY)
-  agreementAccepted.value = false
-  showAgreementModal.value = false
-  appStore.showWarning(t('legal.loginAgreementPrompt.registerRejectedWarning'))
-}
-
 // ==================== Promo Code Validation ====================
 
 function handlePromoCodeInput(): void {
@@ -673,6 +565,7 @@ async function validatePromoCodeDebounced(code: string): Promise<void> {
   promoValidating.value = true
 
   try {
+    const { validatePromoCode } = await import('@/api/auth')
     const result = await validatePromoCode(code)
 
     if (result.valid) {
@@ -743,6 +636,7 @@ async function validateInvitationCodeDebounced(code: string): Promise<void> {
   invitationValidating.value = true
 
   try {
+    const { validateInvitationCode } = await import('@/api/auth')
     const result = await validateInvitationCode(code)
 
     if (result.valid) {
@@ -829,6 +723,7 @@ async function handleOAuthStart(request: OAuthLoginStart): Promise<void> {
     const proof = await turnstileRef.value?.verifyAction()
     if (!proof) return
 
+    const { startOAuthLogin } = await import('@/api/auth')
     const result = await startOAuthLogin(
       request,
       tencentCaptchaEnabled.value

@@ -12,13 +12,16 @@
       </nav>
 
       <div class="nv__right">
-        <!-- 用户端工具组：明暗、配色、语言。 -->
-        <div class="nv__tools">
+        <!-- 用户端工具组：明暗、配色、语言（已去掉 reka 浮层依赖，首帧后挂载，先用等宽占位避免跳动） -->
+        <div v-if="toolsReady" class="nv__tools">
           <span class="nv__tools-cell"><ThemeToggle /></span>
           <span class="nv__tools-sep" aria-hidden="true"></span>
           <PaletteSwitcher />
           <span class="nv__tools-sep" aria-hidden="true"></span>
           <span class="nv__tools-cell nv__tools-cell--lang"><LocaleSwitcher /></span>
+        </div>
+        <div v-else class="nv__tools nv__tools--pending" aria-hidden="true">
+          <span class="nv__tools-ph"></span>
         </div>
 
         <!-- 未登录：首页显示「开始使用」跳登录；登录/注册等认证页显示「返回首页」 -->
@@ -59,7 +62,7 @@
             <UserAccountCard
               v-if="sheetOpen"
               ref="sheetRef"
-              class="nv__sheet nv__sheet--account"
+              class="nv__sheet--account"
               @click.stop
               @navigate="sheetOpen = false"
               @logout="signOut"
@@ -77,15 +80,16 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAppStore, useAuthStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import BrandMark from './BrandMark.vue'
-import UserAccountCard from './UserAccountCard.vue'
-// 公告铃铛首页不显示（见模板里的 !isHomeRoute），但静态 import 会把它依赖的
-// reka-ui（日历/浮层，约 176 kB）拖进首屏。改成异步组件后首页完全不加载这块。
+// 公告、工具组、账户卡片都不在首帧关键路径：异步按需下载，避免把公共浮层/Minio
+// 等依赖拖进未登录页；工具组首帧用等宽占位，绘制完成后再挂载。
 const AnnouncementPopover = defineAsyncComponent(() => import('./AnnouncementPopover.vue'))
-import ThemeToggle from './ThemeToggle.vue'
-import PaletteSwitcher from './PaletteSwitcher.vue'
-import LocaleSwitcher from '@/theme/components/common/LocaleSwitcher.vue'
+const ThemeToggle = defineAsyncComponent(() => import('./ThemeToggle.vue'))
+const PaletteSwitcher = defineAsyncComponent(() => import('./PaletteSwitcher.vue'))
+const LocaleSwitcher = defineAsyncComponent(() => import('@/theme/components/common/LocaleSwitcher.vue'))
+const UserAccountCard = defineAsyncComponent(() => import('./UserAccountCard.vue'))
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useNavLinks } from '@/composables/useNavLinks'
 import { sanitizeUrl } from '@/utils/url'
@@ -130,6 +134,8 @@ function syncDesktop(e?: MediaQueryListEvent) {
   isDesktop.value = e ? e.matches : !!mq?.matches
 }
 
+const toolsReady = ref(false)
+let toolsTimer: number | undefined
 const sheetOpen = ref(false)
 const sheetRef = ref<HTMLElement | null>(null)
 /** 用户入口容器（胶囊 + 弹出的卡片）：点击其中任意位置都不应关闭 */
@@ -196,6 +202,8 @@ async function signOut() {
 }
 
 onMounted(() => {
+  // 首帧绘制后再挂载工具组（不再依赖 reka，但仍不占用 FCP/LCP 关键路径）。
+  toolsTimer = window.setTimeout(() => { toolsReady.value = true }, 100)
   window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('click', closeSheetOnOutside)
   document.addEventListener('keydown', closeSheetOnEsc)
@@ -208,6 +216,7 @@ onMounted(() => {
   onScroll()
 })
 onBeforeUnmount(() => {
+  if (toolsTimer !== undefined) window.clearTimeout(toolsTimer)
   window.removeEventListener('scroll', onScroll)
   document.removeEventListener('click', closeSheetOnOutside)
   document.removeEventListener('keydown', closeSheetOnEsc)
@@ -249,6 +258,13 @@ onBeforeUnmount(() => {
 .nv__link.router-link-active { color: var(--st-ink); font-weight: 550; background: var(--st-bg-soft); }
 
 .nv__right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+/* 首帧占位：与真实工具组同宽（移动 124px / 桌面 227px），避免控件挂载时布局跳动。 */
+.nv__tools--pending { width: 124px; justify-content: center; }
+.nv__tools-ph { width: 64px; height: 12px; border-radius: 6px; background: var(--st-bg-soft); }
+@media (min-width: 768px) {
+  .nv__tools--pending { width: 227px; }
+  .nv__tools-ph { width: 128px; }
+}
 /* 工具组：主题 | 语言 同处一个胶囊，中线分隔，各自独立内边距 */
 .nv__tools {
   display: inline-flex;
@@ -297,11 +313,6 @@ onBeforeUnmount(() => {
   margin-inline: 2px;
   background: var(--st-line);
 }
-/* 桌面端语言直接放导航栏；手机上收进菜单 */
-.nv__lang { display: none; }
-.nv__balance { font-size: 0.82rem; font-weight: 550; color: var(--st-ink); text-decoration: none; padding: 5px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nv__balance:hover { background: var(--st-bg-soft); }
-.nv__balance-short { display: none; }
 
 /* 主行动按钮：与左侧工具组之间留出更大间距，形成「工具 / 行动」两段 */
 .nv__auth {
@@ -361,10 +372,6 @@ onBeforeUnmount(() => {
 .nv__user-chev { flex: none; color: var(--st-ink-3); transition: transform var(--st-t-fast) var(--st-ease); }
 .nv__user-trigger--open .nv__user-chev { transform: rotate(180deg); }
 
-.nv__burger { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--st-line-2); background: var(--st-bg-soft); color: var(--st-ink-2); cursor: pointer; transition: color var(--st-t) var(--st-ease), background-color var(--st-t) var(--st-ease), border-color var(--st-t) var(--st-ease); }
-.nv__burger:hover { color: var(--st-ink); border-color: var(--st-ink-3); }
-.nv__burger:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
-
 .nv__sheet {
   position: absolute;
   top: calc(100% + 10px);
@@ -393,130 +400,27 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
-/* 账户卡片：与控制台同一张组件、同一套视觉；只补定位 */
-.nv__sheet--account {
+/* 账户卡片：与控制台同一张组件、同一套视觉；组件自己的 .uac 负责圆角/描边/内边距，
+   这里只补定位。选择器带上 .nv__user 提高优先级，避免被后加载的 .uac{position:relative} 覆盖。 */
+.nv__user .nv__sheet--account {
   position: absolute;
   /* 与胶囊之间留 8px，比原来的 10px 更紧凑 */
   top: calc(100% + 8px);
   right: 0;
   width: min(296px, calc(100vw - 24px));
-  padding: 8px;
-  border: 1px solid var(--st-line);
-  border-radius: 18px;
-  background: var(--st-bg);
-  box-shadow: var(--st-shadow-3);
-  overflow: visible;
   transform-origin: top right;
   z-index: 60;
 }
-
-.nv__sheet-account {
-  display: flex; align-items: center; gap: 10px;
-  padding: 14px 14px 12px;
-  border-bottom: 1px solid var(--st-line);
-  flex: 0 0 auto;
-}
-.nv__sheet-avatar {
-  display: grid; place-items: center; flex: 0 0 auto;
-  width: 30px; height: 30px; border-radius: 50%;
-  background: var(--st-bg-soft); border: 1px solid var(--st-line-2);
-  font-size: 0.76rem; font-weight: 600; color: var(--st-ink);
-}
-.nv__sheet-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.nv__sheet-name { font-size: 0.84rem; font-weight: 600; color: var(--st-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nv__sheet-mail { font-size: 0.72rem; color: var(--st-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 余额卡：用户卡片下方独立一块，充值入口就在钱旁边 */
-.nv__sheet-balance {
-  margin: 12px 14px 0;
-  padding: 10px 12px 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 12px;
-  background: var(--st-bg-soft);
-}
-.nv__sheet-balance-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.nv__sheet-balance-label { font-size: 0.72rem; color: var(--st-ink-3); letter-spacing: 0.04em; }
-.nv__sheet-balance-num { font-family: var(--st-font-display); font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em; color: var(--st-ink); }
-.nv__sheet-recharge { width: 100%; margin-top: 8px; height: 34px; }
-/* 退出登录：贴在用户卡片右侧的图标按钮 */
-.nv__sheet-logout {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  margin-left: auto;
-  border: 1px solid var(--st-line-2);
-  border-radius: 9px;
-  background: none;
-  color: var(--st-ink-3);
-  cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease),
-    border-color var(--st-t-fast) var(--st-ease);
-}
-.nv__sheet-logout:hover { color: var(--st-danger); border-color: var(--st-danger); background: var(--st-danger-soft); }
-.nv__sheet-logout:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
-
-/* 菜单主体：内容多了自己滚，高度受限 */
-.nv__sheet-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: visible;
-  padding: 12px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* 抽屉里语言切换用下拉形态，触发器撑满一行更顺手 */
-.nv__sheet-theme {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 40px;
-  padding: 4px 6px 4px 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 10px;
-  background: var(--st-bg);
-}
-.nv__sheet-theme-name { font-size: 0.84rem; color: var(--st-ink-2); }
-.nv__sheet :deep(.ls) { display: flex; width: 100%; }
-.nv__sheet :deep(.ls__trigger) { flex: 1 1 auto; justify-content: space-between; height: 36px; }
+.nv__sheet--account :deep(.ls) { display: flex; width: 100%; }
+.nv__sheet--account :deep(.ls__trigger) { flex: 1 1 auto; justify-content: space-between; height: 36px; }
 /* 账户面板偏窄：主题三档收紧图标间距与内边距，保证「跟随系统 / System」不被截断 */
-.nv__sheet :deep(.ttg-tabs__seg) {
+.nv__sheet--account :deep(.ttg-tabs__seg) {
   gap: 5px;
   padding: 0 5px;
 }
-.nv__sheet :deep(.ttg-tabs__label) {
+.nv__sheet--account :deep(.ttg-tabs__label) {
   overflow: visible;
 }
-.nv__sheet-section { display: flex; flex-direction: column; gap: 6px; }
-.nv__sheet-section--links { border-top: 1px solid var(--st-line); padding-top: 12px; }
-.nv__sheet-label { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--st-ink-3); margin-bottom: 4px; }
-
-/* 菜单内的主行动按钮：通栏、和分组同宽 */
-.nv__sheet-cta {
-  padding-top: 12px;
-  border-top: 1px solid var(--st-line);
-}
-.nv__sheet-cta-btn {
-  width: 100%;
-  height: 42px;
-  font-size: 0.88rem;
-}
-.nv__sheet-item {
-  display: flex; align-items: center; gap: 9px;
-  width: 100%; min-height: 40px; text-align: left; user-select: none;
-  padding: 9px 10px; border: 0; border-radius: 9px; background: none;
-  font-family: inherit; font-size: 0.88rem; color: var(--st-ink-2);
-  text-decoration: none; cursor: pointer;
-  transition: background-color var(--st-t-fast) var(--st-ease), color var(--st-t-fast) var(--st-ease);
-}
-.nv__sheet-item:hover { background: var(--st-bg-soft); color: var(--st-ink); }
-.nv__sheet-item-ico { display: grid; place-items: center; flex: 0 0 auto; width: 18px; color: var(--st-ink-3); }
-.nv__sheet-item:hover .nv__sheet-item-ico { color: var(--st-ink-2); }
-.nv__sheet-item.router-link-active { color: var(--st-ink); background: var(--st-bg-soft); font-weight: 550; }
 
 
 
@@ -532,15 +436,14 @@ onBeforeUnmount(() => {
 
 /* 窄屏（<768）：只留品牌 + 菜单；开始使用收进菜单，余额在底部 Tab 页里看 */
 @media (max-width: 767px) {
-  .nv__in { gap: 10px; height: 56px; }
-  .nv__balance { display: none; }
+  .nv__in { gap: 8px; height: 56px; }
   .nv__right { gap: 4px; }
   /* 主行动按钮进菜单，顶栏不再显示 */
   /* 未登录：主行动按钮直接显示在顶栏（不再收进汉堡菜单） */
   .nv__auth {
     display: inline-flex;
     height: 34px;
-    padding-inline: 10px;
+    padding-inline: 8px;
     margin-left: 0;
     font-size: 0.82rem;
   }
@@ -554,7 +457,7 @@ onBeforeUnmount(() => {
 
   /* 已登录的账户卡片：挂在用户胶囊容器里，位置由 .nv__sheet--account 决定，
      这里只收窄宽度，绝不能再写 right/top，否则会脱离胶囊 */
-  .nv__sheet--account {
+  .nv__user .nv__sheet--account {
     width: min(calc(100vw - 32px), 296px);
   }
 
@@ -574,13 +477,8 @@ onBeforeUnmount(() => {
   .nv--console .nv__in { height: 50px; flex: 1 1 auto; min-width: 0; }
   .nv--console .nv__burger { border-color: transparent; background: var(--st-bg-sink); }
   /* 抽屉跟着胶囊的右缘对齐 */
-  .nv--console .nv__sheet { right: calc(var(--st-gutter) + 8px); top: calc(100% + 8px); }
+  .nv--console .nv__sheet--account { right: calc(var(--st-gutter) + 8px); top: calc(100% + 8px); }
   .nv--console + * { margin-top: -8px; }
-}
-
-/* 平板及以上（>=768）就保留完整 PC 导航：工具组、头像、主按钮都在顶栏 */
-@media (min-width: 768px) {
-  .nv__burger { display: none; }
 }
 /* 窄屏：用户胶囊只留头像（与控制台一致），工具组仍然保留 */
 @media (max-width: 767px) {

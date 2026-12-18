@@ -117,16 +117,20 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import UserShell from '@/theme/components/shell/UserShell.vue'
 import Icon from '@/theme/components/icons/Icon.vue'
-import { buildApiUrl } from '@/api/client'
+import { buildApiUrl } from '@/api/url'
 import { buildEmbeddedUrl, detectTheme } from '@/utils/embedded-url'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscAction'
+
+// 自定义页面不依赖其它模块对全局 marked 的预设（那些模块现在是懒加载的），
+// 显式保持软换行渲染为 <br>，与后台编辑的 Markdown 预期一致。
+marked.setOptions({ breaks: true, gfm: true })
 
 interface TocItem {
   id: string
@@ -492,14 +496,6 @@ onUnmounted(() => {
   border: 1px solid var(--st-line);
   background: var(--st-bg-soft);
   color: var(--st-ink-3);
-}
-.page__spinner {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2px solid var(--st-line-2);
-  border-top-color: var(--st-brand-text);
-  animation: page-spin 900ms linear infinite;
 }
 @keyframes page-spin { to { transform: rotate(360deg); } }
 

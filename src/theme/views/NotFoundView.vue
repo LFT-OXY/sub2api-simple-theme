@@ -3,17 +3,17 @@
     <section class="st-section nf">
       <div class="st-shell nf__grid">
         <div class="nf__copy">
-          <p class="st-eyebrow st-reveal">{{ c('nf.eyebrow') }}</p>
-          <h1 class="st-display-1 nf__code st-reveal" style="--i: 1">404</h1>
-          <h2 class="st-display-2 nf__title st-reveal" style="--i: 2">{{ c('nf.title') }}</h2>
-          <p class="st-lede nf__lede st-reveal" style="--i: 3">{{ c('nf.lede') }}</p>
+          <p class="st-eyebrow">{{ c('nf.eyebrow') }}</p>
+          <h1 class="st-display-1 nf__code">404</h1>
+          <h2 class="st-display-2 nf__title">{{ c('nf.title') }}</h2>
+          <p class="st-lede nf__lede">{{ c('nf.lede') }}</p>
 
-          <p class="nf__path st-reveal" style="--i: 4">
+          <p class="nf__path">
             <span class="nf__path-k">{{ c('nf.path') }}</span>
             <code class="st-code">{{ route.fullPath }}</code>
           </p>
 
-          <div class="nf__actions st-reveal" style="--i: 5">
+          <div class="nf__actions">
             <router-link to="/dashboard" class="st-btn st-btn--primary st-btn--lg">
               {{ c('nf.toDashboard') }}
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -29,11 +29,11 @@
             </button>
           </div>
 
-          <p class="nf__help st-reveal" style="--i: 6">{{ c('nf.help') }}</p>
+          <p class="nf__help">{{ c('nf.help') }}</p>
         </div>
 
         <!-- 插画：一条断掉的路线 -->
-        <div class="nf__art st-reveal" style="--i: 2" aria-hidden="true">
+        <div class="nf__art" aria-hidden="true">
           <svg viewBox="0 0 420 420" class="nf__svg">
             <defs>
               <linearGradient id="nf-glow" x1="0" y1="0" x2="1" y2="1">
@@ -76,7 +76,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import UserShell from '@/theme/components/shell/UserShell.vue'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscNotFound'
 
 const router = useRouter()
 const route = useRoute()

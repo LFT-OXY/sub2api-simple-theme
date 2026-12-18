@@ -1,0 +1,81 @@
+import type { TourStep } from './types'
+
+/** 单条新手引导：真实页面 + 假数据，从左侧功能菜单进入密钥页，讲清端点与密钥后再演示快捷导入，共 8 步。 */
+export function createQuickTourSteps(c: (key: string) => string): TourStep[] {
+  return [
+    {
+      id: 'sidebar-menu',
+      route: '/dashboard',
+      target: '[data-tour="rail-nav"], [data-tour="drawer-nav"]',
+      cursorTarget: '[data-tour="rail-keys"], [data-tour="drawer-keys"]',
+      placement: 'right',
+      title: c('tour.sidebar.title'),
+      body: c('tour.sidebar.body'),
+      nextAction: 'navigate-keys',
+    },
+    {
+      id: 'keys-endpoint',
+      route: '/keys',
+      target: '[data-tour="keys-endpoint"]',
+      placement: 'bottom',
+      title: c('tour.endpoint.title'),
+      body: c('tour.endpoint.body'),
+    },
+    {
+      id: 'keys-create',
+      route: '/keys',
+      target: '[data-tour="keys-create-btn"]',
+      placement: 'bottom',
+      title: c('tour.keys.create.title'),
+      body: c('tour.keys.create.body'),
+      nextAction: 'open-create-modal',
+    },
+    {
+      id: 'keys-fill',
+      route: '/keys',
+      target: '.modal-content',
+      targetMobile: '[data-tour="key-form-group"]',
+      placement: 'right',
+      title: c('tour.keys.fill.title'),
+      body: c('tour.keys.fill.body'),
+      action: 'fill-key-form',
+    },
+    {
+      id: 'keys-submit',
+      route: '/keys',
+      target: '.modal-content',
+      targetMobile: '[data-tour="key-form-submit"]',
+      cursorTarget: '[data-tour="key-form-submit"]',
+      placement: 'right',
+      title: c('tour.keys.submit.title'),
+      body: c('tour.keys.submit.body'),
+      nextAction: 'submit-create-key',
+    },
+    {
+      id: 'key-secret',
+      route: '/keys',
+      target: '[data-tour="keys-list"] .keys__sk',
+      placement: 'right',
+      title: c('tour.keys.secretTitle'),
+      body: c('tour.keys.secretBody'),
+    },
+    {
+      id: 'keys-quick-import',
+      route: '/keys',
+      target: '[data-tour="keys-list"] .keys__quick-import',
+      placement: 'bottom',
+      title: c('tour.quickImport.title'),
+      body: c('tour.quickImport.body'),
+      nextAction: 'open-quick-import',
+    },
+    {
+      id: 'quick-import',
+      route: '/keys',
+      target: '.modal-content',
+      cursorTarget: '[data-tour="quick-import-options"] .quick-import__option',
+      placement: 'bottom',
+      title: c('tour.quickImport.chooseTitle'),
+      body: c('tour.quickImport.chooseBody'),
+    },
+  ]
+}

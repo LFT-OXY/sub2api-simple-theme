@@ -1,64 +1,15 @@
 <template>
   <div class="st-root st-root--user-palette st-grain cc" :class="{ 'cc--rail-collapsed': railCollapsed }">
-    <div class="cc__rail-column">
-      <aside class="cc__rail" :class="{ 'cc__rail--collapsed': railCollapsed }">
-        <div class="cc__rail-head">
-          <BrandMark to="/dashboard" class="cc__brand" :aria-label="railCollapsed && brandName ? brandName : undefined" />
-          <span v-if="railVersion" class="cc__rail-version st-num" :title="railVersion" :aria-hidden="railCollapsed">{{ railVersion }}</span>
-        </div>
-
-        <nav id="cc-rail-nav" ref="railNavEl" class="cc__rail-nav" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
-          <span class="cc__rail-slider" :class="{ 'cc__rail-slider--motion': railSliderMoving }"
-            :style="railSliderStyle" aria-hidden="true"></span>
-          <div v-for="group in railGroups" :key="group.key" class="cc__rail-group" role="group" :aria-label="group.label">
-            <span class="cc__nav-caption" aria-hidden="true">{{ group.label }}</span>
-            <router-link
-              v-for="item in group.items"
-              :key="item.to"
-              :to="item.to"
-              class="cc__rail-item"
-              :aria-label="item.label"
-              :title="railCollapsed ? item.label : undefined"
-              :class="{ 'cc__rail-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
-              @pointerenter="preloadRouteFromEvent(item.to)"
-              @pointerdown="preloadRouteFromEvent(item.to)"
-              @focus="preloadRouteFromEvent(item.to)"
-            >
-              <span class="cc__rail-ico" aria-hidden="true">
-                <span v-if="item.iconSvg" class="cc__custom-ico" v-html="item.iconSvg"></span>
-                <Icon v-else :name="iconFor(item.to)" size="md" :stroke-width="1.6" />
-              </span>
-              <span class="cc__rail-label">{{ item.label }}</span>
-            </router-link>
-          </div>
-        </nav>
-
-        <div class="cc__rail-prefs">
-          <div class="cc__rail-theme">
-            <div class="cc__rail-theme-tabs" :inert="railCollapsed" :aria-hidden="railCollapsed">
-              <ThemeToggle variant="tabs" />
-            </div>
-            <div class="cc__rail-theme-icon" :inert="!railCollapsed" :aria-hidden="!railCollapsed">
-              <ThemeToggle variant="icon" />
-            </div>
-          </div>
-          <button
-            type="button"
-            class="cc__rail-toggle"
-            aria-controls="cc-rail-nav"
-            :aria-expanded="!railCollapsed"
-            :aria-label="railToggleLabel"
-            :title="railToggleLabel"
-            @click="railCollapsed = !railCollapsed"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
-              <path d="M9 5v14" />
-              <path class="cc__rail-toggle-chevron" d="m16 9-3 3 3 3" />
-            </svg>
-          </button>
-        </div>
-      </aside>
+    <div v-if="isDesktop" class="cc__rail-column">
+      <ConsoleRail
+        v-model:collapsed="railCollapsed"
+        :groups="railGroups"
+        :brand-name="brandName"
+        :rail-version="railVersion"
+        :pending-to="pendingTo"
+        :nav-capture="onNavCapture"
+        :preload-route="preloadRouteFromEvent"
+      />
     </div>
 
     <div class="cc__body">
@@ -92,83 +43,49 @@
               <LocaleSwitcher v-if="isDesktop" class="cc__top-lang" />
               <AnnouncementPopover class="cc__top-announcement" />
 
-              <PopoverRoot v-model:open="menuOpen" :modal="false">
-                <PopoverTrigger as-child>
-                  <button
-                    class="cc__user-trigger"
-                    :class="{ 'cc__user-trigger--open': menuOpen }"
-                    type="button"
-                    :aria-label="c('nav.account')"
-                  >
-                    <span class="cc__avatar" aria-hidden="true">
-                      <img v-if="avatarUrl" :src="avatarUrl" alt="" />
-                      <span v-else>{{ initial }}</span>
-                    </span>
-                    <span class="cc__user-copy">
-                      <span class="cc__user-name">{{ displayName }}</span>
-                    </span>
-                    <svg class="cc__user-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                      <path d="M4.5 6l3.5 4 3.5-4" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                </PopoverTrigger>
+              <div ref="userMenuRef" class="cc__user">
+                <button
+                  class="cc__user-trigger"
+                  :class="{ 'cc__user-trigger--open': menuOpen }"
+                  type="button"
+                  :aria-label="c('nav.account')"
+                  aria-haspopup="menu"
+                  :aria-expanded="menuOpen"
+                  @click="menuOpen = !menuOpen"
+                >
+                  <span class="cc__avatar" aria-hidden="true">
+                    <img v-if="avatarUrl" :src="avatarUrl" alt="" />
+                    <span v-else>{{ initial }}</span>
+                  </span>
+                  <span class="cc__user-copy">
+                    <span class="cc__user-name">{{ displayName }}</span>
+                  </span>
+                  <svg class="cc__user-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                    <path d="M4.5 6l3.5 4 3.5-4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
 
-                <PopoverPortal>
-                  <PopoverContent
-                    as-child
-                    align="end"
-                    :side-offset="8"
-                    :collision-padding="12"
-                  >
-                    <div class="cc__user-card">
-                      <UserAccountCard
-                        :palette="palette"
-                        @select-palette="palette = $event"
-                        @navigate="menuOpen = false"
-                        @logout="signOut"
-                      />
-                    </div>
-                  </PopoverContent>
-                </PopoverPortal>
-              </PopoverRoot>
-            </div>
-          </div>
-          <transition name="cc-drawer">
-            <div v-if="drawerOpen" id="cc-drawer" ref="drawerRef" class="cc__drawer" @click.stop>
-              <nav ref="drawerLinksEl" class="cc__drawer-links" :aria-label="c('console.navigation')" @click.capture="onNavCapture">
-                <span class="cc__drawer-slider" :class="{ 'cc__drawer-slider--motion': drawerSliderMoving }"
-                  :style="drawerSliderStyle" aria-hidden="true"></span>
-                <div v-for="group in railGroups" :key="group.key" class="cc__drawer-group" role="group" :aria-label="group.label">
-                  <span class="cc__nav-caption" aria-hidden="true">{{ group.label }}</span>
-                  <router-link
-                    v-for="item in group.items"
-                    :key="item.to"
-                    :to="item.to"
-                    class="cc__drawer-item"
-                    :class="{ 'cc__drawer-item--on': pendingTo !== null ? pendingTo === item.to : isActive(item.to) }"
-                    @pointerenter="preloadRouteFromEvent(item.to)"
-                    @pointerdown="preloadRouteFromEvent(item.to)"
-                  >
-                    <span class="cc__drawer-ico" aria-hidden="true">
-                      <span v-if="item.iconSvg" class="cc__custom-ico" v-html="item.iconSvg"></span>
-                      <Icon v-else :name="iconFor(item.to)" size="md" :stroke-width="1.6" />
-                    </span>
-                    <span class="cc__drawer-label">{{ item.label }}</span>
-                  </router-link>
-                </div>
-              </nav>
-              <div class="cc__drawer-prefs">
-                <div class="cc__drawer-row">
-                  <span class="cc__drawer-row-label">{{ c('console.theme') }}</span>
-                  <ThemeToggle variant="tabs" class="cc__drawer-theme" />
-                </div>
-                <div class="cc__drawer-row">
-                  <span class="cc__drawer-row-label">{{ c('console.language') }}</span>
-                  <LocaleSwitcher block class="cc__drawer-lang" />
+                <div v-if="menuOpen" class="cc__user-card">
+                  <UserAccountCard
+                    :palette="palette"
+                    show-tour
+                    @select-palette="palette = $event"
+                    @navigate="menuOpen = false"
+                    @logout="signOut"
+                    @start-tour="startTourFromMenu"
+                  />
                 </div>
               </div>
             </div>
-          </transition>
+          </div>
+          <ConsoleDrawer
+            v-if="drawerMounted"
+            :open="drawerOpen"
+            :groups="railGroups"
+            :pending-to="pendingTo"
+            :nav-capture="onNavCapture"
+            :preload-route="preloadRouteFromEvent"
+          />
         </div>
       </header>
 
@@ -179,39 +96,49 @@
       </main>
 
     </div>
-    <UserContextMenu />
+    <UserContextMenu v-if="contextMenuMounted" />
+    <ConsoleTourHost ref="tourHostRef" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useLocalStorage } from '@vueuse/core'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
-import { mcpAPI } from '@/api/mcp'
-import BrandMark from './BrandMark.vue'
 import { Icon } from '@/theme/components/icons'
 import { iconForNav } from './navIcons'
-import UserAccountCard from './UserAccountCard.vue'
 import { useUserPalette } from './userPalette'
-import ThemeToggle from './ThemeToggle.vue'
+
 import AnnouncementPopover from './AnnouncementPopover.vue'
-import ConsoleBalance from './ConsoleBalance.vue'
-import LocaleSwitcher from '@/theme/components/common/LocaleSwitcher.vue'
-import { useAppStore, useAuthStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { sanitizeUrl } from '@/utils/url'
 import { useConsoleCapabilities } from '@/theme/composables/useConsoleCapabilities'
-import { SLIDE_DURATION, useSlidingIndicator } from '@/theme/composables/useSlidingIndicator'
-import { sanitizeSvg } from '@/utils/sanitize'
+import { prefetchedSync } from '@/utils/apiPrefetch'
+import { SLIDE_DURATION } from '@/theme/composables/useSlidingIndicator'
 import { provideUserShell } from '@/composables/useUserShell'
-import UserContextMenu from './UserContextMenu.vue'
+import ConsoleTourHost from '@/theme/onboarding/ConsoleTourHost.vue'
 import { useContextMenu } from '@/theme/composables/useUserContextMenu'
 import type { UserContextMenuItem } from '@/theme/composables/useUserContextMenu'
 import { useClipboard } from '@/composables/useClipboard'
 import { parseContactInfo } from '@/theme/utils/contactChannels'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
+
+// 非首屏组件按需加载：
+// - 账户卡片只在点开菜单时挂载（内部用到配色二级浮层）；
+// - 右键菜单只在真正发生 contextmenu 时挂载。
+// 新手引导宿主本身很轻（只维护入口提示），重运行时由它在点击开始后异步加载。
+const UserAccountCard = defineAsyncComponent(() => import('./UserAccountCard.vue'))
+// 顶栏余额仅桌面端显示；语言切换仅桌面顶栏或移动端抽屉打开时出现——二者都按需加载。
+const ConsoleBalance = defineAsyncComponent(() => import('./ConsoleBalance.vue'))
+const LocaleSwitcher = defineAsyncComponent(() => import('@/theme/components/common/LocaleSwitcher.vue'))
+// 桌面侧栏与移动端抽屉各自独立成块：桌面端挂载侧栏时才加载，窄屏抽屉首次打开才加载，
+// 窄屏首屏既不下发侧栏/主题开关/语言切换代码，也不包含抽屉模板。
+const ConsoleRail = defineAsyncComponent(() => import('./ConsoleRail.vue'))
+const ConsoleDrawer = defineAsyncComponent(() => import('./ConsoleDrawer.vue'))
+const UserContextMenu = defineAsyncComponent(() => import('./UserContextMenu.vue'))
 
 // 告诉页面里的 UserShell：外壳已经在 App 层，别再渲染一遍导航
 provide('consoleShellActive', true)
@@ -225,7 +152,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const caps = useConsoleCapabilities()
-const { openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu()
+const { state: contextMenuState, openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu()
 const { copyToClipboard } = useClipboard()
 const lc = (zh: string, en: string) => (String(locale.value ?? '').toLowerCase().startsWith('zh') ? zh : en)
 // 品牌未知时为空串：此时不写 aria-label，避免读屏念出兜底品牌
@@ -246,28 +173,75 @@ function isActive(to: string) {
 }
 
 // 桌面折叠状态与移动端抽屉状态独立，跨断点时保留桌面偏好。
-const railCollapsed = useLocalStorage('st-console-rail-collapsed', false)
-const railToggleLabel = computed(() => c(railCollapsed.value ? 'console.expand' : 'console.collapse'))
+function readRailCollapsed(): boolean {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.railCollapsed)
+    return raw === 'true' || raw === '1'
+  } catch {
+    return false
+  }
+}
+const railCollapsed = ref<boolean>(readRailCollapsed())
+watch(railCollapsed, (value) => {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.railCollapsed, value ? 'true' : 'false')
+  } catch {
+    // 存不了就只在本次会话生效
+  }
+})
 
 const mcpEnabled = computed(() => appStore.cachedPublicSettings?.mcp_enabled === true)
-const canUseMcp = ref(false)
+const MCP_CONFIG_PREFETCH = '/user/mcp/config'
+type McpConfigData = { resource?: string }
+// HTML 阶段已经预取过配置时同步初始化，避免挂载后再更新状态触发整壳重渲染。
+const prefetchedMcpConfig = prefetchedSync<McpConfigData>(MCP_CONFIG_PREFETCH)
+const canUseMcp = ref(Boolean(prefetchedMcpConfig && sanitizeUrl(prefetchedMcpConfig.resource ?? '')))
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const userId = computed(() => authStore.isAuthenticated ? user.value?.id : undefined)
 
-watch([userId, mcpEnabled], async ([id, enabled], _, onCleanup) => {
+/** 能力探测（MCP / 批量生图）不参与首屏：等首屏绘制完成、浏览器空闲后再发，避免探测模块进入关键路径。 */
+function scheduleIdle(task: () => void): void {
+  if (typeof window === 'undefined') return
+  const run = () => {
+    const idle = window.requestIdleCallback
+    if (typeof idle === 'function') idle(task, { timeout: 2000 })
+    else window.setTimeout(task, 350)
+  }
+  window.requestAnimationFrame(() => window.setTimeout(run, 250))
+}
+
+watch([userId, mcpEnabled], ([id, enabled], _, onCleanup) => {
+  if (id === undefined || !enabled) {
+    canUseMcp.value = false
+    return
+  }
+  const cached = prefetchedSync<McpConfigData>(MCP_CONFIG_PREFETCH)
+  if (cached) {
+    const value = Boolean(sanitizeUrl(cached.resource ?? ''))
+    if (canUseMcp.value !== value) canUseMcp.value = value
+    return
+  }
   canUseMcp.value = false
-  if (id === undefined || !enabled) return
   let current = true
   onCleanup(() => { current = false })
-  try {
-    const config = await mcpAPI.getConnectionConfig()
-    if (current) canUseMcp.value = Boolean(sanitizeUrl(config?.resource ?? ''))
-  } catch {
-    // 连接配置不可用时，入口保持隐藏。
-  }
+  scheduleIdle(() => {
+    if (!current) return
+    // 探测接口按需加载：axios 与 API 模块不进外壳首屏关键路径。
+    void import('@/api/mcp')
+      .then(({ mcpAPI }) => mcpAPI.getConnectionConfig())
+      .then((config) => {
+        if (current) canUseMcp.value = Boolean(sanitizeUrl(config?.resource ?? ''))
+      })
+      .catch(() => {
+        // 连接配置不可用时，入口保持隐藏。
+      })
+  })
 }, { immediate: true })
 
-watch(userId, () => { void refreshBatchImageAccess(true) }, { immediate: true })
+watch(userId, () => {
+  // 预取已同步初始化时不会发请求；没有预取才在空闲时探测。
+  scheduleIdle(() => { void refreshBatchImageAccess() })
+}, { immediate: true })
 watch(() => route.name, (name, previous) => {
   if (previous === 'Keys' && name !== 'Keys') void refreshBatchImageAccess(true)
 })
@@ -284,15 +258,27 @@ interface ConsoleNavGroup {
   items: ConsoleNavItem[]
 }
 
-const customPageLinks = computed<ConsoleNavItem[]>(() =>
+// DOMPurify 仅在有自定义菜单 SVG 图标时才需要；按需加载，避免拖进外壳首屏。
+const sanitizeSvgLazy = shallowRef<((svg: string) => string) | null>(null)
+const customMenuSource = computed(() =>
   (appStore.cachedPublicSettings?.custom_menu_items ?? [])
     .filter(item => item.visibility === 'user')
-    .sort((a, b) => a.sort_order - b.sort_order)
-    .map(item => ({
-      to: router.resolve({ name: 'CustomPage', params: { id: item.id } }).path,
-      label: item.label,
-      iconSvg: sanitizeSvg(item.icon_svg),
-    })),
+    .sort((a, b) => a.sort_order - b.sort_order),
+)
+watch(
+  () => customMenuSource.value.some(item => Boolean(item.icon_svg)),
+  (hasSvg) => {
+    if (!hasSvg || sanitizeSvgLazy.value) return
+    void import('@/utils/sanitize').then((mod) => { sanitizeSvgLazy.value = mod.sanitizeSvg })
+  },
+  { immediate: true },
+)
+const customPageLinks = computed<ConsoleNavItem[]>(() =>
+  customMenuSource.value.map(item => ({
+    to: router.resolve({ name: 'CustomPage', params: { id: item.id } }).path,
+    label: item.label,
+    iconSvg: item.icon_svg && sanitizeSvgLazy.value ? sanitizeSvgLazy.value(item.icon_svg) : undefined,
+  })),
 )
 
 // 桌面侧栏和移动抽屉共用菜单：功能开关关掉时整组/整条入口消失。
@@ -316,7 +302,7 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
       items: [
         // API 密钥是「拿模型 / 渠道去调用」的入口，和模型、渠道同组，排第一位
         { to: '/keys', label: c('nav.passes') },
-        ...(caps.modelPlaza.value ? [{ to: '/model-plaza', label: t('modelPlaza.title') }] : []),
+        ...(caps.modelPlaza.value ? [{ to: '/model-plaza', label: lc('模型广场', 'Model Plaza') }] : []),
         ...(caps.availableChannels.value ? [{ to: '/available-channels', label: c('nav.channels') }] : []),
         ...(caps.channelMonitor.value ? [{ to: '/monitor', label: t('nav.channelStatus') }] : []),
       ],
@@ -342,7 +328,7 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
       : []),
     ...(customPageLinks.value.length ? [{
       key: 'other',
-      label: t('dashboard.consoleResources'),
+      label: lc('其他', 'Resources'),
       items: customPageLinks.value,
     }] : []),
   ]
@@ -385,93 +371,40 @@ watch(() => route.path, () => {
   pendingTo.value = null
 })
 
-/* ---- 滑动高亮胶囊 ----
-   目标项 = 乐观高亮(pendingTo) 优先，路由落地后回退 activeItem——点击瞬间就开始滑。
-   只在「目标变化 / 侧栏收放 / 窗口缩放 / 菜单项数变化」时读一次布局并写 transform；
-   位移动画由 CSS transition 完成，因此不需要逐帧 rAF，也不会与计时窗口错位。 */
-const railNavEl = ref<HTMLElement | null>(null)
-const drawerLinksEl = ref<HTMLElement | null>(null)
-// 两个胶囊共用同一套「测量 + 落位 + 过渡」，首次落位与抽屉重开由组合式内部处理
-const {
-  style: railSliderStyle,
-  moving: railSliderMoving,
-  place: placeRailSlider,
-} = useSlidingIndicator({ axis: 'y', size: 'height' })
-const {
-  style: drawerSliderStyle,
-  moving: drawerSliderMoving,
-  place: placeDrawerSlider,
-  reset: resetDrawerSlider,
-} = useSlidingIndicator({ axis: 'y', size: 'height' })
-
-/**
- * 把高亮胶囊放到容器内当前高亮项上；移动由 CSS 过渡负责。
- *
- * 直接查 DOM 而不是维护一份「路由 → 元素」的映射：菜单项会随 v-for 重渲染，
- * 映射里可能留下已卸载的旧节点，读到的 offsetTop 就是过期的（表现为收起后错位）。
- * 高亮项一定带 --on（乐观高亮也加在它上面），所以查一次 DOM 就够。
- */
-function syncRailSlider(): void {
-  const nav = railNavEl.value
-  if (!nav) return
-  // 容器不可见（窄屏下的侧栏）时收起胶囊，避免停在 0,0
-  placeRailSlider(nav.offsetWidth > 0 ? nav.querySelector<HTMLElement>('.cc__rail-item--on') : null)
-}
-
-function syncDrawerSlider(): void {
-  const links = drawerLinksEl.value
-  if (!links) return
-  placeDrawerSlider(links.offsetWidth > 0 ? links.querySelector<HTMLElement>('.cc__drawer-item--on') : null)
-}
-
-// 目标项由 .cc__rail-item--on 决定，路由落地、乐观高亮、侧栏收放、宽度跨断点都要重算一次。
-// 只在这些离散时机读布局，位移交给 CSS 过渡 —— 既不逐帧读，也不会与计时窗口错位。
-let railSliderSettleTimer: ReturnType<typeof setTimeout> | undefined
-
-/** 布局稳定后再定位一次：收起/展开过程中还有别的高度在变（分组间距、底部功能区），
-    只在下一帧读到的仍是中途值（实测差 18px）。这里按过渡时长补一次，不逐帧轮询。 */
-function scheduleRailSliderSettle(): void {
-  if (railSliderSettleTimer !== undefined) clearTimeout(railSliderSettleTimer)
-  const nav = railNavEl.value
-  const duration = nav ? parseFloat(getComputedStyle(nav).getPropertyValue('--cc-rail-duration')) : 0
-  railSliderSettleTimer = setTimeout(() => {
-    railSliderSettleTimer = undefined
-    syncRailSlider()
-    syncDrawerSlider()
-  }, (Number.isFinite(duration) ? duration : 0) + 60)
-}
-
-watch(
-  [() => route.fullPath, pendingTo, railCollapsed, isDesktop, () => railLinks.value.length],
-  () => {
-    void nextTick().then(() => {
-      syncRailSlider()
-      syncDrawerSlider()
-      requestAnimationFrame(() => {
-        syncRailSlider()
-        syncDrawerSlider()
-      })
-      scheduleRailSliderSettle()
-    })
-  },
-  { immediate: true },
-)
-
+/* ---- 侧栏 / 抽屉的高亮胶囊由各自的异步组件维护 ---- */
 /* ---- 头像卡片 ---- */
 const menuOpen = ref(false)
+const userMenuRef = ref<HTMLElement | null>(null)
+
+/* ---- 右键菜单宿主：首次打开时才下载 —— 共用状态变化即挂载 ---- */
+const contextMenuMounted = ref(false)
+watch(() => contextMenuState.open, (open) => {
+  if (open) contextMenuMounted.value = true
+}, { immediate: true })
+
+/* ---- 新手引导宿主：入口控制随外壳一起挂载，重运行器由宿主按需加载 ---- */
+const tourHostRef = ref<{ startTour(): void } | null>(null)
+
+function startTourFromMenu() {
+  menuOpen.value = false
+  void nextTick().then(() => tourHostRef.value?.startTour())
+}
 const palette = useUserPalette()
 
 function closeDrawerOnEsc(e: KeyboardEvent) {
-  if (e.key === 'Escape') drawerOpen.value = false
+  if (e.key === 'Escape') {
+    drawerOpen.value = false
+    menuOpen.value = false
+  }
 }
 
 /* ---- 移动端菜单抽屉：<1024px 时侧栏隐藏，功能入口改挂顶栏菜单按钮 ---- */
 const drawerOpen = ref(false)
-const drawerRef = ref<HTMLElement | null>(null)
+const drawerMounted = ref(false)
+watch(drawerOpen, (open) => { if (open) drawerMounted.value = true }, { immediate: true })
 const burgerRef = ref<HTMLElement | null>(null)
 
 function closeDrawerOnOutside(e: MouseEvent) {
-  if (!drawerOpen.value) return
   const eventPath = typeof e.composedPath === 'function' ? e.composedPath() : []
   const isInside = (el: HTMLElement | null) => {
     if (!el) return false
@@ -479,7 +412,11 @@ function closeDrawerOnOutside(e: MouseEvent) {
     const target = e.target as Node | null
     return !!target && target.isConnected && el.contains(target)
   }
-  if (isInside(drawerRef.value) || isInside(burgerRef.value)) return
+  if (menuOpen.value && !isInside(userMenuRef.value)) menuOpen.value = false
+  if (!drawerOpen.value) return
+  // 新手引导的蒙层与教练卡挂在 body 下，不属于抽屉：点它们时不能把正在演示的菜单抽屉收走
+  if (eventPath.some((node) => node instanceof HTMLElement && node.classList.contains('st-tour-layer'))) return
+  if (isInside(document.getElementById('cc-drawer')) || isInside(burgerRef.value)) return
   drawerOpen.value = false
 }
 // 切换路由后抽屉自动收起；宽度跨回桌面端（侧栏回归）时也收起，避免抽屉悬空
@@ -495,37 +432,6 @@ watch(() => route.fullPath, () => {
   }, SLIDE_DURATION)
 })
 watch(isDesktop, (desktop) => { if (desktop) drawerOpen.value = false })
-/**
- * 抽屉打开时把「当前所在项」滚到可视区中间。
- *
- * 直接写 scrollTop（不用平滑滚动），并且和首帧一起完成：用户看到的只是
- * 「一打开就在当前位置」，不会看到从顶部滚过去的过程。
- */
-function scrollDrawerToActive(): void {
-  const container = drawerLinksEl.value
-  const el = container?.querySelector<HTMLElement>('.cc__drawer-item--on')
-  if (!container || !el) return
-  const max = container.scrollHeight - container.clientHeight
-  if (max <= 1) return
-  const centered = el.offsetTop - (container.clientHeight - el.offsetHeight) / 2
-  const previousBehavior = container.style.scrollBehavior
-  container.style.scrollBehavior = 'auto'
-  container.scrollTop = Math.max(0, Math.min(centered, max))
-  container.style.scrollBehavior = previousBehavior
-}
-
-// 抽屉是 v-if 渲染的：关掉时元素销毁，下次打开重新落位（不要从上次的位置滑过来）
-watch(drawerOpen, (open) => {
-  if (!open) {
-    resetDrawerSlider()
-    return
-  }
-  void nextTick().then(() => {
-    scrollDrawerToActive()
-    syncDrawerSlider()
-    requestAnimationFrame(syncDrawerSlider)
-  })
-})
 
 /* ---- 视图预加载：路由组件是懒加载 chunk，慢网络下点击要等 chunk 下载完才会换页。
    只在用户明确指向某个入口时（悬停 / 按下 / 键盘聚焦）拉对应 chunk，不再挂载即
@@ -591,38 +497,6 @@ function onNavCapture(event: MouseEvent): void {
 
 function preloadRouteFromEvent(to: string): void {
   preloadRouteView(to)
-}
-
-/**
- * 空闲时把侧栏各页的代码块提前拉下来，侧栏切换变成即点即到。
- *
- * 只在生产构建里跑：那里每页是一个 chunk，预取就是几次静态文件下载。
- * dev 下每个模块都是独立请求，一次预取十几页会打出上千个模块请求，
- * 把 dev server 的转译队列占满、反而拖慢当前页；dev 交给 vite.config 的
- * server.warmup 在启动时预热，浏览器侧不需要再预取。
- */
-function prefetchRailRoutesOnIdle(): void {
-  if (typeof window === 'undefined' || !import.meta.env.PROD) return
-  const connection = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-  if (connection?.saveData) return
-  if (connection?.effectiveType && /2g|slow-2g|3g/.test(connection.effectiveType)) return
-  const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 800))
-  const targets = railLinks.value.map((item) => item.to).filter((to) => !preloadedViews.has(to))
-  const step = (index: number): void => {
-    if (index >= targets.length) return
-    preloadRouteView(targets[index])
-    window.setTimeout(() => idle(() => step(index + 1)), 120)
-  }
-  /**
-   * 等 load 之后再开始预取。
-   *
-   * idle 在首屏还在加载时就会触发，十几个路由 chunk 会和首屏的 LCP 抢带宽与主线程：
-   * Lighthouse 在 /usage 冷加载上统计到 /keys 的 chunk 被白拉 25KB、脚本传输 927KB。
-   * 预取本来就是「白拿的提前量」，先让首屏画完再逐个来。
-   */
-  const start = (): void => { idle(() => step(0)) }
-  if (document.readyState === 'complete') start()
-  else window.addEventListener('load', start, { once: true })
 }
 
 async function signOut() {
@@ -729,10 +603,6 @@ function syncTopGeometry() {
 }
 
 onMounted(() => {
-  syncRailSlider()
-  prefetchRailRoutesOnIdle()
-  window.addEventListener('resize', syncRailSlider)
-  window.addEventListener('resize', syncDrawerSlider)
   syncTopGeometry()
   syncTopScroll()
   window.addEventListener('scroll', syncTopScroll, { passive: true })
@@ -772,10 +642,7 @@ onBeforeUnmount(() => {
   railMq = null
   document.removeEventListener('click', closeDrawerOnOutside, true)
   document.removeEventListener('keydown', closeDrawerOnEsc)
-  window.removeEventListener('resize', syncRailSlider)
-  window.removeEventListener('resize', syncDrawerSlider)
   if (drawerCloseTimer !== undefined) clearTimeout(drawerCloseTimer)
-  if (railSliderSettleTimer !== undefined) clearTimeout(railSliderSettleTimer)
 })
 </script>
 
@@ -816,305 +683,11 @@ onBeforeUnmount(() => {
   /* 与 .st-root 一致：低于最小支持宽度时整页横向滚动，不压缩布局 */
   min-width: var(--st-min-width);
 }
-
-/* 保留侧栏列宽，侧栏本身与文档滚动独立。 */
+.cc--rail-collapsed { --cc-rail-width: 72px; }
 .cc__rail-column {
   flex: none;
   width: var(--cc-rail-width);
   transition: width var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc--rail-collapsed { --cc-rail-width: 72px; }
-.cc__rail {
-  position: fixed;
-  inset-block: var(--cc-top-inset);
-  inset-inline-start: var(--cc-rail-inset);
-  z-index: 45;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: var(--cc-rail-width);
-  padding: 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 28px;
-  background: var(--st-bg);
-  box-shadow: var(--st-shadow-2);
-  user-select: none;
-  transition: width var(--cc-rail-duration) var(--cc-rail-ease),
-    padding-inline var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__rail--collapsed { padding-inline: 9px; }
-.cc__rail-head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  height: 43px;
-  padding: 2px 8px 10px;
-  /* 头部与功能区的分界：极淡内缩分隔线，比偏好区的分隔线更弱 */
-  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 55%, transparent);
-  margin-bottom: 2px;
-  transition: padding-inline var(--cc-rail-duration) var(--cc-rail-ease),
-    gap var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__brand {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-inline-start: 0;
-  transition: gap var(--cc-rail-duration) var(--cc-rail-ease),
-    padding-inline-start var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__brand :deep(.bm__mark) { flex: none; }
-.cc__brand :deep(.bm__name) {
-  min-width: 0;
-  max-width: 160px;
-  opacity: 1;
-  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease;
-}
-.cc__rail--collapsed .cc__rail-head { padding-inline: 0; gap: 0; }
-.cc__rail--collapsed .cc__brand { gap: 0; padding-inline-start: calc(50% - 15px); }
-.cc__rail--collapsed .cc__brand :deep(.bm__name) { max-width: 0; opacity: 0; }
-.cc__rail-version {
-  flex: none;
-  max-width: 5rem;
-  overflow: hidden;
-  padding: 2px 6px;
-  border: 1px solid var(--st-line);
-  border-radius: var(--st-r-xs);
-  background: var(--st-bg-sink);
-  color: var(--st-ink-2);
-  font-size: 0.68rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease),
-    padding-inline var(--cc-rail-duration) var(--cc-rail-ease),
-    border-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease;
-}
-.cc__rail--collapsed .cc__rail-version { max-width: 0; padding-inline: 0; border-width: 0; opacity: 0; }
-.cc__rail-prefs {
-  position: relative;
-  flex: none;
-  height: 47px;
-  border-top: 1px solid var(--st-line);
-  transition: height var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__rail--collapsed .cc__rail-prefs { height: 87px; }
-.cc__rail-theme {
-  position: absolute;
-  top: 8px;
-  left: 0;
-  width: calc(100% - 44px);
-  height: 38px;
-  transition: left var(--cc-rail-duration) var(--cc-rail-ease),
-    width var(--cc-rail-duration) var(--cc-rail-ease), height var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__rail-theme-tabs, .cc__rail-theme-icon {
-  position: absolute;
-  inset: 0;
-  transition: opacity 160ms ease, transform 240ms var(--cc-rail-ease);
-}
-.cc__rail-theme-tabs { overflow: hidden; border-radius: var(--st-r-sm); opacity: 1; transform: none; }
-.cc__rail-theme-icon { display: grid; place-items: center; opacity: 0; pointer-events: none; transform: translateY(6px) scale(0.9); }
-.cc__rail--collapsed .cc__rail-theme-tabs { opacity: 0; pointer-events: none; transform: translateY(-6px) scale(0.9); }
-.cc__rail--collapsed .cc__rail-theme-icon { opacity: 1; pointer-events: auto; transform: none; }
-.cc__rail-theme :deep(.ttg-tabs) {
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--st-r-sm);
-  background: var(--st-bg-sink);
-}
-.cc__rail-theme :deep(.ttg-tabs__seg) {
-  height: 30px;
-  padding: 0 4px;
-  border-radius: 8px;
-}
-.cc__rail-theme :deep(.ttg-tabs__label) { display: none; }
-.cc__rail-theme :deep(.ttg-tabs__ico) { width: 16px; height: 16px; }
-.cc__rail-theme :deep(.ttg-tabs__indicator) {
-  background: var(--st-brand-soft);
-  box-shadow: none;
-}
-.cc__rail-theme :deep(.ttg-tabs__seg--on) {
-  background: transparent;
-  color: var(--st-brand-text);
-  box-shadow: none;
-}
-.cc__rail-toggle {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid var(--st-line);
-  border-radius: var(--st-r-sm);
-  background: var(--st-bg-soft);
-  color: var(--st-ink-2);
-  cursor: pointer;
-  transition: right var(--cc-rail-duration) var(--cc-rail-ease),
-    color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-.cc__rail-toggle-chevron { transform-box: fill-box; transform-origin: center; transition: transform var(--cc-rail-duration) var(--cc-rail-ease); }
-.cc__rail--collapsed .cc__rail-toggle-chevron { transform: rotate(180deg); }
-.cc__rail--collapsed .cc__rail-toggle { right: calc(50% - 18px); }
-.cc__rail-toggle:hover { background: var(--st-brand-soft); color: var(--st-brand-text); }
-.cc__rail-toggle:focus-visible,
-.cc__rail-item:focus-visible,
-.cc__drawer-item:focus-visible { outline: 2px solid var(--st-brand-text); outline-offset: -2px; }
-.cc__rail--collapsed .cc__rail-theme { left: calc(50% - 18px); width: 36px; height: 36px; }
-.cc__rail-theme-icon :deep(.ttg) {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--st-line);
-  border-radius: var(--st-r-sm);
-  background: var(--st-bg-soft);
-}
-.cc__rail-theme-icon :deep(.ttg:hover) { background: var(--st-brand-soft); }
-
-
-/* ---- 侧栏功能列表：用浏览器原生滚动条，跟随全局样式（无箭头） ---- */
-.cc__rail-nav {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-  padding: 2px;
-  overflow: hidden auto;
-  /* gap 不做过渡：收起时菜单项的纵向位置一步到位，滑块的定位只需重算一次（由 CSS 过渡补动画）。 */
-}
-.cc__rail-group,
-.cc__drawer-group {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 3px;
-}
-.cc__rail-group { gap: 5px; }
-.cc__rail-group + .cc__rail-group {
-  padding-top: 0;
-  border-top: 0 solid var(--st-line);
-  /* 分组间距不做过渡：收起时它会加 8px padding，若过渡则菜单项的纵向位置
-     在 360ms 内一直变，滑块定位只能取到中途值（实测每个分组偏 9px）。 */
-}
-.cc__nav-caption {
-  padding: 4px 12px 2px;
-  color: var(--st-ink-2);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.cc__rail--collapsed .cc__rail-group + .cc__rail-group {
-  padding-top: 8px;
-  border-top: 1px solid var(--st-line);
-}
-.cc__rail--collapsed .cc__rail-nav { gap: 8px; }
-.cc__rail-nav .cc__nav-caption {
-  flex: none;
-  height: calc(1.35em + 6px);
-  opacity: 1;
-  /* 高度/内外边距不过渡（同上，避免逐帧改变菜单项位置）；只保留淡入淡出。 */
-  transition: opacity 160ms ease;
-}
-.cc__rail--collapsed .cc__nav-caption { height: 0; padding-block: 0; margin-bottom: -5px; opacity: 0; }
-.cc__rail--collapsed .cc__rail-label { max-width: 0; opacity: 0; transform: translateX(-4px); }
-.cc__rail--collapsed .cc__rail-item { gap: 0; padding-inline: calc((100% - 22px) / 2); }
-.cc__rail-item {
-  display: flex;
-  position: relative;
-  z-index: 1;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--st-r-sm);
-  color: var(--st-ink-2);
-  font-size: 0.93rem;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  /* 只过渡文字颜色；背景色不过渡——激活切换瞬时完成，旧项不会渐隐闪烁 */
-  transition: color var(--st-t-fast) var(--st-ease), transform var(--st-t-fast) var(--st-ease),
-    padding-inline var(--cc-rail-duration) var(--cc-rail-ease), gap var(--cc-rail-duration) var(--cc-rail-ease);
-}
-.cc__rail-item:hover {
-  color: var(--st-ink);
-  background: var(--st-bg-soft);
-}
-.cc__rail-item:active {
-  transform: scale(0.985);
-}
-/* 选中态：底色与左侧强调条由滑块绘制，链接只负责文字、焦点与点击。 */
-.cc__rail-item--on,
-.cc__rail-item--on:hover {
-  color: var(--st-brand-text);
-  background: transparent;
-  font-weight: 600;
-}
-
-/* 滑动高亮胶囊。
-   位置只在「切换菜单 / 侧栏收放 / 窗口缩放」时由 JS 重算一次，
-   位移本身交给下面的 transform 过渡完成 —— 不逐帧读布局，所以既不掉帧，
-   也不会因为计时窗口和过渡时长对不齐而出现纵向偏移。
-   过渡里只留可合成属性，高度由 JS 瞬时写入（见下）。 */
-.cc__rail-slider {
-  position: absolute;
-  top: 0;
-  left: 2px;
-  right: 2px;
-  z-index: 0;
-  border-radius: var(--st-r-sm);
-  background: var(--st-brand-soft);
-  pointer-events: none;
-  opacity: 0;
-  /**
-   * 只过渡 transform（可合成），高度由 useSlidingIndicator 瞬时写入。
-   *
-   * 过渡里带 height 时，胶囊自己每帧都要主线程做 style/layout；而切到重页面时
-   * 「取数落地后的重渲染」长任务正好压在这段窗口上（实测阻塞 174~317ms），
-   * 动画会被整段吞掉，看起来就是没有过渡、硬切。
-   * will-change 让合成层在点击前就存在：动画在第一帧就能移交给合成器，
-   * 不再等 Blink 的 WAITING_FOR_TARGET_AVAILABILITY。
-   * 菜单项都是等高单行（min-height 40px），高度本来就不会变，去掉过渡没有视觉代价。
-   * 过渡只在落位完成后由 --motion 打开，避免首次挂载从 0,0 飞过来。
-   */
-  will-change: transform;
-}
-.cc__rail-slider--motion {
-  transition: transform var(--st-slide-duration) var(--st-slide-ease), opacity 160ms var(--st-ease);
-}
-.cc__rail-slider::before {
-  content: '';
-  position: absolute;
-  inset-block: 11px;
-  inset-inline-start: 3px;
-  width: 2px;
-  border-radius: 999px;
-  background: var(--st-brand-text);
-}
-.cc__rail-ico {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
-.cc__rail-label {
-  min-width: 0;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 1;
-  transform: translateX(0);
-  transition: max-width var(--cc-rail-duration) var(--cc-rail-ease), opacity 160ms ease,
-    transform 240ms var(--cc-rail-ease);
 }
 
 /* ---- 右侧内容列 ---- */
@@ -1187,9 +760,6 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .cc__top-right { flex: none; }
-.cc__custom-ico { display: grid; place-items: center; width: 18px; height: 18px; }
-
-.cc__custom-ico :deep(svg) { width: 100%; height: 100%; }
 .cc__page-head,
 .cc__user-trigger {
   display: flex;
@@ -1306,9 +876,18 @@ onBeforeUnmount(() => {
   transform: rotate(180deg);
 }
 
-/* ---- 用户个人卡片：定位/交互交给 reka Popover，视觉全部交给 UserAccountCard ---- */
+/* ---- 用户个人卡片：自定义定位（与首页顶栏同构），视觉全部交给 UserAccountCard ---- */
 /* 与首页顶栏统一：卡片距胶囊 8px，右缘贴胶囊右缘 */
+.cc__user {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
 .cc__user-card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
   z-index: 95;
   width: 280px;
   max-height: calc(100dvh - 80px);
@@ -1318,181 +897,18 @@ onBeforeUnmount(() => {
   /* 阴影放在滚动容器上：卡片自身阴影会被 overflow 裁成底部两角的灰色方块 */
   box-shadow: var(--st-shadow-3);
   transform-origin: top right;
+  animation: cc-user-card-in 180ms var(--st-ease);
 }
 .cc__user-card :deep(.uac) { box-shadow: none; }
-.cc__user-card[data-state='open'] { animation: cc-user-card-in 180ms var(--st-ease); }
-.cc__user-card[data-state='closed'] { animation: cc-user-card-out 120ms ease both; }
 @keyframes cc-user-card-in {
   from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
-@keyframes cc-user-card-out {
-  from { opacity: 1; }
-  to { opacity: 0; transform: translateY(-4px) scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .cc__user-card { animation: none; }
+  .cc__top, .cc__top::before, .cc__rail-column { transition: none !important; }
+  .cc__rail-column { transition: none; }
 }
-.cc__card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-}
-.cc__card-avatar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  overflow: hidden;
-  border: 1px solid var(--st-line-2);
-  border-radius: 50%;
-  background: var(--st-bg-soft);
-  color: var(--st-ink);
-  font-size: 0.76rem;
-  font-weight: 600;
-}
-.cc__card-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.cc__card-who {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.cc__card-name {
-  overflow: hidden;
-  color: var(--st-ink);
-  font-size: 0.84rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cc__card-mail {
-  overflow: hidden;
-  color: var(--st-ink-3);
-  font-size: 0.72rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cc__card-balance {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 4px 6px;
-  padding: 12px;
-  border: 1px solid var(--st-line);
-  border-radius: 14px;
-  background: linear-gradient(135deg, var(--st-brand-soft), var(--st-bg-soft));
-}
-.cc__card-balance-label {
-  color: var(--st-ink-3);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-}
-.cc__card-balance-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.cc__card-balance-num {
-  color: var(--st-ink);
-  font-family: var(--st-font-display);
-  font-size: 1.32rem;
-  font-weight: 600;
-  letter-spacing: -0.04em;
-}
-.cc__card-topup {
-  flex: none;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--st-brand);
-  color: var(--st-brand-ink);
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 26px;
-  text-decoration: none;
-  transition: transform var(--st-t-fast) var(--st-ease), filter var(--st-t-fast) var(--st-ease);
-}
-.cc__card-topup:hover {
-  filter: brightness(1.04);
-}
-.cc__card-topup:active {
-  transform: scale(0.96);
-}
-.cc__card-links {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px 0;
-  border-top: 1px solid var(--st-line);
-}
-.cc__card-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 35px;
-  padding: 6px 9px;
-  border-radius: 10px;
-  color: var(--st-ink-2);
-  font-size: 0.82rem;
-  text-decoration: none;
-  user-select: none;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-.cc__card-link:hover {
-  color: var(--st-ink);
-  background: var(--st-bg-soft);
-}
-.cc__card-ico {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: var(--st-ink-3);
-}
-.cc__card-label {
-  flex: 1;
-}
-.cc__card-chev {
-  flex: none;
-  color: var(--st-ink-3);
-}
-.cc__card-foot {
-  padding-top: 4px;
-  border-top: 1px solid var(--st-line);
-}
-.cc__card-logout {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 35px;
-  padding: 6px 9px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--st-danger);
-  font-family: inherit;
-  font-size: 0.82rem;
-  text-align: left;
-  cursor: pointer;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-.cc__card-logout:hover {
-  color: var(--st-danger);
-  background: var(--st-danger-soft);
-}
-
-.cc-pop-enter-active { transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
-.cc-pop-leave-active { transition: opacity 120ms ease, transform 120ms ease; }
-.cc-pop-enter-from { opacity: 0; transform: translateY(-6px) scale(0.97); }
-.cc-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(0.98); }
 
 /* 外壳统一处理内容首尾和区块间距。页面只决定内部排版。 */
 .cc__main {
@@ -1531,109 +947,6 @@ onBeforeUnmount(() => {
 .cc__burger:hover { color: var(--st-ink); }
 .cc__burger:focus-visible { outline: 2px solid var(--st-brand); outline-offset: 2px; }
 
-/* ---- 移动端抽屉：顶栏正下方弹出的侧栏替身，同胶囊语言 ---- */
-.cc__drawer {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 10px;
-  border: 1px solid var(--st-line);
-  border-radius: 18px;
-  background: var(--st-bg);
-  box-shadow: var(--st-shadow-3);
-}
-.cc__drawer-links {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: min(60dvh, max(8rem, calc(100dvh - 220px)));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-/* 抽屉里的滑动高亮胶囊，与侧栏同一套做法：
-   位置只在离散时机重算，位移交给 transform 过渡。 */
-.cc__drawer-slider {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 0;
-  border-radius: 12px;
-  background: var(--st-brand-soft);
-  box-shadow: inset 2px 0 var(--st-brand-text);
-  pointer-events: none;
-  opacity: 0;
-  /* 同侧栏胶囊：只过渡 transform + 提前建层 + 同一条铺满窗口的曲线，见 .cc__rail-slider 的说明 */
-  will-change: transform;
-}
-.cc__drawer-slider--motion {
-  transition: transform var(--st-slide-duration) var(--st-slide-ease), opacity 160ms var(--st-ease);
-}
-.cc__drawer-item {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 42px;
-  padding: 0 12px;
-  border-radius: 12px;
-  color: var(--st-ink-2);
-  font-size: 0.88rem;
-  text-decoration: none;
-  user-select: none;
-  transition: color var(--st-t-fast) var(--st-ease), background-color var(--st-t-fast) var(--st-ease);
-}
-.cc__drawer-item:hover { color: var(--st-ink); background: var(--st-bg-soft); }
-/* 底色与左侧强调条由滑块绘制，链接只负责文字、焦点与点击。 */
-.cc__drawer-item--on,
-.cc__drawer-item--on:hover {
-  color: var(--st-brand-text);
-  background: transparent;
-  font-weight: 600;
-  box-shadow: none;
-}
-.cc__drawer-ico { display: grid; place-items: center; flex: none; width: 22px; height: 22px; }
-.cc__drawer-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cc__drawer-prefs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 4px 4px;
-  border-top: 1px solid var(--st-line);
-}
-.cc__drawer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.cc__drawer-row-label { flex: none; color: var(--st-ink-3); font-size: 0.74rem; }
-/* 控件给一个「够用就好」的定宽：既不像之前那样缩成一小截，也不铺满整行 */
-.cc__drawer-theme,
-.cc__drawer-lang {
-  flex: 0 0 auto;
-  width: 148px;
-  min-width: 0;
-}
-.cc__drawer-lang :deep(.ls__trigger) {
-  height: 36px;
-  border-radius: var(--st-r-sm);
-}
-.cc__drawer-theme :deep(.ttg-tabs__label) { display: none; }
-.cc__drawer-theme :deep(.ttg-tabs__seg) { height: 30px; }
-/* 抽屉进出场：自上而下展开 */
-.cc-drawer-enter-active { transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-.cc-drawer-leave-active { transition: opacity 140ms ease, transform 140ms ease; }
-.cc-drawer-enter-from { opacity: 0; transform: translateY(-10px) scale(0.98); }
-.cc-drawer-leave-to { opacity: 0; transform: translateY(-8px) scale(0.99); }
-
 /* ---- 窄屏（<1024）：侧栏退场，入口改挂顶栏菜单按钮 + 抽屉 ---- */
 @media (max-width: 1023px) {
   .cc {
@@ -1645,9 +958,8 @@ onBeforeUnmount(() => {
     align-items: stretch;
     padding-inline: var(--cc-content-gutter);
   }
-  .cc__top { transition: none; }
-  /* 侧栏整体隐藏：功能入口由抽屉接管 */
   .cc__rail-column { display: none; }
+  .cc__top { transition: none; }
   /* 顶栏显示菜单按钮；功能区图标不展示，只留菜单按钮 + 标题 */
   .cc__burger { display: grid; }
   .cc__page-ico { display: none; }
@@ -1664,11 +976,4 @@ onBeforeUnmount(() => {
   .cc__body { --st-console-gap: 12px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cc__top, .cc__top::before, .cc__rail-column, .cc__rail, .cc__rail :deep(*) { transition: none !important; }
-  .cc__rail-column, .cc__rail, .cc__rail-item, .cc__avatar, .cc__card-link, .cc__card-logout { transition: none; }
-  .cc-pop-enter-active, .cc-pop-leave-active, .cc-drawer-enter-active, .cc-drawer-leave-active { transition: none; }
-  /* 高亮胶囊直接落位：用户要求减少动效时不滑行 */
-  .cc__rail-slider, .cc__drawer-slider, .cc__drawer-item, .cc__drawer-links { transition: none; }
-}
 </style>

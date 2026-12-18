@@ -74,7 +74,6 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
-import { getMyErrorDetail } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
 import type { UserErrorRequestDetail } from '@/types'
 
@@ -113,6 +112,7 @@ async function fetchDetail(id: number) {
   loadError.value = false
   detail.value = null
   try {
+    const { getMyErrorDetail } = await import('@/api/usage')
     const result = await getMyErrorDetail(id)
     if (version === requestVersion) detail.value = result
   } catch (e) {

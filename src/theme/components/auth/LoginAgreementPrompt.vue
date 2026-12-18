@@ -57,6 +57,7 @@
     </div>
   </div>
 
+  <ConfigProvider :scroll-body="false">
   <DialogRoot :open="dialogVisible">
     <DialogPortal>
       <DialogContent
@@ -146,12 +147,13 @@
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
+  </ConfigProvider>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DialogContent, DialogPortal, DialogRoot } from 'reka-ui'
+import { ConfigProvider, DialogContent, DialogPortal, DialogRoot } from 'reka-ui'
 import Icon from '@/theme/components/icons/Icon.vue'
 import type { LoginAgreementDocument } from '@/types'
 

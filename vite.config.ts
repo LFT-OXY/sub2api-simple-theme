@@ -4,6 +4,7 @@ import { resolve } from 'path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { OutputChunk } from 'rollup'
 import { LOCALE_STORAGE_KEY } from './src/i18n/localeKey'
+import { localePacksForPath } from './src/i18n/routePacks'
 import { loadEnvFile } from './scripts/env'
 
 function escapeHtml(value: string): string {
@@ -175,13 +176,14 @@ function preloadInitialChunks(): Plugin {
         const bundle = ctx.bundle
         if (!bundle) return html
 
-        const chunkFor = (locale: string) =>
-          Object.values(bundle).find(
-            (item): item is OutputChunk =>
-              item.type === 'chunk' &&
-              !item.isEntry &&
-              (item.facadeModuleId || '').replace(/\\/g, '/').endsWith('/i18n/locales/' + locale + '/index.ts'),
-          )
+        const chunkWithModule = (suffix: string): OutputChunk | undefined =>
+          Object.values(bundle).find((item): item is OutputChunk => {
+            if (item.type !== 'chunk' || item.isEntry) return false
+            if ((item.facadeModuleId || '').replace(/\\/g, '/').endsWith(suffix)) return true
+            return Object.keys(item.modules || {}).some((id) => id.replace(/\\/g, '/').endsWith(suffix))
+          })
+
+        const chunkFor = (locale: string) => chunkWithModule('/i18n/locales/' + locale + '/core.ts')
 
         const zh = chunkFor('zh')
         const en = chunkFor('en')
@@ -197,14 +199,60 @@ function preloadInitialChunks(): Plugin {
         )
 
 
-        // 控制台首屏入口：正常要等首次导航才开始下载页面 chunk。这里按路径
-        // 提前预载（只匹配这三个入口），与入口并行，渲染结果完全不变。
-        // 其余路由不预载，避免为不确定的访问白下 chunk。
+        // 主题路由页 chunk + 控制台外壳：正常要等入口执行后由路由懒加载才开始下载，
+        // 这里按当前路径提前 modulepreload/preload，与入口并行，渲染结果不变。
+        // 未匹配的路径不预载，避免为不确定的访问白下 chunk。
         const entryViews: Array<[string, string]> = [
+          ['/home', '/theme/views/HomeView.vue'],
+          ['/login', '/theme/views/auth/LoginView.vue'],
+          ['/register', '/theme/views/auth/RegisterView.vue'],
+          ['/forgot-password', '/theme/views/auth/ForgotPasswordView.vue'],
+          ['/reset-password', '/theme/views/auth/ResetPasswordView.vue'],
+          ['/email-verify', '/theme/views/auth/EmailVerifyView.vue'],
+          ['/key-usage', '/theme/views/KeyUsageView.vue'],
+          ['/model-plaza', '/theme/views/ModelPlazaView.vue'],
+          ['/auth/callback', '/theme/views/auth/OAuthCallbackView.vue'],
+          ['/auth/linuxdo/callback', '/theme/views/auth/LinuxDoCallbackView.vue'],
+          ['/auth/wechat/callback', '/theme/views/auth/WechatCallbackView.vue'],
+          ['/auth/wechat/payment/callback', '/theme/views/auth/WechatPaymentCallbackView.vue'],
+          ['/auth/dingtalk/callback', '/theme/views/auth/DingTalkCallbackView.vue'],
+          ['/auth/dingtalk/email-completion', '/theme/views/auth/DingTalkEmailCompletionView.vue'],
+          ['/auth/oidc/callback', '/theme/views/auth/OidcCallbackView.vue'],
           ['/dashboard', '/theme/views/user/DashboardView.vue'],
           ['/keys', '/theme/views/user/KeysView.vue'],
+          ['/batch-image', '/theme/views/user/BatchImageGuideView.vue'],
           ['/usage', '/theme/views/user/UsageView.vue'],
+          ['/redeem', '/theme/views/user/RedeemView.vue'],
+          ['/affiliate', '/theme/views/user/AffiliateView.vue'],
+          ['/available-channels', '/theme/views/user/AvailableChannelsView.vue'],
+          ['/settings/mcp', '/theme/views/user/MCPView.vue'],
+          ['/oauth/mcp/authorize', '/theme/views/auth/MCPOAuthAuthorizeView.vue'],
+          ['/profile', '/theme/views/user/ProfileView.vue'],
+          ['/topup', '/upstream-ext/payment/PaymentView.vue'],
+          ['/topup/balance', '/upstream-ext/payment/PaymentView.vue'],
+          ['/subscriptions', '/upstream-ext/payment/PaymentView.vue'],
+          ['/purchase', '/upstream-ext/payment/PaymentView.vue'],
+          ['/orders', '/theme/views/user/UserOrdersView.vue'],
+          ['/monitor', '/theme/views/user/ChannelStatusView.vue'],
+          ['/payment/qrcode', '/upstream-ext/payment/PaymentQRCodeView.vue'],
+          ['/payment/result', '/upstream-ext/payment/PaymentResultView.vue'],
+          ['/payment/stripe', '/upstream-ext/payment/StripePaymentView.vue'],
+          ['/payment/airwallex', '/upstream-ext/payment/AirwallexPaymentView.vue'],
+          ['/payment/stripe-popup', '/upstream-ext/payment/StripePopupView.vue'],
         ]
+        // 动态参数路由按前缀匹配
+        const prefixViews: Array<[string, string]> = [
+          ['/legal/', '/theme/views/public/LegalDocumentView.vue'],
+          ['/custom/', '/theme/views/user/CustomPageView.vue'],
+        ]
+        // 渲染 ConsoleShell（登录态控制台外壳）的路径；公共路由不预载外壳 chunk。
+        const consolePaths = new Set([
+          '/dashboard', '/keys', '/batch-image', '/usage', '/redeem', '/affiliate',
+          '/available-channels', '/settings/mcp', '/oauth/mcp/authorize', '/profile',
+          '/topup', '/topup/balance', '/subscriptions', '/purchase', '/orders', '/monitor',
+          '/payment/qrcode', '/model-plaza',
+        ])
+        const consolePrefixes = ['/custom/']
         // 页面 chunk 的静态依赖闭包：外壳组件、图表运行时等。只预载页面 chunk
         // 的话，这些依赖要等它解析完才开始下载，慢网下多出一两个往返。
         type ChunkWithCss = OutputChunk & { viteMetadata?: { importedCss?: Set<string> } }
@@ -222,41 +270,111 @@ function preloadInitialChunks(): Plugin {
           visit(fileName)
           return { js: [...js], css: [...css] }
         }
-        const entryChunks: Record<string, { js: string[]; css: string[] }> = {}
-        for (const [routePath, viewSuffix] of entryViews) {
-          const chunk = Object.values(bundle).find(
-            (item): item is OutputChunk =>
-              item.type === 'chunk' &&
-              !item.isEntry &&
-              (item.facadeModuleId || '').replace(/\\/g, '/').endsWith(viewSuffix),
-          )
-          if (chunk) entryChunks[routePath] = chunkClosure(chunk.fileName)
+        const chunkBySuffix = chunkWithModule
+        const shellChunk = chunkBySuffix('/theme/components/shell/ConsoleShell.vue')
+        const shellClosure = shellChunk ? chunkClosure(shellChunk.fileName) : null
+        const mergeClosure = (...closures: Array<{ js: string[]; css: string[] } | null>) => {
+          const js = new Set<string>()
+          const css = new Set<string>()
+          for (const c of closures) {
+            if (!c) continue
+            for (const f of c.js) js.add(f)
+            for (const f of c.css) css.add(f)
+          }
+          return { js: [...js], css: [...css] }
         }
-        const routeScript = Object.keys(entryChunks).length
-          ? '<script>(function(){try{var p=location.pathname.replace(/\\/+$/,"");' +
-            'var m=' + JSON.stringify(entryChunks) + ';var list=null;' +
-            'for(var k in m){if(p.slice(-k.length)===k){list=m[k];break}}' +
-            'if(list){for(var i=0;i<list.js.length;i++){var s=document.createElement("link");' +
-            's.rel="modulepreload";s.crossOrigin="";s.href="' + base + '" + list.js[i];' +
-            'document.head.appendChild(s)}' +
-            'for(var j=0;j<list.css.length;j++){var c=document.createElement("link");' +
-            'c.rel="preload";c.as="style";c.crossOrigin="";c.href="' + base + '" + list.css[j];' +
-            'document.head.appendChild(c)}}}catch(e){}})();</script>'
-          : ''
+        const entryChunks: Record<string, { js: string[]; css: string[]; shell?: { js: string[]; css: string[] } }> = {}
+        const addEntry = (routePath: string, viewSuffix: string) => {
+          const chunk = chunkBySuffix(viewSuffix)
+          if (!chunk) return
+          const needsShell = consolePaths.has(routePath) || consolePrefixes.some((prefix) => routePath.startsWith(prefix))
+          entryChunks[routePath] = {
+            ...mergeClosure(chunkClosure(chunk.fileName)),
+            ...(needsShell && shellClosure ? { shell: shellClosure } : {}),
+          }
+        }
+        for (const [routePath, viewSuffix] of entryViews) addEntry(routePath, viewSuffix)
+        for (const [routePath, viewSuffix] of prefixViews) addEntry(routePath, viewSuffix)
+        // 先把路由专属语言包算出来（下面和路由闭包合并进同一段预载脚本，数据去重后体积更小）。
+        const packChunks: Record<string, { zh: string[]; en: string[] }> = {}
+        const addPackRoute = (routePath: string) => {
+          const packs = localePacksForPath(routePath)
+          if (!packs.length) return
+          const zhFiles = new Set<string>()
+          const enFiles = new Set<string>()
+          for (const pack of packs) {
+            const zhChunk = chunkWithModule('/i18n/locales/zh/packs/' + pack + '.ts')
+            if (zhChunk) for (const file of chunkClosure(zhChunk.fileName).js) zhFiles.add(file)
+            const enChunk = chunkWithModule('/i18n/locales/en/packs/' + pack + '.ts')
+            if (enChunk) for (const file of chunkClosure(enChunk.fileName).js) enFiles.add(file)
+          }
+          if (zhFiles.size || enFiles.size) {
+            packChunks[routePath] = { zh: [...zhFiles], en: [...enFiles] }
+          }
+        }
+        for (const [routePath] of entryViews) addPackRoute(routePath)
+        for (const [routePath] of prefixViews) addPackRoute(routePath)
+
+        // 所有文件列表（JS/CSS 闭包）做去重：每个唯一列表只出现一次，路由表只引用下标。
+        // 生产 index.html 里这段内联脚本随每个页面下载，重复的 shell 闭包与重复路由列表会被抹平。
+        const jsLists: string[][] = []
+        const cssLists: string[][] = []
+        const listIndex = new Map<string, number>()
+        const stripAssets = (file: string) => (file.startsWith('assets/') ? file.slice(7) : file)
+        const internList = (table: string[][], keyPrefix: string, files: string[]): number => {
+          const normalized = files.map(stripAssets)
+          const key = keyPrefix + normalized.join('|')
+          const existing = listIndex.get(key)
+          if (existing !== undefined) return existing
+          const index = table.length
+          table.push(normalized)
+          listIndex.set(key, index)
+          return index
+        }
+        const routesCompact: Record<string, number[]> = {}
+        for (const [routePath, entry] of Object.entries(entryChunks)) {
+          const jsIdx = internList(jsLists, 'j', entry.js)
+          const cssIdx = internList(cssLists, 'c', entry.css)
+          routesCompact[routePath] = entry.shell
+            ? [jsIdx, cssIdx, internList(jsLists, 'j', entry.shell.js), internList(cssLists, 'c', entry.shell.css)]
+            : [jsIdx, cssIdx]
+        }
         const assetUrl = (fileName: string) => base + fileName
         const demoLink = demo
           ? '<link rel="modulepreload" crossorigin href="' + assetUrl(demo.fileName) + '">'
           : ''
-
-        const script =
-          '<script>(function(){try{' +
+        const coreLocaleFiles = {
+          zh: chunkClosure(zh.fileName).js,
+          en: chunkClosure(en.fileName).js,
+        }
+        const coreLists = {
+          zh: internList(jsLists, 'j', coreLocaleFiles.zh),
+          en: internList(jsLists, 'j', coreLocaleFiles.en),
+        }
+        const packsCompact: Record<string, number[]> = {}
+        for (const [routePath, packs] of Object.entries(packChunks)) {
+          packsCompact[routePath] = [
+            internList(jsLists, 'j', packs.zh),
+            internList(jsLists, 'j', packs.en),
+          ]
+        }
+        const script = '<script>(function(){try{' +
           'var saved=localStorage.getItem(' + JSON.stringify(LOCALE_STORAGE_KEY) + ');' +
           "var zh=(saved==='zh'||saved==='en')?saved==='zh':/^zh/i.test(navigator.language||'');" +
-          "var link=document.createElement('link');" +
-          "link.rel='modulepreload';link.crossOrigin='';" +
-          "link.href=zh?'" + assetUrl(zh.fileName) + "':'" + assetUrl(en.fileName) + "';" +
-          'document.head.appendChild(link)}catch(e){}})();</script>'
-        return html.replace('</head>', demoLink + script + routeScript + '\n</head>')
+          'var J=' + JSON.stringify(jsLists) + ',C=' + JSON.stringify(cssLists) + ';' +
+          'var core=' + JSON.stringify(coreLists) + ',packs=' + JSON.stringify(packsCompact) + ',routes=' + JSON.stringify(routesCompact) + ';' +
+          'var p=location.pathname.replace(/\\/+$/,"");' +
+          'var seen={};var head=document.head;' +
+          'var preloadList=function(idx){var a=J[idx];for(var i=0;i<a.length;i++){var f=a[i];if(seen[f])continue;seen[f]=1;var s=document.createElement("link");s.rel="modulepreload";s.crossOrigin="";s.href="' + base + 'assets/"+f;head.appendChild(s)}};' +
+          'var preloadCss=function(idx){var a=C[idx];for(var i=0;i<a.length;i++){var f=a[i];if(seen[f])continue;seen[f]=1;var c=document.createElement("link");c.rel="preload";c.as="style";c.crossOrigin="";c.href="' + base + 'assets/"+f;head.appendChild(c)}};' +
+          'preloadList(zh?core.zh:core.en);' +
+          'var pk=packs[p]||null;if(!pk){for(var k in packs){if(k.slice(-1)==="/"&&p.indexOf(k)===0){pk=packs[k];break}}}' +
+          'if(pk)preloadList(zh?pk[0]:pk[1]);' +
+          'var list=routes[p]||null;if(!list){for(var k2 in routes){if(k2.slice(-1)==="/"&&p.indexOf(k2)===0){list=routes[k2];break}}}' +
+          'if(list){preloadList(list[0]);preloadCss(list[1]);var authed=false;try{authed=!!(localStorage.getItem("auth_token")&&localStorage.getItem("auth_user"))}catch(e){}' +
+          'if(authed&&list[2]!=null){preloadList(list[2]);preloadCss(list[3])}}' +
+          '}catch(e){}})();</script>';
+        return html.replace('</head>', demoLink + script + '\n</head>')
       },
     },
   }
@@ -276,7 +394,13 @@ export default defineConfig(() => {
     // 由项目加载根目录 .env，关闭 Vite 的多文件加载与自动变量暴露。
     envDir: false as const,
     envPrefix: [],
-    define: Object.fromEntries(publicEnv.map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])),
+    define: {
+      ...Object.fromEntries(publicEnv.map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])),
+      // 全项目均为组合式 API + <script setup>：关闭 Options API 兼容与生产 devtools，缩小 vendor-vue。
+      __VUE_OPTIONS_API__: false,
+      __VUE_PROD_DEVTOOLS__: false,
+      __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false,
+    },
     plugins: [
       vue(),
       injectPublicSettings(backendUrl),
@@ -286,9 +410,8 @@ export default defineConfig(() => {
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      // 使用 vue-i18n 运行时版本，避免 CSP unsafe-eval 问题；
-      // v10 起 JIT 编译恒开启，消息编译为 AST 对象而非 JS 代码，无需 unsafe-eval
-      'vue-i18n': 'vue-i18n/dist/vue-i18n.runtime.esm-bundler.js'
+      // 用轻量兼容子集替代完整 vue-i18n 运行时（每个页面省约 20 kB gzip）。
+      'vue-i18n': resolve(__dirname, 'src/i18n/vueI18nShim.ts')
     }
   },
   build: {
@@ -302,19 +425,32 @@ export default defineConfig(() => {
       output: {
         // Keep Rollup's shared helpers out of feature chunks that also import Vue.
         onlyExplicitManualChunks: true,
+
         /**
          * 手动分包配置
          * 分离第三方库并按功能合并应用代码，避免循环依赖
          */
         manualChunks(id: string) {
+          const cleanId = id.replace(/\\/g, '/')
+          // 主题公共外壳与基础工具：每个用户端页面都会加载这几个模块，
+          // 合成一个共享块减少关键路径上的独立请求数（不改变总字节）。
+          // 控制台外壳布局（登录/首页等匿名页面不需要）。
+          if (
+            /\/src\/(?:theme\/components\/shell\/(?:UserShell|UserTopNav|UserTabBar)\.vue|composables\/(?:useUserShell|useNavLinks)\.ts)(?:\?.*)?$/.test(cleanId)
+          ) {
+            return 'app-shell-core'
+          }
+          // 所有主题页共用的图标/文案/品牌基础件（匿名页面也会用到，独立于控制台外壳）。
+          if (
+            /\/src\/(?:theme\/components\/(?:shell\/BrandMark\.vue|icons\/Icon\.vue)|composables\/useSimpleCopy\.ts)(?:\?.*)?$/.test(cleanId)
+          ) {
+            return 'theme-ui-core'
+          }
           if (id.includes('node_modules')) {
-            // Vue 核心库
+            // Vue 核心库（精确到包名，避免 @floating-ui/vue 等含 /vue/ 路径的包被误并入，
+            // 否则会与 @floating-ui/core|dom 形成跨 chunk 初始化环）
             if (
-              id.includes('/vue/') ||
-              id.includes('/vue-router/') ||
-              id.includes('/vue-demi/') ||
-              id.includes('/pinia/') ||
-              id.includes('/@vue/')
+              /node_modules[\\/](?:vue|vue-router|vue-demi|pinia|@vue)[\\/]/.test(id)
             ) {
               return 'vendor-vue'
             }
@@ -334,12 +470,8 @@ export default defineConfig(() => {
               return 'vendor-chart'
             }
 
-            // 用户端图表运行时（echarts）。它由图表组件和 useChartFeedbackSync 的
-            // 按需 import 拉取，单独成块后没有图表的页面（登录、密钥、个人资料…）
-            // 完全不下载；曾经因为全局监听静态 import 而进了入口依赖图。
-            if (id.includes('/echarts/') || id.includes('/zrender/') || id.includes('/vue-echarts/')) {
-              return 'vendor-echarts'
-            }
+            // 用户端图表运行时（echarts）不手动合并：由 Rollup 按图类拆分共享核心与
+            // 折线/饼图子集，只加载当前图表真正用到的部分（如趋势图不下载饼图代码）。
 
             // 国际化
             if (id.includes('/vue-i18n/') || id.includes('/@intlify/')) {
@@ -349,11 +481,6 @@ export default defineConfig(() => {
             // Stripe 仅在支付流程中按需加载，避免进入首页公共依赖。
             if (id.includes('/@stripe/stripe-js/')) {
               return 'vendor-stripe'
-            }
-
-            // 无样式日历组件在模块求值时调用 Vue，独立分包以避开 Vue 与杂项依赖的循环初始化。
-            if (id.includes('/reka-ui/') || id.includes('/@internationalized/date/')) {
-              return 'vendor-calendar'
             }
 
             // DOMPurify 只在管理员配置了自定义首页 HTML 时才用（HomeView 里动态 import），

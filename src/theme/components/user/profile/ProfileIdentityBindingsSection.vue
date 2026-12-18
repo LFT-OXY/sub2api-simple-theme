@@ -142,15 +142,25 @@ import {
   hasExplicitWeChatOAuthCapabilities,
   resolveWeChatOAuthStartStrict,
   type WeChatOAuthPublicSettings,
-} from '@/api/auth'
-import {
-  bindEmailIdentity,
-  sendEmailBindingCode,
-  startOAuthBinding,
-  unbindAuthIdentity,
-} from '@/api/user'
+} from '@/utils/wechatOAuth'
+
+type UserApiModule = typeof import('@/api/user')
+const loadUserAPI = () => import('@/api/user')
+async function bindEmailIdentity(...args: Parameters<UserApiModule['bindEmailIdentity']>) {
+  return (await loadUserAPI()).bindEmailIdentity(...args)
+}
+async function sendEmailBindingCode(...args: Parameters<UserApiModule['sendEmailBindingCode']>) {
+  return (await loadUserAPI()).sendEmailBindingCode(...args)
+}
+async function unbindAuthIdentity(...args: Parameters<UserApiModule['unbindAuthIdentity']>) {
+  return (await loadUserAPI()).unbindAuthIdentity(...args)
+}
+function startOAuthBinding(...args: Parameters<UserApiModule['startOAuthBinding']>) {
+  void loadUserAPI().then((mod) => mod.startOAuthBinding(...args))
+}
 import Icon from '@/theme/components/icons/Icon.vue'
-import { useAppStore, useAuthStore } from '@/stores'
+import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import type { User, UserAuthBindingStatus, UserAuthProvider } from '@/types'
 
 type BindableProvider = Exclude<UserAuthProvider, 'email'>

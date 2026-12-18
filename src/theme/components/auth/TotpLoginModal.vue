@@ -12,10 +12,10 @@
             </svg>
           </div>
           <h3 class="mt-4 text-xl font-semibold text-ui dark:text-white">
-            {{ t('profile.totp.loginTitle') }}
+            {{ t('auth.totpLoginTitle') }}
           </h3>
           <p class="mt-2 text-sm text-ui-2">
-            {{ t('profile.totp.loginHint') }}
+            {{ t('auth.totpLoginHint') }}
           </p>
           <p v-if="userEmailMasked" class="mt-1 text-sm font-medium text-ui-2">
             {{ userEmailMasked }}
@@ -77,8 +77,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
-
+import { useAppStore } from '@/stores/app'
 defineProps<{
   tempToken: string
   userEmailMasked?: string

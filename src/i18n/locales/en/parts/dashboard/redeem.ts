@@ -1,0 +1,42 @@
+export default {
+    // Redeem
+  redeem: {
+    title: 'Redeem Code',
+    description: 'Enter your redeem code to add balance or increase concurrency',
+    currentBalance: 'Current Balance',
+    concurrency: 'Concurrency',
+    requests: 'requests',
+    redeemCodeLabel: 'Redeem Code',
+    redeemCodePlaceholder: 'Enter your redeem code',
+    redeemCodeHint: 'Redeem codes are case-sensitive',
+    redeeming: 'Redeeming...',
+    redeemButton: 'Redeem Code',
+    redeemSuccess: 'Code Redeemed Successfully!',
+        added: 'Added',
+    concurrentRequests: 'concurrent requests',
+    newBalance: 'New Balance',
+    newConcurrency: 'New Concurrency',
+    aboutCodes: 'About Redeem Codes',
+    codeRule1: 'Each code can only be used once',
+    codeRule2: 'Codes may add balance, increase concurrency, or grant trial access',
+                    balanceAddedRedeem: 'Balance Added (Redeem)',
+    balanceAddedAffiliate: 'Balance Added (Affiliate Transfer)',
+    balanceAddedAdmin: 'Balance Added (Admin)',
+    balanceDeductedAdmin: 'Balance Deducted (Admin)',
+    concurrencyAddedRedeem: 'Concurrency Added (Redeem)',
+    concurrencyAddedAdmin: 'Concurrency Added (Admin)',
+    concurrencyReducedAdmin: 'Concurrency Reduced (Admin)',
+    adminAdjustment: 'Admin Adjustment',
+    subscriptionAssigned: 'Subscription Assigned',
+        subscriptionDays: '{days} days',
+    days: ' days',
+    codeRedeemSuccess: 'Code redeemed successfully!',
+    failedToRedeem: 'Failed to redeem code. Please check the code and try again.',
+    historyLoadFailed: 'Failed to load activity. Please try again.',
+    userRefreshFailed: 'Redeemed successfully, but failed to refresh account information.',
+    subscriptionRefreshFailed: 'Redeemed successfully, but failed to refresh subscription status.',
+    pleaseEnterCode: 'Please enter a redeem code',
+    errors: {
+                                                                            }
+  }
+}

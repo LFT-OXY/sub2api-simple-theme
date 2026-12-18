@@ -107,12 +107,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import {
-  status as fetchChannelMonitorDetail,
-  type MonitorStatus,
-  type UserMonitorDetail,
-  type UserMonitorModelDetail,
-} from '@/api/channelMonitor'
+import type { MonitorStatus, UserMonitorDetail, UserMonitorModelDetail } from '@/api/channelMonitor'
 import {
   STATUS_DEGRADED,
   STATUS_ERROR,
@@ -120,7 +115,7 @@ import {
   STATUS_OPERATIONAL,
 } from '@/constants/channelMonitor'
 import { useChannelMonitorFormat, hslForPct, providerGradient } from '@/composables/useChannelMonitorFormat'
-import { useMiscCopy } from '@/composables/copy/misc'
+import { useMiscCopy } from '@/composables/copy/miscStatus'
 import BaseDialog from '@/theme/components/common/BaseDialog.vue'
 import LoadingSpinner from '@/theme/components/common/LoadingSpinner.vue'
 import ModelIcon from '@/theme/components/common/ModelIcon.vue'
@@ -260,6 +255,7 @@ async function load(id: number) {
   detail.value = null
   loading.value = true
   try {
+    const { status: fetchChannelMonitorDetail } = await import('@/api/channelMonitor')
     const result = await fetchChannelMonitorDetail(id)
     if (version === requestVersion) detail.value = result
   } catch (err: unknown) {

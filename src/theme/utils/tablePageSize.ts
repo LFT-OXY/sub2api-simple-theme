@@ -1,9 +1,10 @@
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
+import { STORAGE_KEYS } from '@/theme/utils/storageKeys'
 
 export const USER_TABLE_DEFAULT_PAGE_SIZE = 10
 
 // 用户端偏好与上游管理端的通用分页记录隔离。
-const USER_PAGE_SIZE_STORAGE_KEY = 'user-table-page-size'
+const USER_PAGE_SIZE_STORAGE_KEY = STORAGE_KEYS.tablePageSize
 
 export function normalizeUserTablePageSize(size: number): number {
   if (!Number.isInteger(size) || size < 5 || size === USER_TABLE_DEFAULT_PAGE_SIZE) {
