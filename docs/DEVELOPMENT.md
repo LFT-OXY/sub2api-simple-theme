@@ -37,12 +37,25 @@ bun run serve    # 终端 2：后端栈
 | `bun run dev` | 前端：标准 Vite dev server（localhost:3000），代理到后端 |
 | `bun run dev:demo` | 前端 + 浏览器内存演示数据，**不需要后端** |
 | `bun run serve` | 后端栈：PostgreSQL + Redis + 后端（127.0.0.1:8891） |
+| `bun run clean:tmp` | 手动清理根目录的 `.tmp-*` 临时产物（dev server 启动时也会自动执行） |
 
 `dev` 是原生 `vite` 命令，热更新、插件、配置全部走 Vite 标准链路，没有任何自定义包装。
 代理目标由 `vite.config.ts` 兜底为 `http://127.0.0.1:8891`（即 `server` 的后端端口），
 需要指向别处时在 `.env` 设 `VITE_DEV_PROXY_TARGET`。
 
 `server` 未启动时 `dev` 仍可运行，只是接口请求会失败。
+
+dev server 监听整个仓库，默认跳过 `node_modules`、`dist`、`.git` 与全部 `.tmp-*` 临时目录。
+本地截图、性能采样、子代理产物等大体积临时文件请统一放进 `.tmp-*`（已在 `.gitignore`），
+否则会为海量文件建立监听，拖垮事件循环并卡死 dev server。
+
+dev server 启动时会在后台自动清理根目录的 `.tmp-*` 过程产物（也可用 `bun run clean:tmp`
+手动执行），规则见 `scripts/dev/clean-tmp.ts`：
+
+- `.tmp-shots/` 保留截图、`session.json` 与视觉基线，只清理其中旧的无头浏览器 profile 子目录；
+- `.tmp-edge-profile/` 只清理超过 1 小时未更新的 profile；
+- `.tmp-work/`、`.tmp-write/` 只清理超过 24 小时未更新的内容，避免影响其它会话；
+- 其余 `.tmp-*` 文件/目录直接删除；被占用的条目跳过，不影响启动。
 
 dev server **不做类型检查**：原先由 `vite-plugin-checker` 在启动时跑一遍 `vue-tsc`
 （实测约 24s CPU，与首屏编译抢核），现已移除。类型错误以提交前的 `bun run typecheck` 为准，

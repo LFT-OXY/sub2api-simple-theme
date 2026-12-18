@@ -40,6 +40,7 @@
     "sync:upstream": "bun scripts/sync-upstream.ts",
     "upstream:info": "bun scripts/upstream-info.ts",
     "size:report": "bun scripts/dev/chunk-report.ts",
+    "clean:tmp": "bun scripts/dev/clean-tmp.ts",
     "a11y": "bun scripts/dev/a11y-scan.ts"
   },
   "dependencies": {

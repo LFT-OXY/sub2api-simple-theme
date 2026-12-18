@@ -6,6 +6,7 @@ import type { OutputChunk } from 'rollup'
 import { LOCALE_STORAGE_KEY } from './src/i18n/localeKey'
 import { localePacksForPath } from './src/i18n/routePacks'
 import { loadEnvFile } from './scripts/env'
+import { cleanTmpArtifacts } from './scripts/dev/clean-tmp'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -116,6 +117,33 @@ function injectDevSession(env: Record<string, string | undefined>): Plugin {
         return html.replace('</head>', script + '\n</head>')
       }
     }
+  }
+}
+
+/**
+ * 开发启动时后台清理仓库根目录的 .tmp-* 过程产物（具体规则见 scripts/dev/clean-tmp.ts）。
+ *
+ * 以前残留的 .tmp-perf 等目录会被 chokidar 全量监听拖垮 dev server；watch.ignored 已统一兜底，
+ * 这里再把占盘的过程产物清掉。清理异步执行，不阻塞启动，被占用的条目跳过。
+ */
+function cleanTmpOnDevStart(): Plugin {
+  return {
+    name: 'clean-tmp-on-dev-start',
+    apply: 'serve',
+    configureServer(server) {
+      void cleanTmpArtifacts(__dirname)
+        .then((result) => {
+          if (result.removed.length > 0) {
+            server.config.logger.info(`[clean-tmp] 已清理 ${result.removed.length} 项 .tmp-* 临时产物`)
+          }
+          if (result.failed.length > 0) {
+            server.config.logger.warn(`[clean-tmp] ${result.failed.length} 项 .tmp-* 临时产物被占用，已跳过`)
+          }
+        })
+        .catch(() => {
+          // 清理失败不影响 dev server 启动
+        })
+    },
   }
 }
 
@@ -405,6 +433,7 @@ export default defineConfig(() => {
       vue(),
       injectPublicSettings(backendUrl),
       injectDevSession(env),
+      cleanTmpOnDevStart(),
       preloadInitialChunks(),
     ],
   resolve: {
@@ -545,9 +574,10 @@ export default defineConfig(() => {
           '**/.*.tmpdir/**',
           '**/*.tmp',
           '**/.git/**',
-          // 无头浏览器临时用户目录：内部 Cookies 等文件被浏览器独占，监听会 EBUSY 崩掉 dev server
-          /\.tmp-edge-profile/,
-          /\.tmp-shots/,
+          // 本地临时目录 .tmp-*（见 .gitignore）：截图、性能采样、子代理产物、无头浏览器
+          // profile 等动辄数万文件，浏览器独占文件还会 EBUSY；不排除会让 watcher 建立海量
+          // 监听，拖垮事件循环与内存，进而卡死 dev server。分隔符兼容 POSIX 与 Windows。
+          /[/\\]\.tmp-/,
           // 开发栈目录：首次启动并行下载/解压的压缩包与 PG 数据文件被 tar/initdb 独占，
           // chokidar 监听会 EBUSY 崩掉 dev server；这里面的文件也与前端编译无关
           /\.devstack/,
