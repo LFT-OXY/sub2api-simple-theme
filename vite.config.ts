@@ -6,6 +6,7 @@ import type { OutputChunk } from 'rollup'
 import { LOCALE_STORAGE_KEY } from './src/i18n/localeKey'
 import { localePacksForPath } from './src/i18n/routePacks'
 import { loadEnvFile } from './scripts/env'
+import { cleanTmpArtifacts } from './scripts/dev/clean-tmp'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -116,6 +117,33 @@ function injectDevSession(env: Record<string, string | undefined>): Plugin {
         return html.replace('</head>', script + '\n</head>')
       }
     }
+  }
+}
+
+/**
+ * 开发启动时后台清理仓库根目录的 .tmp-* 过程产物（具体规则见 scripts/dev/clean-tmp.ts）。
+ *
+ * 以前残留的 .tmp-perf 等目录会被 chokidar 全量监听拖垮 dev server；watch.ignored 已统一兜底，
+ * 这里再把占盘的过程产物清掉。清理异步执行，不阻塞启动，被占用的条目跳过。
+ */
+function cleanTmpOnDevStart(): Plugin {
+  return {
+    name: 'clean-tmp-on-dev-start',
+    apply: 'serve',
+    configureServer(server) {
+      void cleanTmpArtifacts(__dirname)
+        .then((result) => {
+          if (result.removed.length > 0) {
+            server.config.logger.info(`[clean-tmp] 已清理 ${result.removed.length} 项 .tmp-* 临时产物`)
+          }
+          if (result.failed.length > 0) {
+            server.config.logger.warn(`[clean-tmp] ${result.failed.length} 项 .tmp-* 临时产物被占用，已跳过`)
+          }
+        })
+        .catch(() => {
+          // 清理失败不影响 dev server 启动
+        })
+    },
   }
 }
 
@@ -405,6 +433,7 @@ export default defineConfig(() => {
       vue(),
       injectPublicSettings(backendUrl),
       injectDevSession(env),
+      cleanTmpOnDevStart(),
       preloadInitialChunks(),
     ],
   resolve: {
