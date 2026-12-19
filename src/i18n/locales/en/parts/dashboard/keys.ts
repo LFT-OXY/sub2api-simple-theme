@@ -11,6 +11,8 @@ export default {
       copiedHint: 'Copied to clipboard',
       clickToCopy: 'Click to copy this endpoint',
       speedTest: 'Speed Test',
+      other: 'Other endpoints',
+      listHint: 'Click an address to copy',
     },
     allGroups: 'All Groups',
     allStatus: 'All Status',
