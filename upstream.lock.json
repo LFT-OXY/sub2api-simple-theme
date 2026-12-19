@@ -1,11 +1,11 @@
 {
   "repo": "https://github.com/Wei-Shaw/sub2api",
-  "ref": "b0d97176144fddc6e860a011bb43e10397650165",
-  "version": "v0.2.29",
-  "versionBase": "v0.2.29",
+  "ref": "bbdd6de93857a7c3c1a678488f9a963ba4406896",
+  "version": "v0.2.30",
+  "versionBase": "v0.2.30",
   "commitsAhead": 0,
-  "commitDate": "2026-12-12T09:32:06Z",
-  "commitSubject": "chore: release v0.2.29",
-  "syncedAt": "2026-12-13T15:54:23.816Z",
+  "commitDate": "2026-12-17T09:13:54Z",
+  "commitSubject": "chore: release v0.2.30",
+  "syncedAt": "2026-12-19T18:30:09.586Z",
   "fileCount": 336
 }
