@@ -106,7 +106,8 @@ export const DEMO_SETTINGS: PublicSettings = {
   // 写死 '/logo.svg' 会被解析到域名根，导致图标 404。
   site_logo: `${import.meta.env.BASE_URL}logo.svg`,
   site_subtitle: '在浏览器里跑起来的用户端主题演示',
-  api_base_url: '',
+  // 演示站用示例域名展示端点区，避免使用当前页面 origin（GitHub Pages 子路径下不直观）
+  api_base_url: 'https://api.example.com/v1',
   contact_info: 'qq_name: 演示交流群; qq: 100000000',
   doc_url: '',
   home_content: '',
@@ -184,7 +185,34 @@ export const DEMO_SETTINGS: PublicSettings = {
       sort_order: 1,
     },
   ],
-  custom_endpoints: [],
+  // 多条自定义线路：演示 API 密钥页的「其他端点」浮层与列表滚动
+  custom_endpoints: [
+    {
+      name: '亚太专线',
+      endpoint: 'https://ap.example.com/v1',
+      description: '香港节点，适合亚太地区低延迟调用',
+    },
+    {
+      name: '欧美专线',
+      endpoint: 'https://eu.example.com/v1',
+      description: '法兰克福节点，面向欧美用户',
+    },
+    {
+      name: '高防线路',
+      endpoint: 'https://shield.example.com/v1',
+      description: '高防清洗节点，适合公开服务',
+    },
+    {
+      name: '备用直连',
+      endpoint: 'https://backup.example.com/v1',
+      description: '主线路维护时的备用直连入口',
+    },
+    {
+      name: '内测通道',
+      endpoint: 'https://beta.example.com/v1',
+      description: '新功能内测，仅限体验',
+    },
+  ],
   linuxdo_oauth_enabled: false,
   wechat_oauth_enabled: false,
   oidc_oauth_enabled: false,
