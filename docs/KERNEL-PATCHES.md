@@ -69,7 +69,7 @@
 - `i18n/locales/{zh,en}/admin/base.ts`（用户端引用的管理端文案子集）
 - `i18n/locales/{zh,en}/core.ts`、`i18n/locales/{zh,en}/packs/*.ts`、`i18n/locales/{zh,en}/parts/**/*.ts`（按路由预载拆分语言包）
 - `i18n/{localeKey,routePacks,syncDocumentTitle,vueI18nShim}.ts`（语言偏好键、路由语言包映射、标题同步、轻量 i18n 兼容层）
-- `composables/{tourSandboxBridge,useBoundaryFloating,useNavLinks,useSimpleCopy,useSkeleton,useTabBarNav,useUserShell}.ts`
+- `composables/{tourSandboxBridge,useBoundaryFloating,useKeyModalBridge,useNavLinks,useSimpleCopy,useSkeleton,useTabBarNav,useUserShell}.ts`
 - `constants/onboardingSteps.ts`
 - `utils/{agentImport,apiPrefetch,authHelpers,setupStatus,theme-transition,attribution,attribution.generated,wechatOAuth}.ts`
 

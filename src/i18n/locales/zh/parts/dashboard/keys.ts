@@ -53,6 +53,8 @@ export default {
                               recommended: '推荐',
       magpie: 'Magpie',
       magpieDesc: '一键唤起 Magpie 导入当前密钥',
+      manual: '手动配置',
+      manualDesc: '查看 Claude Code、Codex 等客户端的配置文件与环境变量',
                                                                         magpieHandoff: '已唤起 Magpie，请在客户端确认导入。',
                 },
     enable: '启用',

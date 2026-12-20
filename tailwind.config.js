@@ -7,6 +7,8 @@ export default {
     './src/theme/**/*.{vue,js,ts}',
     './src/upstream-ext/payment/**/*.{vue,ts}',
     './src/upstream-ext/demo/**/*.{vue,ts}',
+    // 本站改动：密钥页「手动配置」直接复用上游「使用密钥」弹窗，它的类要进用户端样式
+    './src/upstream/components/keys/UseKeyModal.vue',
     // 内核工具 / composable 里以字符串形式返回的平台色、状态色（platformColors、
     // errorBadges、billingMode、latencyHealth、useChannelMonitorFormat 等）也要参与生成，
     // 否则运行时拼出的 bg-*/text-*/border-*/dark:* 类会缺失。

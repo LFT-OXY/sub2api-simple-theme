@@ -60,8 +60,21 @@
       :hide-ccs="publicSettings?.hide_ccs_import_button"
       @close="quickImportKey = null"
       @ccs="handleQuickImportCcs"
+      @manual="handleQuickImportManual"
       @success="appStore.showSuccess"
       @error="appStore.showError"
+    />
+
+    <component
+      :is="UseKeyModal"
+      v-if="UseKeyModal && manualConfigMounted"
+      :show="manualConfigKey !== null"
+      :api-key="manualConfigKey?.key ?? ''"
+      :base-url="endpointBaseUrl"
+      :platform="manualConfigGroup?.platform ?? null"
+      :claude-code-only="manualConfigGroup?.claude_code_only ?? false"
+      :allow-messages-dispatch="manualConfigGroup?.allow_messages_dispatch ?? false"
+      @close="manualConfigKey = null"
     />
 
     <BaseDialog
@@ -182,6 +195,7 @@ import ContextMenu from '@/theme/components/user/common/ContextMenu.vue'
 import { useKeyColumns } from '@/theme/composables/useKeyColumns'
 import { formatRemainingTime } from '@/theme/utils/relativeTime'
 import { useUserCoreCopy } from '@/composables/copy/userCore'
+import { getUseKeyModal } from '@/composables/useKeyModalBridge'
 
 const { t, locale } = useI18n()
 
@@ -386,6 +400,7 @@ function setKeyPending(id: number, op: KeyPendingOp | null): void {
 const bulkBusy = ref<'' | 'status' | 'delete'>('')
 /* 弹层首开后才挂载（异步组件），关闭时保留实例以播放退场动画。 */
 const quickImportMounted = ref(false)
+const manualConfigMounted = ref(false)
 const ccsDialogMounted = ref(false)
 const formDialogMounted = ref(false)
 const bulkEditMounted = ref(false)
@@ -576,6 +591,16 @@ function handleQuickImportCcs(): void {
   const row = quickImportKey.value
   quickImportKey.value = null
   if (row) importToCcSwitch(row)
+}
+/** 手动配置：上游「使用密钥」弹窗，按客户端给出环境变量与配置文件 */
+const UseKeyModal = getUseKeyModal()
+const manualConfigKey = ref<ApiKey | null>(null)
+const manualConfigGroup = computed(() =>
+  manualConfigKey.value?.group ?? groups.value.find((group) => group.id === manualConfigKey.value?.group_id) ?? null
+)
+function handleQuickImportManual(): void {
+  manualConfigKey.value = quickImportKey.value
+  quickImportKey.value = null
 }
 /** CC Switch 客户端选择：antigravity 分组需要先选 Claude Code / Gemini CLI */
 const ccsClientKey = ref<ApiKey | null>(null)
@@ -1503,8 +1528,9 @@ function formatShortDate(iso: string | null): string {
   ).format(date)
 }
 
-watch([quickImportKey, ccsClientKey, showCreateModal, showEditModal, showBulkEditModal, showDeleteDialog, showBulkDeleteDialog, showResetQuotaDialog, showResetRateLimitDialog], () => {
+watch([quickImportKey, manualConfigKey, ccsClientKey, showCreateModal, showEditModal, showBulkEditModal, showDeleteDialog, showBulkDeleteDialog, showResetQuotaDialog, showResetRateLimitDialog], () => {
   if (quickImportKey.value !== null) quickImportMounted.value = true
+  if (manualConfigKey.value !== null) manualConfigMounted.value = true
   if (ccsClientKey.value !== null) ccsDialogMounted.value = true
   if (showCreateModal.value || showEditModal.value) formDialogMounted.value = true
   if (showBulkEditModal.value) bulkEditMounted.value = true

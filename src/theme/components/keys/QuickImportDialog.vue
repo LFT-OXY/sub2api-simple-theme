@@ -36,6 +36,20 @@
           </span>
           <Icon name="chevronRight" size="sm" class="quick-import__chev" aria-hidden="true" />
         </button>
+
+        <button
+          type="button"
+          class="quick-import__option"
+          :disabled="importing"
+          @click="emit('manual')"
+        >
+          <span class="quick-import__icon"><Icon name="terminal" size="md" /></span>
+          <span class="quick-import__copy">
+            <span class="quick-import__title">{{ t('keys.agentImport.manual') }}</span>
+            <span class="quick-import__desc">{{ t('keys.agentImport.manualDesc') }}</span>
+          </span>
+          <Icon name="chevronRight" size="sm" class="quick-import__chev" aria-hidden="true" />
+        </button>
       </div>
     </div>
   </BaseDialog>
@@ -65,6 +79,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   ccs: []
+  manual: []
   success: [message: string]
   error: [message: string]
 }>()
