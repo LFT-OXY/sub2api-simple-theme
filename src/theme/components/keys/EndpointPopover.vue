@@ -20,6 +20,8 @@ const props = defineProps<{
 const { t } = useI18n()
 const { copyToClipboard } = useClipboard()
 const copiedEndpoint = ref<string | null>(null)
+/** 浮层以整条端点栏为锚点：在栏的上方或下方展开，不会翻到栏内遮住地址 */
+const barRef = ref<HTMLElement | null>(null)
 
 let copiedResetTimer: number | undefined
 
@@ -77,7 +79,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="primary" class="keys-ep" data-testid="endpoint-popover" data-tour="keys-endpoint">
-    <div class="keys-ep__bar">
+    <div ref="barRef" class="keys-ep__bar">
       <div class="keys-ep__id">
         <span class="keys-ep__name" :title="primary.name">{{ primary.name }}</span>
         <span v-if="primary.isDefault" class="keys-ep__tag">{{ t('keys.endpoints.default') }}</span>
@@ -142,8 +144,9 @@ onBeforeUnmount(() => {
         <PopoverPortal>
           <PopoverContent
             class="keys-ep__panel"
+            :reference="barRef ?? undefined"
             align="end"
-            :side-offset="12"
+            :side-offset="8"
             :collision-padding="12"
             :aria-label="t('keys.endpoints.other')"
           >
@@ -360,6 +363,7 @@ onBeforeUnmount(() => {
 .keys-ep__item-desc { margin: 3px 0 0; font-size: 0.74rem; line-height: 1.5; color: var(--st-ink-3); overflow-wrap: anywhere; }
 
 @media (max-width: 639px) {
+  .keys-ep__panel { width: min(400px, calc(100vw - 32px)); }
   .keys-ep__panel-head { flex-wrap: wrap; row-gap: 2px; }
   .keys-ep__panel .keys-ep__icon { width: 44px; height: 44px; }
 }
