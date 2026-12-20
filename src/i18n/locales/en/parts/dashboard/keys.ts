@@ -53,8 +53,6 @@ export default {
                               recommended: 'Recommended',
       magpie: 'Magpie',
       magpieDesc: 'Open Magpie and import this key',
-      manual: 'Manual setup',
-      manualDesc: 'Config files and environment variables for Claude Code, Codex and more',
                                                                         magpieHandoff: 'Magpie opened. Confirm the import in the app.',
                 },
     enable: 'Enable',

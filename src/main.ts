@@ -8,7 +8,6 @@ import { updateFavicon } from '@/utils/branding'
 import { initializeTheme, syncStoredThemePreference } from '@/utils/theme-transition'
 import { isTourSandboxActive } from '@/theme/onboarding/guideState'
 import { installTourSandbox, registerTourSandboxLoader } from '@/composables/tourSandboxBridge'
-import { registerUseKeyModalLoader } from '@/composables/useKeyModalBridge'
 // 全站样式（Tailwind 基础/组件/工具类 + 主题样式）统一跟随 theme-ui-core 分片加载：
 // 每个主题页都会在挂载前同步加载它；管理端/安装向导由 style-admin.css 自带同一份基础样式。
 // 入口不再生成阻塞 <link rel=stylesheet>，首屏少一个渲染阻塞资源。
@@ -73,8 +72,6 @@ async function bootstrap() {
   if (isTourSandboxActive()) {
     await installTourSandbox()
   }
-  // 本站改动：密钥页「手动配置」复用上游「使用密钥」弹窗，主题区不能直接引用上游组件，由入口装配
-  registerUseKeyModalLoader(() => import('@/upstream/components/keys/UseKeyModal.vue'))
 
   // 桌面端口径：首帧前加载品牌字体；移动端不加载网页字体（避免换字体回流 + 省流量）。
   // 字体模块只包含桌面端需要的数据，动态加载后直接进独立小块，不进入口包。
