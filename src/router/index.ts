@@ -277,7 +277,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/available-channels',
     name: 'UserAvailableChannels',
-    component: () => import('@/theme/views/user/AvailableChannelsView.vue'),
+    component: () => import('@/theme/views/user/GroupPricingView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
