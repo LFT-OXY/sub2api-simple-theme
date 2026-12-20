@@ -782,8 +782,13 @@ const allGroupOptions = computed<GroupOption[]>(() => {
   return [...options, ...extra]
 })
 
-/** 分组是否可用于该厂商：分组 platform 映射命中，或可用渠道里该厂商的平台挂载了这个分组 */
+/** 分组是否可用于该厂商：混合分组看渠道实际挂载；其余看 platform 映射命中，或可用渠道里该厂商的平台挂载了这个分组 */
 function groupOptionMatchesProvider(option: GroupOption, provider: KeyGroupProvider): boolean {
+  const ids = channelProviderGroupIds.value
+  // 本站改动：混合分组按渠道里实际配置的模型平台归类，渠道数据里找不到时回退原逻辑
+  if (option.platform === 'composite' && KEY_GROUP_PROVIDERS.some((p) => ids[p].has(option.value))) {
+    return ids[provider].has(option.value)
+  }
   return groupMatchesKeyProvider(option.platform, provider) || channelProviderGroupIds.value[provider].has(option.value)
 }
 
