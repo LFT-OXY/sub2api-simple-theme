@@ -653,6 +653,8 @@ const allColumns = computed(() => [
   { key: 'stream', label: t('usage.type'), sortable: false },
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
   { key: 'tokens', label: t('usage.tokens'), sortable: false },
+  // 本站改动：缓存命中率 = 缓存读取 ÷（输入 + 缓存读取 + 缓存写入），与趋势图、渠道监控同一口径；分母为 0 显示 -
+  { key: 'cache_hit_rate', label: t('usage.cacheHitRate'), sortable: false, formatter: (_value: unknown, row: AdminUsageLog) => { const total = row.input_tokens + row.cache_read_tokens + row.cache_creation_tokens; return total > 0 ? `${((row.cache_read_tokens / total) * 100).toFixed(1)}%` : '-' } },
   { key: 'cost', label: t('usage.cost'), sortable: false },
   { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
