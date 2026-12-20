@@ -252,7 +252,7 @@ function preloadInitialChunks(): Plugin {
           ['/usage', '/theme/views/user/UsageView.vue'],
           ['/redeem', '/theme/views/user/RedeemView.vue'],
           ['/affiliate', '/theme/views/user/AffiliateView.vue'],
-          ['/available-channels', '/theme/views/user/AvailableChannelsView.vue'],
+          ['/available-channels', '/theme/views/user/GroupPricingView.vue'],
           ['/settings/mcp', '/theme/views/user/MCPView.vue'],
           ['/oauth/mcp/authorize', '/theme/views/auth/MCPOAuthAuthorizeView.vue'],
           ['/profile', '/theme/views/user/ProfileView.vue'],
