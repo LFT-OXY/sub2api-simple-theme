@@ -1277,20 +1277,28 @@ export function handleDemoRequest(request: DemoRequest): unknown {
   if (p === '/subscriptions/summary') {
     return {
       active_count: state.subscriptions.filter((s) => s.status === 'active').length,
+      total_used_usd: 14.06,
       subscriptions: state.subscriptions.map((s) => ({
         id: s.id,
+        group_id: s.group_id,
         group_name: s.group?.name ?? '订阅分组',
         status: s.status,
-        daily_progress: 28,
-        weekly_progress: 25,
-        monthly_progress: 14,
-        expires_at: s.expires_at,
-        days_remaining: 18,
+        daily_used_usd: 1.42,
+        daily_limit_usd: 5,
+        weekly_used_usd: 6.18,
+        weekly_limit_usd: 25,
+        monthly_used_usd: 14.06,
+        monthly_limit_usd: 100,
+        expires_at: s.expires_at ?? undefined,
       })),
     }
   }
   const subProgress = /^\/subscriptions\/(\d+)\/progress$/.exec(p)
-  if (subProgress) return makeSubscriptionProgress()[0]
+  if (subProgress) {
+    const items = makeSubscriptionProgress()
+    const found = items.find((item) => item.progress.id === Number(subProgress[1])) ?? items[0]
+    return found.progress
+  }
 
   // ==================== 兑换 ====================
   if (p === '/redeem' && method === 'POST') {

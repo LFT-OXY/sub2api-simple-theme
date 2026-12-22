@@ -15,7 +15,6 @@ import type {
   ApiKey,
   Group,
   PublicSettings,
-  SubscriptionProgress,
   TrendDataPoint,
   ModelStat,
   GroupStat,
@@ -25,6 +24,7 @@ import type {
   UserSubscription,
   UsageLog,
 } from '@/types'
+import type { SubscriptionProgressInfo } from '@/api/subscriptions'
 // 仓库地址不写第二份：直接取归属信息里的常量，公告里的链接与首页页脚同源。
 import { ATTRIBUTION } from '@/utils/attribution'
 
@@ -303,6 +303,7 @@ function makeGroup(input: {
     image_price_1k: null,
     image_price_2k: null,
     image_price_4k: null,
+    image_price_8k: null,
     video_rate_independent: false,
     video_rate_multiplier: 1,
     video_price_480p: null,
@@ -865,15 +866,45 @@ export function makeSubscriptions(): UserSubscription[] {
   ]
 }
 
-export function makeSubscriptionProgress(): SubscriptionProgress[] {
+export function makeSubscriptionProgress(): SubscriptionProgressInfo[] {
+  const subscription = makeSubscriptions()[0]
+  const afterSeconds = (seconds: number): string => new Date(Date.now() + seconds * 1000).toISOString()
   return [
     {
-      subscription_id: 9001,
-      daily: { used: 1.42, limit: 5, percentage: 28.4, reset_in_seconds: 21600 },
-      weekly: { used: 6.18, limit: 25, percentage: 24.7, reset_in_seconds: 190000 },
-      monthly: { used: 14.06, limit: 100, percentage: 14.1, reset_in_seconds: 900000 },
-      expires_at: iso(-18),
-      days_remaining: 18,
+      subscription,
+      progress: {
+        id: subscription.id,
+        group_name: subscription.group?.name ?? '订阅分组',
+        expires_at: subscription.expires_at ?? afterSeconds(18 * 86400),
+        expires_in_days: 18,
+        daily: {
+          limit_usd: 5,
+          used_usd: 1.42,
+          remaining_usd: 3.58,
+          percentage: 28.4,
+          window_start: subscription.daily_window_start ?? iso(0, 0, 0),
+          resets_at: afterSeconds(21600),
+          resets_in_seconds: 21600,
+        },
+        weekly: {
+          limit_usd: 25,
+          used_usd: 6.18,
+          remaining_usd: 18.82,
+          percentage: 24.7,
+          window_start: subscription.weekly_window_start ?? iso(3, 0, 0),
+          resets_at: afterSeconds(190000),
+          resets_in_seconds: 190000,
+        },
+        monthly: {
+          limit_usd: 100,
+          used_usd: 14.06,
+          remaining_usd: 85.94,
+          percentage: 14.1,
+          window_start: subscription.monthly_window_start ?? iso(12, 0, 0),
+          resets_at: afterSeconds(900000),
+          resets_in_seconds: 900000,
+        },
+      },
     },
   ]
 }
