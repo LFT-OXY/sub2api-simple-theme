@@ -49,7 +49,7 @@
 | `i18n/locales/zh/misc.ts` | 同步 `announcements.detail`；分组引导中的「原价计费」改为「基准价计费」 | 与英文 key 对应；价格术语统一 |
 | `stores/adminCompliance.ts` | `adminComplianceAPI` 改为在 `fetch()` / `accept()` 内动态 import | 合规 API 不进入首屏入口 |
 | `stores/adminSettings.ts` | `adminAPI` 改为在 `fetch()` 内动态 import | 整棵管理端 API 不再进入首屏入口 |
-| `stores/auth.ts` | 认证 / Passkey API 改为按需动态 import；启动时的用户信息刷新推迟到首屏绘制后的空闲时间 | 登录与刷新逻辑不进入首屏关键路径 |
+| `stores/auth.ts` | 认证 / Passkey API 改为按需动态 import；会话竞态校验在 store 内本地读取 `getStoredUserID()`（避免静态引入 `api/tokenRefresh`）；启动时的用户信息刷新推迟到首屏绘制后的空闲时间 | 登录与刷新逻辑不进入首屏关键路径 |
 | `stores/app.ts` | `siteName` 默认值由 `'Sub2API'` 改为空串，`applySettings` 不再回退到 `'Sub2API'`；新增 `AppToast` 的 `variant` 与 `showNotify()`；`fetchPublicSettings()` 复用 `index.html` 提前发起的公开配置预取，失败回退接口 | 空串表示「品牌未知」：公开配置到达前界面渲染中性占位，避免后端慢时先闪出内置品牌标识；用户端操作回执改由底部 toast 呈现，只有支付失败这类长文案留在右上通知；公开配置与入口并行加载，缩短首屏等待 |
 | `stores/payment.ts` | `paymentAPI` 改为动态 import + Proxy 代理按需加载方法 | 支付 API 不进入首屏入口 |
 | `stores/subscriptions.ts` | `subscriptionsAPI` 改为在 `fetchActiveSubscriptions()` 内动态 import | 订阅 API 不进入首屏入口 |

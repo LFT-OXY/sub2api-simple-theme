@@ -270,7 +270,7 @@ function resolveTourRequest(request: DemoRequest): unknown {
     return []
   }
   if (path === '/subscriptions/summary') {
-    return { active_count: 0, subscriptions: [] }
+    return { active_count: 0, total_used_usd: 0, subscriptions: [] }
   }
   if (path === '/user/aff') {
     return {

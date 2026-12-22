@@ -33,6 +33,22 @@ function initIOSViewportZoomFix() {
   viewport.setAttribute('content', `${content}, maximum-scale=1.0`)
 }
 
+function initVitePreloadErrorRecovery() {
+  // 热升级/滚动发版后，已打开的旧标签页按需加载已被新版本替换的静态资源时，
+  // 后端对缺失的 /assets/* 返回 404 + no-store，此处与 router.onError 共享
+  // 10 秒防死循环保护，自动刷新一次拉取最新 index.html。
+  window.addEventListener('vite:preloadError', (event) => {
+    const reloadKey = 'chunk_reload_attempted'
+    const lastReload = sessionStorage.getItem(reloadKey)
+    const now = Date.now()
+    if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
+      event.preventDefault()
+      sessionStorage.setItem(reloadKey, now.toString())
+      window.location.reload()
+    }
+  })
+}
+
 async function bootstrap() {
   // 演示站（GitHub Pages live demo）：把 axios 传输层换成浏览器内存实现。
   // 用 import.meta.env 条件 + 动态 import，生产构建里这段不会执行，mock 单独成 chunk 不下载。
@@ -67,6 +83,7 @@ async function bootstrap() {
   // Apply theme class globally before app mount to keep all routes consistent.
   initializeTheme()
   initIOSViewportZoomFix()
+  initVitePreloadErrorRecovery()
 
   const app = createApp(App)
   // 组件树内的未捕获异常：记录日志，不打断已渲染的页面。
