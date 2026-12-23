@@ -67,3 +67,12 @@ export function resolveCardShopTiers(items: readonly CustomMenuItem[] | undefine
 
 export const formatCardShopPrice = ({ price }: CardShopAmount) => '¥' + price.toLocaleString('en-US')
 export const formatCardShopCredit = ({ credit }: CardShopAmount) => '$' + credit.toLocaleString('en-US')
+
+/** 付款结果页「一键复制」的固定格式：可选的使用说明，后面每行一个兑换码 */
+const COPIED_CODES_RE = /^(?:=== 使用说明 ===\n[\s\S]*\n)?=== 卡密内容 ===\n([\s\S]+)$/
+
+/** 从「一键复制」的内容里取出全部兑换码；不是这种格式时返回空数组，不猜其他文本 */
+export function parseCopiedCodes(text: string): string[] {
+  const list = text.replace(/\r\n?/g, '\n').trim().match(COPIED_CODES_RE)?.[1] ?? ''
+  return list.split('\n').map((line) => line.trim()).filter(Boolean)
+}

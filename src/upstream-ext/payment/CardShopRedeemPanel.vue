@@ -15,8 +15,8 @@ defineProps<{
 const emit = defineEmits<{ done: [] }>()
 
 const { t } = useI18n()
-const { c } = useBillingCopy()
-const { code, status, submit, dismiss } = useCardShopRedeem()
+const { c, cf } = useBillingCopy()
+const { code, unfilledCodes, fillFromCopied, status, submit, dismiss } = useCardShopRedeem()
 
 const id = useId()
 const root = useTemplateRef('root')
@@ -33,11 +33,20 @@ const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?
 async function paste() {
   try {
     const text = (await navigator.clipboard.readText()).trim()
-    if (text) code.value = text
+    if (text && !fillFromCopied(text)) {
+      code.value = text
+      unfilledCodes.value = 0
+    }
   } catch {
     // 用户拒绝授权：把焦点交给输入框，手动粘贴
   }
   input.value?.focus()
+}
+
+/** 单行输入框会去掉换行，「一键复制」的内容要在粘贴进去之前取出兑换码 */
+function onPaste(event: ClipboardEvent) {
+  if (submitting.value) return
+  if (fillFromCopied(event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault()
 }
 
 // 状态两处共用，只有发起提交的这一处接管焦点
@@ -99,6 +108,8 @@ defineExpose({
             :readonly="submitting"
             :aria-invalid="Boolean(errorMessage)"
             :aria-describedby="errorMessage ? `${id}-error` : undefined"
+            @paste="onPaste"
+            @input="unfilledCodes = 0"
           />
           <button v-if="canPaste" type="button" class="st-btn st-btn--quiet st-btn--sm card-redeem__paste"
             :disabled="submitting" @click="paste">
@@ -106,6 +117,12 @@ defineExpose({
           </button>
         </div>
         <p v-if="errorMessage" :id="`${id}-error`" role="alert" class="card-redeem__error">{{ errorMessage }}</p>
+        <div role="status">
+          <p v-if="unfilledCodes" class="card-redeem__prompt card-redeem__more">
+            <Icon name="infoCircle" size="sm" aria-hidden="true" />
+            {{ cf('cardShop.moreCodes', { count: unfilledCodes }) }}
+          </p>
+        </div>
       </div>
       <button type="submit" class="st-btn st-btn--primary st-btn--lg" :disabled="!code.trim() || submitting">
         {{ submitting ? t('redeem.redeeming') : t('redeem.redeemButton') }}
@@ -193,6 +210,7 @@ defineExpose({
   font-size: 0.86rem;
   line-height: 1.5;
 }
+.card-redeem__more { margin-top: 10px; }
 .card-redeem__prompt > svg { flex: none; margin-top: 3px; color: var(--st-brand-text); }
 
 .card-redeem__field { position: relative; }

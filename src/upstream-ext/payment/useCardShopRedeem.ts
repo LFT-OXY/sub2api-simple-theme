@@ -5,6 +5,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { extractI18nErrorMessage } from '@/utils/apiError'
+import { parseCopiedCodes } from '@/utils/cardShop'
 
 export type RedeemStatus =
   | { phase: 'idle' }
@@ -17,6 +18,10 @@ type RedeemedCode = Pick<RedeemHistoryItem, 'type' | 'value' | 'group' | 'validi
 
 interface CardShopRedeem {
   code: Ref<string>
+  /** 上次粘贴的内容里，除已填入的第一个之外还有几个兑换码 */
+  unfilledCodes: Ref<number>
+  /** 粘贴的是 9.PLUS「一键复制」的内容时，填入第一个兑换码并返回 true；其他内容不处理 */
+  fillFromCopied: (text: string) => boolean
   status: ShallowRef<RedeemStatus>
   submit: () => Promise<void>
   /** 收起兑换结果，回到可以输入下一个兑换码的状态 */
@@ -33,7 +38,16 @@ export function provideCardShopRedeem(): CardShopRedeem {
   const subscriptionStore = useSubscriptionStore()
 
   const code = ref('')
+  const unfilledCodes = ref(0)
   const status = shallowRef<RedeemStatus>({ phase: 'idle' })
+
+  function fillFromCopied(text: string) {
+    const [first, ...rest] = parseCopiedCodes(text)
+    if (!first) return false
+    code.value = first
+    unfilledCodes.value = rest.length
+    return true
+  }
 
   async function submit() {
     const value = code.value.trim()
@@ -72,9 +86,10 @@ export function provideCardShopRedeem(): CardShopRedeem {
 
   function dismiss() {
     status.value = { phase: 'idle' }
+    unfilledCodes.value = 0
   }
 
-  const redeem = { code, status, submit, dismiss }
+  const redeem = { code, unfilledCodes, fillFromCopied, status, submit, dismiss }
   provide(KEY, redeem)
   return redeem
 }
