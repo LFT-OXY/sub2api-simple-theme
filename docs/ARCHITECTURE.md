@@ -88,6 +88,7 @@ index.html → src/main.ts → src/App.vue → src/router/index.ts → theme / u
 - 登录用户路由由 `ConsoleShell` 提供侧栏 / 顶栏；页面内 `UserShell` 检测到外层已存在时只渲染内容。
 - 管理端页面自带 `AppLayout`，**不能**套 `ConsoleShell` / `UserShell`。
 - 控制台入口按功能开关收敛：计费能力控制充值中心与我的订单，其他入口读取站点 `*_enabled` 配置。
+- 站内在线充值不可用时，充值中心可改用 9.PLUS 卡网 + 兑换码充值，见 [CARD-SHOP.md](./CARD-SHOP.md)。
 - 桌面侧栏常驻，窄屏使用抽屉；顶栏提供页面标题、余额、语言、公告与账户入口。
 - 公开页与认证页使用独立布局，不显示控制台导航。
 

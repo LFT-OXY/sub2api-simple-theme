@@ -263,6 +263,8 @@ const sanitizeSvgLazy = shallowRef<((svg: string) => string) | null>(null)
 const customMenuSource = computed(() =>
   (appStore.cachedPublicSettings?.custom_menu_items ?? [])
     .filter(item => item.visibility === 'user')
+    // 启用卡网充值时，这些档位已在充值中心展示，侧栏不再重复
+    .filter(item => !caps.billing.value.cardShopTiers.some(tier => tier.id === item.id))
     .sort((a, b) => a.sort_order - b.sort_order),
 )
 watch(

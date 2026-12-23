@@ -1,4 +1,5 @@
-import type { PublicSettings } from '@/types'
+import type { CustomMenuItem, PublicSettings } from '@/types'
+import { resolveCardShopTiers, type CardShopTier } from '@/utils/cardShop'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 
 /**
@@ -30,6 +31,8 @@ export interface BillingModeSettings {
   payment_balance_disabled?: boolean
   /** 后台「购买订阅入口」开关；缺省开，false 时用户端隐藏套餐入口与订阅 tab。 */
   purchase_subscription_enabled?: boolean
+  /** 自定义菜单；其中的 9.PLUS 商品链接是卡网充值档位（见 utils/cardShop.ts）。 */
+  custom_menu_items?: CustomMenuItem[]
 }
 
 export function resolveSiteBillingMode(settings: BillingModeSettings | null | undefined): SiteBillingMode {
@@ -45,8 +48,10 @@ export function resolveSiteBillingMode(settings: BillingModeSettings | null | un
 
 /** 用户端计费相关的「哪些入口该出现」的单一判定。 */
 export interface BillingCapability {
-  /** 可以余额充值（支付开 + 余额充值未关） */
+  /** 可以余额充值：站内在线充值可用（支付开 + 余额充值未关），或已启用卡网充值 */
   canRecharge: boolean
+  /** 卡网充值档位：只在站内在线充值不可用时给出，非空即代表启用卡网充值 */
+  cardShopTiers: CardShopTier[]
   /** 可以购买订阅（支付开 + 订阅开 + 购买入口未关） */
   canPurchaseSubscription: boolean
   /** 可以查看自己的订阅（订阅面开） */
@@ -73,12 +78,15 @@ export function resolveBillingCapability(
   )
   const purchaseEnabled = settings?.purchase_subscription_enabled !== false
   const balanceDisabled = settings?.payment_balance_disabled === true
-  const canRecharge = paymentEnabled && !balanceDisabled
+  const canRechargeOnline = paymentEnabled && !balanceDisabled
+  const cardShopTiers = canRechargeOnline ? [] : resolveCardShopTiers(settings?.custom_menu_items)
+  const canRecharge = canRechargeOnline || cardShopTiers.length > 0
   const canPurchaseSubscription = paymentEnabled && subscriptionEnabled && purchaseEnabled
   const canViewOwnedSubscriptions = subscriptionEnabled
   const showBillingCenter = canRecharge || canPurchaseSubscription || canViewOwnedSubscriptions
   return {
     canRecharge,
+    cardShopTiers,
     canPurchaseSubscription,
     canViewOwnedSubscriptions,
     showBillingCenter,

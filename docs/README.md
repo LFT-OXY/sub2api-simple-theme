@@ -15,6 +15,7 @@
 | [DEPLOY.md](./DEPLOY.md) | 生产部署：构建、静态托管、SPA 回退、反向代理、升级回滚 |
 | [DEMO.md](./DEMO.md) | 在线演示站：浏览器内存数据、覆盖范围、本地验证、GitHub Pages 部署 |
 | [CONTACT-INFO.md](./CONTACT-INFO.md) | 客服联系方式 `contact_info` 配置格式 |
+| [CARD-SHOP.md](./CARD-SHOP.md) | 9.PLUS 卡网充值：启用条件、档位配置与付款兑换流程 |
 
 ## 开发
 

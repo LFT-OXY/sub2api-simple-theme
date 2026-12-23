@@ -82,7 +82,7 @@
 
 ## 交互组件
 
-- `BaseDialog`：封装 Reka Dialog 的焦点、Escape、遮罩、滚动锁与离场快照。
+- `BaseDialog`：封装 Reka Dialog 的焦点、Escape、遮罩、滚动锁与离场快照。关闭时会卸载内容；内容必须保活的弹窗（内嵌 iframe 的 `CardShopDialog`）改用原生 `<dialog>`，外观沿用同一套令牌。
 - `Select`：Reka Popover + Listbox，支持搜索、远程搜索、插槽和自定义选项内容；保留值类型。指针（鼠标/触摸）打开时不自动聚焦搜索框，避免移动端弹软键盘；键盘打开时保留聚焦以支持输入过滤。
 - `SegmentedControl`：基于原生按钮 + `useSlidingIndicator` 的胶囊滑块分段控件，`modelValue` / `update:modelValue` + `options`，支持 `layout="scroll"`、`layout="mobile-stack"` 和 `size="compact"`；页面里不要手写 `.st-seg` 按钮组，否则点击时缺少滑块过渡。
 - 新手引导自动填写密钥名称时，窄屏或触摸设备不调用 `input.focus()`（改为直接写值并派发 input 事件），避免自动弹出系统输入法；桌面端保留焦点提示。

@@ -58,7 +58,7 @@
 | `utils/format.ts` | `formatCurrency` 使用 `narrowSymbol` | 中文环境统一显示 `$` |
 | `utils/keyGroupProviders.ts` | 增加 `groupMatchesKeyProvider`，`composite` 匹配所有厂商 | 创建密钥时可选混合平台分组 |
 | `utils/proxyExpiry.ts` | 注释措辞调整 | 项目不写单元测试 |
-| `utils/siteBillingMode.ts` | 计费能力支持 `purchase_subscription_enabled`，关闭时返回 `recharge_only`；新增入口文案 key `billingCenterKey` | 与后台开关保持一致；只剩已购订阅时入口叫「我的订阅」 |
+| `utils/siteBillingMode.ts` | 计费能力支持 `purchase_subscription_enabled`，关闭时返回 `recharge_only`；新增卡网充值档位 `cardShopTiers`（计入 `canRecharge`）与入口文案 key `billingCenterKey` | 与后台开关保持一致；站内在线充值不可用时由卡网承接充值，只剩已购订阅时入口叫「我的订阅」 |
 | `style.css` | `html` / `body` 首屏底色改为主题画布色（亮 `#f4f4f6`、暗 `#101010`） | 消除 `.st-root` 挂载前露出的 Tailwind 深蓝 `dark-950` 闪屏 |
 
 ## 本地新增文件
@@ -71,7 +71,7 @@
 - `i18n/{localeKey,routePacks,syncDocumentTitle,vueI18nShim}.ts`（语言偏好键、路由语言包映射、标题同步、轻量 i18n 兼容层）
 - `composables/{tourSandboxBridge,useBoundaryFloating,useNavLinks,useSimpleCopy,useSkeleton,useTabBarNav,useUserShell}.ts`
 - `constants/onboardingSteps.ts`
-- `utils/{agentImport,apiPrefetch,authHelpers,setupStatus,theme-transition,attribution,attribution.generated,wechatOAuth}.ts`
+- `utils/{agentImport,apiPrefetch,authHelpers,cardShop,setupStatus,theme-transition,attribution,attribution.generated,wechatOAuth}.ts`
 
 ## 校验
 

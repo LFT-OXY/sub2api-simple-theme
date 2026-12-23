@@ -8,6 +8,7 @@ import { usePaymentStore } from '@/stores/payment'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
+import { resolveBillingCapability } from '@/utils/siteBillingMode'
 import { takeInitialCheckoutInfo } from './prefetchPayment'
 import { looksLikeMarkdown, renderPlainMarkdown, renderRichMarkdown } from '@/theme/utils/lazyMarkdown'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
@@ -40,6 +41,8 @@ import { platformBadgeLightClass, platformBadgeClass, platformTextClass, platfor
 const SubscriptionPlanCard = defineAsyncComponent(() => import('./SubscriptionPlanCard.vue'))
 // 支付状态面板只在发起支付后出现，异步加载避免把支付 API 模块带进首屏关键路径。
 const PaymentStatusPanel = defineAsyncComponent(() => import('./PaymentStatusPanel.vue'))
+// 卡网充值只在站内在线充值不可用时启用。
+const CardShopRecharge = defineAsyncComponent(() => import('./CardShopRecharge.vue'))
 import { useSimpleCopy } from '@/composables/useSimpleCopy'
 import SubscriptionsView from '@/theme/views/user/SubscriptionsView.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/upstream/components/payment/currency'
@@ -294,13 +297,14 @@ const subscriptionEnabled = computed(() => resolveFeatureFlag(appStore.cachedPub
 const canViewSubscriptions = computed(() => subscriptionEnabled.value && !authStore.isSimpleMode)
 const subscriptionPurchaseEnabled = computed(() => paymentEnabled.value && subscriptionEnabled.value &&
   appStore.cachedPublicSettings?.purchase_subscription_enabled !== false)
+const cardShopTiers = computed(() => resolveBillingCapability(appStore.cachedPublicSettings).cardShopTiers)
 const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
 const enabledMethods = computed(() => Object.keys(visibleMethods.value))
 const requestedTab = computed<RechargeTab>(() => route.query.tab === 'subscription' ? 'subscription' : 'recharge')
 
 const tabs = computed<{ value: RechargeTab; label: string }[]>(() => {
   const available: { value: RechargeTab; label: string }[] = []
-  if (paymentEnabled.value && !checkout.value.balance_disabled) {
+  if ((paymentEnabled.value && !checkout.value.balance_disabled) || cardShopTiers.value.length) {
     available.push({ value: 'recharge', label: t('payment.tabTopUp') })
   }
   if (subscriptionPurchaseEnabled.value || canViewSubscriptions.value) {
@@ -1031,11 +1035,16 @@ watch([loading, activeTab, showOwnedSubscriptions, () => route.query.group], ([p
           />
 
           <template v-else>
+            <!-- v-show：切到订阅标签再回来时，购买弹窗里的付款进度不能丢 -->
+            <div v-if="cardShopTiers.length" v-show="activeTab === 'recharge'">
+              <CardShopRecharge :tiers="cardShopTiers" />
+            </div>
+
             <div v-if="!activeTab" class="st-card st-card--pad pay__empty">
               <p class="st-body">{{ t('payment.billingUnavailable') }}</p>
             </div>
 
-            <div v-else-if="activeTab === 'recharge'" class="pay__grid">
+            <div v-else-if="activeTab === 'recharge' && !cardShopTiers.length" class="pay__grid">
               <div v-if="enabledMethods.length" class="st-card st-card--pad pay__card">
                 <div
                   v-if="renderedBonusNotice"
