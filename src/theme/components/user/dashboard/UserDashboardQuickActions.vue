@@ -31,7 +31,7 @@ const actions = computed(() => {
     { to: '/usage', icon: 'chart', title: c('usercore.dash.quickUsageTitle') },
   ]
   if (caps.billing.value.showBillingCenter) {
-    items.push({ to: '/topup', icon: 'creditCard', title: navCopy('nav.recharge') })
+    items.push({ to: '/topup', icon: 'creditCard', title: navCopy(caps.billing.value.billingCenterKey) })
   }
   items.push({ to: '/redeem', icon: 'gift', title: navCopy('account.redeem') })
   if (caps.availableChannels.value) {

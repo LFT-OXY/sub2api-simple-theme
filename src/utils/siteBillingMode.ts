@@ -53,6 +53,8 @@ export interface BillingCapability {
   canViewOwnedSubscriptions: boolean
   /** 是否展示「充值中心」入口 */
   showBillingCenter: boolean
+  /** 上面那个入口与页面标题的文案 key：不能充值也不能购买、只剩已购订阅时叫「我的订阅」 */
+  billingCenterKey: 'nav.recharge' | 'nav.mySubscriptions'
   /** 是否展示「我的订单」入口（与充值中心同进同退） */
   showOrders: boolean
   mode: SiteBillingMode
@@ -80,6 +82,7 @@ export function resolveBillingCapability(
     canPurchaseSubscription,
     canViewOwnedSubscriptions,
     showBillingCenter,
+    billingCenterKey: canRecharge || canPurchaseSubscription ? 'nav.recharge' : 'nav.mySubscriptions',
     showOrders: showBillingCenter,
     mode: resolveSiteBillingMode(settings),
   }

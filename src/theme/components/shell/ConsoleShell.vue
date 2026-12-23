@@ -312,7 +312,7 @@ const railGroups = computed<ConsoleNavGroup[]>(() => {
       label: c('console.groups.account'),
       items: [
         { to: '/profile', label: c('nav.profile') },
-        ...(billing.showBillingCenter ? [{ to: '/topup', label: c('nav.recharge') }] : []),
+        ...(billing.showBillingCenter ? [{ to: '/topup', label: c(billing.billingCenterKey) }] : []),
         ...(billing.showOrders ? [{ to: '/orders', label: t('nav.myOrders') }] : []),
         { to: '/redeem', label: c('account.redeem') },
         ...(caps.affiliate.value ? [{ to: '/affiliate', label: c('account.affiliate') }] : []),

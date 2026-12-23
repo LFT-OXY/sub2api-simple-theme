@@ -563,7 +563,9 @@ router.beforeEach(async (to, _from, next) => {
   // 管理端路由只有管理员才写标题（非管理员会被重定向，写出来只会闪 key）。
   // App.vue 在挂载并拿到公开设置后会统一写入标题。
   if (isI18nReady() && (!isAdminRoute || authStore.isAdmin)) {
-    document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems)
+    document.title = resolveRouteDocumentTitle(to, appStore.siteName, customMenuItems, {
+      billingCenterKey: resolveBillingCapability(appStore.cachedPublicSettings).billingCenterKey,
+    })
   }
 
   // Check if route requires authentication

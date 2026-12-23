@@ -38,6 +38,8 @@ export const simpleCopyZh: Dict = {
   'console.expand': '展开侧栏',
   'nav.balance': '余额',
   'nav.recharge': '充值中心',
+  // 与 i18n 的 nav.mySubscriptions 同名同文：入口用这里，页签标题用 i18n
+  'nav.mySubscriptions': '我的订阅',
   // 用户卡片余额旁的快捷入口：只保留「充值」二字，仍然跳 /topup 充值中心页
   'nav.rechargeShort': '充值',
   'recharge.subscription': '订阅',
@@ -100,6 +102,7 @@ export const simpleCopyEn: Dict = {
   'console.expand': 'Expand sidebar',
   'nav.balance': 'Balance',
   'nav.recharge': 'Top Up Center',
+  'nav.mySubscriptions': 'My Subscriptions',
   'nav.rechargeShort': 'Top Up',
   'recharge.subscription': 'Subscriptions',
   'recharge.plans': 'Buy a plan',

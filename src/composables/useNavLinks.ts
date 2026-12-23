@@ -17,8 +17,9 @@ export function useNavLinks() {
       { to: '/usage', label: c('nav.usage') },
     ]
     // 充值入口只在计费面可用时出现；开关关掉后公开导航也不再挂死链。
-    if (resolveBillingCapability(settings).showBillingCenter) {
-      items.push({ to: '/topup', label: c('nav.recharge') })
+    const billing = resolveBillingCapability(settings)
+    if (billing.showBillingCenter) {
+      items.push({ to: '/topup', label: c(billing.billingCenterKey) })
     }
     if (resolveFeatureFlag(settings, FeatureFlags.modelPlaza)) items.push({ to: '/model-plaza', label: c('nav.models') })
     if (resolveFeatureFlag(settings, FeatureFlags.availableChannels)) items.push({ to: '/available-channels', label: c('nav.channels') })

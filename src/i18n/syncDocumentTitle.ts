@@ -10,6 +10,7 @@ import { resolveRouteDocumentTitle } from '@/router/title'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
+import { resolveBillingCapability } from '@/utils/siteBillingMode'
 
 export function syncDocumentTitle(): void {
   const route = router.currentRoute.value
@@ -20,5 +21,7 @@ export function syncDocumentTitle(): void {
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
   ]
-  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems, {
+    billingCenterKey: resolveBillingCapability(appStore.cachedPublicSettings).billingCenterKey,
+  })
 }

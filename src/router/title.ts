@@ -1,7 +1,7 @@
 import { i18n } from '@/i18n'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type { CustomMenuItem } from '@/types'
-import type { SiteBillingMode } from '@/utils/siteBillingMode'
+import type { BillingCapability, SiteBillingMode } from '@/utils/siteBillingMode'
 
 /**
  * 统一生成页面标题，避免多处写入 document.title 产生覆盖冲突。
@@ -34,6 +34,8 @@ export interface RouteTitleOptions {
    * 仅充值 → 「充值」，仅订阅 → 「订阅」，缺省/两者都有 → 「充值/订阅」。
    */
   billingMode?: SiteBillingMode
+  /** 充值中心（/topup）的标题 key，来自 resolveBillingCapability；只剩已购订阅时是「我的订阅」。 */
+  billingCenterKey?: BillingCapability['billingCenterKey']
 }
 
 export interface RouteMetaKeys {
@@ -43,6 +45,8 @@ export interface RouteMetaKeys {
 
 /** /purchase 路由名，与 router/index.ts 中的声明保持一致。 */
 export const PURCHASE_ROUTE_NAME = 'PurchaseSubscription'
+/** /topup 路由名，与 router/index.ts 中的声明保持一致。 */
+const TOPUP_ROUTE_NAME = 'TopUp'
 
 /**
  * 解析路由的 i18n 标题/描述 key。绝大多数路由直接取 meta；
@@ -59,6 +63,9 @@ export function resolveRouteMetaKeys(
     if (options.billingMode === 'subscription_only') {
       return { titleKey: 'nav.subscribe', descriptionKey: 'purchase.subscriptionDescription' }
     }
+  }
+  if (route.name === TOPUP_ROUTE_NAME && options.billingCenterKey) {
+    return { titleKey: options.billingCenterKey }
   }
   return {
     titleKey: typeof route.meta.titleKey === 'string' ? route.meta.titleKey : undefined,

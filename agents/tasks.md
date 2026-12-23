@@ -16,7 +16,7 @@
 | 改管理端使用记录的缓存命中率 | `src/upstream/views/admin/UsageView.vue` 的 `allColumns`。本 fork 直接改上游生成文件，带「本站改动」注释；同步主题上游靠 rebase 合并保留。自己运行 `scripts/sync-upstream.ts` 会覆盖这处改动，需要重新加回 |
 | 改隐形归属信息 | 改数据源（`package.json` 的 name/version/license/repository、`NOTICE` 的版权、`upstream.lock.json` 的上游版本）后跑 `bun run attribution:sync`；生成物：`src/utils/attribution.generated.ts`、`public/humans.txt`、`index.html` 的 `@attribution` 块；banner 逻辑在 `src/utils/attribution.ts`；部署版本（上游版本+日期/commit/buildTime/version.json）→ `scripts/lib/version.ts` + `scripts/build-version.ts`，随 `bun run build` 自动生成；合入 `main` 由 `.github/workflows/release.yml` 自动发版（tag 形如 `v0.2.28-2026.12.08`），提交标题带 `[no-release]` 可跳过发版 |
 | 改右键菜单 | 通用状态/渲染 → `src/theme/composables/useUserContextMenu.ts`、`src/theme/components/shell/UserContextMenu.vue`；空白菜单 → `ConsoleShell.openBlankContextMenu`；行级 → 对应视图 `@contextmenu` + `openMenu` |
-| 改控制台入口显隐 | 功能开关 → `src/theme/composables/useConsoleCapabilities.ts`；计费能力 → `src/utils/siteBillingMode.ts`（充值中心/我的订单同进同退）；直达兜底 → `src/router/meta.d.ts` 的 `featureFlag` / `requiresBilling` |
+| 改控制台入口显隐 | 功能开关 → `src/theme/composables/useConsoleCapabilities.ts`；计费能力 → `src/utils/siteBillingMode.ts`（充值中心/我的订单同进同退，入口叫「充值中心」还是「我的订阅」也由它给出）；直达兜底 → `src/router/meta.d.ts` 的 `featureFlag` / `requiresBilling` |
 | 改联系方式 / QQ 群 | 公开配置 `contact_info`，结构见 [docs/CONTACT-INFO.md](../docs/CONTACT-INFO.md)，渲染组件 `src/theme/components/common/ContactChannels.vue` |
 | 改充值中心 / 支付页 | `src/upstream-ext/payment/**`（页面排版我们维护，支付流程引用 `@/upstream/components/payment/**`） |
 | 改表格 / 弹窗 / 表单 | `src/theme/components/common/**`、`components/{keys,user,payment,monitor,modelPlaza}/**` |

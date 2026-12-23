@@ -9,7 +9,7 @@ import { getSetupStatus } from '@/utils/setupStatus'
 import type { CustomMenuItem } from '@/types'
 import { updateFavicon } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
-import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { resolveBillingCapability } from '@/utils/siteBillingMode'
 import { tourSandboxEpoch } from '@/theme/onboarding/guideState'
 
 // 首屏关键路径外的重组件按需加载：
@@ -138,8 +138,10 @@ function updateDocumentTitle() {
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
     ...(authStore.isAdmin ? adminCustomMenuItems.value : []),
   ]
+  const billing = resolveBillingCapability(appStore.cachedPublicSettings)
   document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems, {
-    billingMode: resolveSiteBillingMode(appStore.cachedPublicSettings),
+    billingMode: billing.mode,
+    billingCenterKey: billing.billingCenterKey,
   })
 }
 
@@ -161,6 +163,7 @@ watch(
     () => route.meta.titleKey,
     () => appStore.siteName,
     () => appStore.cachedPublicSettings?.custom_menu_items,
+    () => appStore.cachedPublicSettings?.payment_enabled,
     () => appStore.cachedPublicSettings?.subscription_enabled,
     () => appStore.cachedPublicSettings?.payment_balance_disabled,
     () => appStore.cachedPublicSettings?.purchase_subscription_enabled,
