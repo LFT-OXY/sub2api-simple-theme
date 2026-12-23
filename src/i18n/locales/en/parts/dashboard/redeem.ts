@@ -37,6 +37,13 @@ export default {
     subscriptionRefreshFailed: 'Redeemed successfully, but failed to refresh subscription status.',
     pleaseEnterCode: 'Please enter a redeem code',
     errors: {
-                                                                            }
+      REDEEM_CODE_NOT_FOUND: 'Redeem code not found. Please check the code and try again.',
+      REDEEM_CODE_USED: 'This redeem code has already been used.',
+      REDEEM_CODE_EXPIRED: 'This redeem code has expired.',
+      REDEEM_CODE_LOCKED: 'This redeem code is being processed. Please try again in a moment.',
+      REDEEM_CODE_INVALID: 'This redeem code is invalid.',
+      REDEEM_CODE_UNSUPPORTED_TYPE: 'This code can only be used during registration.',
+      REDEEM_RATE_LIMITED: 'Too many failed attempts. Please try again later.',
+    }
   }
 }
