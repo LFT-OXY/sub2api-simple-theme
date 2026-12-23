@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useEventListener, useMediaQuery, useTimeoutFn } from '@vueuse/core'
 import { useBillingCopy } from '@/composables/copy/billing'
 import { useAuthStore } from '@/stores/auth'
 import Icon from '@/theme/components/icons/Icon.vue'
@@ -30,6 +30,14 @@ const steps = computed(() => [c('cardShop.step.pay'), c('cardShop.step.copy'), c
 const mobile = isMobileDevice()
 const wideEnough = useMediaQuery('(min-width: 1180px)')
 const embeddable = computed(() => !mobile && wideEnough.value)
+
+// 停留一小会儿才算想点这一档，鼠标只是路过时不加载
+const { start: startPreload, stop: cancelPreload } = useTimeoutFn(
+  (tier: CardShopTier) => dialog.value?.preload(tier), 100, { immediate: false },
+)
+function onTierIntent(tier: CardShopTier) {
+  if (embeddable.value) startPreload(tier)
+}
 
 const prompt = ref('')
 let leftForPayment = false
@@ -66,6 +74,10 @@ useEventListener(document, 'visibilitychange', () => {
             ? { type: 'button', 'aria-haspopup': 'dialog' }
             : { href: tier.url, target: '_blank', rel: 'noopener noreferrer' }"
           class="card-recharge__tier"
+          @pointerenter="onTierIntent(tier)"
+          @pointerleave="cancelPreload"
+          @focus="onTierIntent(tier)"
+          @blur="cancelPreload"
           @click="onTierClick(tier)"
         >
           <template v-if="tier.amount">

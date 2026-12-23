@@ -19,7 +19,7 @@
 | 改控制台入口显隐 | 功能开关 → `src/theme/composables/useConsoleCapabilities.ts`；计费能力 → `src/utils/siteBillingMode.ts`（充值中心/我的订单同进同退，入口叫「充值中心」还是「我的订阅」也由它给出）；直达兜底 → `src/router/meta.d.ts` 的 `featureFlag` / `requiresBilling` |
 | 改联系方式 / QQ 群 | 公开配置 `contact_info`，结构见 [docs/CONTACT-INFO.md](../docs/CONTACT-INFO.md)，渲染组件 `src/theme/components/common/ContactChannels.vue` |
 | 改充值中心 / 支付页 | `src/upstream-ext/payment/**`（页面排版我们维护，支付流程引用 `@/upstream/components/payment/**`） |
-| 改卡网充值（9.PLUS） | 档位识别与名称解析 → `src/utils/cardShop.ts`；界面 → `src/upstream-ext/payment/CardShop*.vue`，兑换状态 → 同目录 `useCardShopRedeem.ts`；配置说明见 [docs/CARD-SHOP.md](../docs/CARD-SHOP.md) |
+| 改卡网充值（9.PLUS） | 档位识别与名称解析 → `src/utils/cardShop.ts`；界面 → `src/upstream-ext/payment/CardShop*.vue`，兑换状态 → 同目录 `useCardShopRedeem.ts`，弹窗阶段与加载提示 → 同目录 `useCardShopStage.ts`；配置说明见 [docs/CARD-SHOP.md](../docs/CARD-SHOP.md) |
 | 改表格 / 弹窗 / 表单 | `src/theme/components/common/**`、`components/{keys,user,payment,monitor,modelPlaza}/**` |
 | 改图表 | `src/theme/components/charts/**` |
 | 改颜色 / 间距 / 圆角 / 阴影 / 动效 | `src/theme/styles/simple-theme.css` + `tailwind.config.js` |
